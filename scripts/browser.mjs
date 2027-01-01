@@ -1,0 +1,35 @@
+import { existsSync, mkdirSync } from 'node:fs'
+import { chromium } from 'playwright'
+
+export async function openGame({
+  url = process.env.GAME_URL || 'http://127.0.0.1:3000/',
+  width = 1440,
+  height = 900,
+  debug = false,
+  args = [],
+} = {}) {
+  const executablePath = process.env.CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
+  const browser = await chromium.launch({
+    executablePath, headless:true,
+    args: ['--enable-unsafe-swiftshader','--disable-dev-shm-usage',...args],
+  })
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1})
+  const errors=[],warnings=[]
+  page.on('pageerror', e=>{errors.push(e.stack||e.message);console.error(e)})
+  page.on('console', msg=>{
+    if(msg.type()==='error'||/GL_INVALID|GL_OUT_OF_MEMORY|CONTEXT_LOST_WEBGL|Shader Error/.test(msg.text())){
+      errors.push(msg.text())
+      console.error(msg.text())
+    }
+    else if(msg.type()==='warning') warnings.push(msg.text())
+    if(debug && msg.type()!=='error') console.log(msg.type(),msg.text().slice(0,800))
+  })
+  page.on('response', res=>{ if(res.status()>=400)errors.push(res.url()+' '+res.status()) })
+  await page.goto(url,{waitUntil:'load'})
+  mkdirSync('artifacts',{recursive:true})
+  const capture=async(name, options={})=>{
+    await page.screenshot({path:'artifacts/'+name+'.png',timeout:30000,...options})
+  }
+  const close=async()=>browser.close()
+  return {browser,page,errors,warnings,capture,close}
+}

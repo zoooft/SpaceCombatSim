@@ -1,0 +1,104 @@
+import {
+  AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, Points, ShaderMaterial, SphereGeometry, Texture, TextureLoader, Vector3,
+} from 'three'
+import type { Level } from '../game/data'
+import { random } from '../game/data'
+
+const bodies=[
+  [[.52,-.82,-.26,.91],[.04,.245,-1,.06]],
+  [[-.60,.25,-.88,.56],[.62,-.28,-1,.20]],
+  [[.42,-.91,-.45,.84],[-.45,.22,-1,.15]],
+  [[.40,.19,-1,.272],[-.56,-.24,-1,.125]],
+]
+
+/** The baked sky is distant enough for a rotation-only transform.
+ * Additional sub-pixel stars stay pin sharp at all fields of view. */
+export class Space {
+  readonly root=new Group()
+  private texture?:Texture
+  private request=0
+  private current:Level|0=0
+  private sky=new Mesh(new SphereGeometry(1,96,64),new ShaderMaterial({
+    name:'Celestial field',depthWrite:false,side:DoubleSide,
+    uniforms:{stars:{value:null as Texture|null},brightness:{value:1}},
+    vertexShader:/* glsl */`
+      varying vec2 vUV;
+      void main(){
+        vUV=vec2(1.-uv.x,uv.y);
+        vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*mat3(modelMatrix)*position,1.);
+        gl_Position=p.xyww;
+      }`,
+    fragmentShader:/* glsl */`
+      varying vec2 vUV;
+      uniform sampler2D stars;
+      uniform float brightness;
+      void main(){
+        gl_FragColor=vec4(texture2D(stars,vUV).rgb*brightness,1.);
+      }`,
+  }))
+  private stars=new Points(new BufferGeometry(),new ShaderMaterial({
+    name:'Distant stars',depthWrite:false,transparent:true,blending:AdditiveBlending,
+    uniforms:{time:{value:0},scale:{value:1}},
+    vertexShader:/* glsl */`
+      attribute vec3 data;
+      varying vec3 vColor;
+      uniform float time;
+      uniform float scale;
+      void main(){
+        vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*mat3(modelMatrix)*position,1.);
+        gl_Position=p.xyww;
+        float scintillation=1.+.16*sin(time*1.9+data.z*235.);
+        vColor=mix(vec3(.43,.71,1.),vec3(1.,.81,.59),data.y)*data.x*scintillation;
+        gl_PointSize=(1.65+data.x*3.55)*scale;
+      }`,
+    fragmentShader:/* glsl */`
+      varying vec3 vColor;
+      void main(){
+        vec2 r=gl_PointCoord-.5;
+        float d=dot(r,r);
+        gl_FragColor=vec4(vColor,exp(-d*34.)+.17*exp(-d*9.));
+      }`,
+  }))
+  constructor(){
+    this.sky.geometry.applyMatrix4(new Matrix4().makeRotationY(Math.PI/2))
+    this.stars.frustumCulled=this.sky.frustumCulled=false
+    this.sky.renderOrder=20
+    this.stars.renderOrder=-10
+    this.root.add(this.sky,this.stars)
+    this.root.visible=false
+  }
+  async load(level:Level) {
+    if(this.current===level&&this.root.visible) {
+      this.request++
+      return
+    }
+    const version=++this.request
+    const tex=await new TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/orbit-${level}.jpg`)
+    if(version!==this.request){tex.dispose();return}
+    this.current=level
+    this.texture?.dispose()
+    this.texture=tex
+    this.sky.material.uniforms.stars.value=tex
+    const rng=random(7+level)
+    const pos:number[]=[],data:number[]=[]
+    const mask=bodies[level-1].map(([x,y,z,r])=>({axis:new Vector3(x,y,z).normalize(),min:Math.sqrt(1-r*r)}))
+    const dir=new Vector3()
+    for(let i=0;i<16384;i++){
+      const h=rng()*2-1,a=rng()*Math.PI*2,r=Math.sqrt(1-h*h)
+      dir.set(r*Math.sin(a),h,r*Math.cos(a))
+      if(mask.some(b=>b.axis.dot(dir)>b.min))continue
+      pos.push(dir.x,dir.y,dir.z)
+      data.push(.12+rng()**4*1.34,rng(),rng())
+    }
+    this.stars.geometry.dispose()
+    this.stars.geometry=new BufferGeometry()
+    this.stars.geometry.setAttribute('position',new Float32BufferAttribute(pos,3))
+    this.stars.geometry.setAttribute('data',new Float32BufferAttribute(data,3))
+    this.root.visible=true
+  }
+  tick(t:number,ratio:number,brightness:number) {
+    this.stars.material.uniforms.time.value=t
+    this.stars.material.uniforms.scale.value=ratio
+    this.sky.material.uniforms.brightness.value=brightness
+  }
+}

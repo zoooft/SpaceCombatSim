@@ -1,0 +1,266 @@
+import {
+  CanvasTexture, RepeatWrapping, LinearMipmapLinearFilter, ShaderMaterial, Vector3,
+  DoubleSide, AdditiveBlending,
+} from 'three'
+import { random } from '../game/data'
+
+// A single persistent atlas for all polycarbonate, ceramic and titanium surfaces.
+// Red carries paint variations, green controls wear and blue is the clear coat.
+function millPanels() {
+  const size=1024
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=size
+  const c=canvas.getContext('2d', {alpha:false})!
+  const rng=random(1023)
+  c.fillStyle='#b45558'
+  c.fillRect(0,0,size,size)
+  function mark(x:number,y:number,w:number,h:number,fill:string) {
+    c.fillStyle=fill;c.fillRect(x,y,w,h)
+  }
+  function panel(x:number,y:number,w:number,h:number) {
+    if ((w>220 || h>330) && (w>280||h>370||rng()<.83)) {
+      const horizontal=h>w*1.2
+      const n=Math.floor((horizontal?h:w)*(.24+rng()*.5)/8)*8
+      panel(x,y,horizontal?w:n,horizontal?n:h)
+      panel(x+(horizontal?0:n),y+(horizontal?n:0),horizontal?w:w-n,horizontal?h-n:h)
+      return
+    }
+    const inset=1.25
+    const bevel= Math.floor(Math.min(w,h)*rng()*.17)
+    c.beginPath()
+    c.moveTo(x+inset,y+inset)
+    c.lineTo(x+w-bevel-inset,y+inset)
+    c.lineTo(x+w-inset,y+inset+bevel)
+    c.lineTo(x+w-inset,y+h-inset)
+    c.lineTo(x+inset,y+h-inset)
+    c.closePath()
+    c.fillStyle=`rgb(${167+rng()*35},${27+rng()*15},${62+rng()*148})`
+    c.fill()
+    c.lineWidth=1.05
+    c.strokeStyle='#2c241e'
+    c.stroke()
+    mark(x+2,y+1.8,w-bevel-5,1.1,'#f199c1')
+    mark(x+1.8,y+2,1.15,h-4,'#e69a90')
+    if(w>70&&h>70){
+      for(const a of [x+6,x+w-7]){
+        for(const b of [y+bevel+6,y+h-7]){
+          mark(a,b,2.6,2.6,'#3f2516')
+          mark(a,b+2,2.6,.9,'#e78b8a')
+        }
+      }
+      if(rng()<.3) {
+        for(let i=0;i<4;i++) mark(x+w*.32,y+h*.74+i*3.8,w*.37,2,'#431b23')
+      }
+      if(rng()<.32) {
+        mark(x+12,y+7,14,4,'#5a2d45')
+        mark(x+12,y+12,22,1,'#702b2c')
+        mark(x+12,y+15,18,1,'#702b2c')
+      }
+    }
+    if(w>132&&h>128&&rng()<.45) {
+      // A recess with diagnostic labels and fasteners.
+      mark(x+w-48,y+h-66,34,48,'#563439')
+      mark(x+w-46,y+h-64,30,44,'#a92973')
+      mark(x+w-43,y+h-57,9,3,'#512f47')
+      mark(x+w-43,y+h-53,19,1,'#512f47')
+    }
+  }
+  panel(0,0,size,size)
+  for(let i=0;i<1800;i++) {
+    c.fillStyle=rng()<.67?'rgba(15,9,8,.065)':'rgba(245,199,255,.18)'
+    c.fillRect(rng()*size,rng()*size,rng()*2+.24,rng()**3*45+.36)
+  }
+  const pixels=c.getImageData(0,0,size,size)
+  for(let i=0;i<pixels.data.length;i+=4){
+    const dirt=rng()-.5
+    pixels.data[i]+=dirt*22
+    pixels.data[i+1]+=dirt*24
+    pixels.data[i+2]+=dirt*72
+  }
+  c.putImageData(pixels,0,0)
+  const texture=new CanvasTexture(canvas)
+  texture.anisotropy=4
+  texture.minFilter=LinearMipmapLinearFilter
+  texture.wrapS=texture.wrapT=RepeatWrapping
+  return texture
+}
+
+const vertexHull = /* glsl */`
+  attribute vec4 paint;
+  #ifdef DETAIL
+    attribute vec2 coatUV;
+    varying vec2 vCoat;
+  #endif
+  varying vec4 vPaint;
+  varying vec3 vNormal;
+  varying vec3 vView;
+  varying vec2 vUv;
+  varying float vDistance;
+  void main() {
+    vec4 pos=vec4(position,1.);
+    vec3 norm=normal;
+    #ifdef USE_INSTANCING
+      pos=instanceMatrix*pos;
+      norm=mat3(instanceMatrix)*norm;
+    #endif
+    vec4 world=modelMatrix*pos;
+    vView=cameraPosition-world.xyz;
+    vNormal=normalize(mat3(modelMatrix)*norm);
+    vUv=uv;
+    vPaint=paint;
+    #ifdef DETAIL
+      vCoat=coatUV;
+    #endif
+    #ifdef USE_INSTANCING_COLOR
+      vPaint.rgb *= instanceColor;
+    #endif
+    vec4 clip=projectionMatrix * viewMatrix * world;
+    vDistance=clip.w;
+    gl_Position=clip;
+  }
+`
+
+const fragmentHull = /* glsl */`
+  uniform sampler2D plating;
+  #ifdef DETAIL
+    uniform sampler2D occlusion;
+    varying vec2 vCoat;
+  #endif
+  uniform vec3 sun;
+  uniform vec3 key;
+  uniform vec3 fill;
+  uniform vec3 rim;
+  uniform vec3 fog;
+  uniform float time;
+  uniform float damage;
+  uniform float power;
+  uniform float exposure;
+  varying vec4 vPaint;
+  varying vec3 vNormal;
+  varying vec3 vView;
+  varying vec2 vUv;
+  varying float vDistance;
+  float sat(float x) {return clamp(x,0.,1.);}
+  void main(){
+    float mode=floor(vPaint.a*255.+.5);
+    vec3 V=normalize(vView);
+    vec3 N=normalize(vNormal);
+    vec3 H=normalize(V+sun);
+    vec3 R=reflect(-V,N);
+    float incidence=dot(N,sun);
+    float keyLight=pow(sat(incidence),.72);
+    float skyLight=.48+.52*N.y;
+    float fresnel=pow(1.-sat(dot(N,V)),3.8);
+    float reverse=sat(dot(-sun,N));
+    float gloss=sat(dot(N,H));
+    vec3 albedo=vPaint.rgb;
+    vec3 tech=texture2D(plating,vUv).rgb;
+    float panel=tech.r*1.43;
+    float glossiness=tech.b;
+    float metal=step(.5,mode)*(1.-step(1.5,mode));
+    float painted=1.-step(.5,mode);
+    float coat=smoothstep(.22,.55,tech.g);
+    float detail=(painted+.68*metal);
+    float ao=1.;
+    #ifdef DETAIL
+      ao=texture2D(occlusion,vCoat).r;
+      ao=smoothstep(.20,.99,ao)*.88+.12;
+      vec3 fine=texture2D(plating,vUv*3.7+vec2(.37,.16)).rgb;
+      panel=clamp(panel*1.52-.61,.13,1.4)*(.72+.36*fine.r);
+      glossiness*=.6+.8*fine.b;
+      coat+=.21*smoothstep(.34,.48,fine.g);
+    #endif
+    albedo*=mix(1.,panel,detail);
+    vec3 light=key*(keyLight*.73)+fill*(.23+.21*skyLight)+rim*(.19*reverse);
+    vec3 color=albedo*light;
+    float spec=.08*pow(gloss,14.)+.35*pow(gloss,86.);
+    color+=key*(spec*(.34+glossiness*.85+.35*metal));
+    color+=mix(rim,key,keyLight)*fresnel*(.18+.27*skyLight);
+    color+=rim*(pow(sat(dot(N,normalize(V-sun))),48.)*.22);
+    color+=mix(rim,key,keyLight)*coat*detail*(.065+.13*metal);
+    if(mode==2.) {
+      // Polarized cockpit glass with a reflected limb, horizon and sun.
+      float horizon=pow(sat(1.-abs(R.y+.07-R.x*.35)),7.);
+      float glint=pow(sat(dot(sun,R)),44.);
+      color=albedo*vec3(.66,.72,.84)+rim*(sat(R.y)*.23);
+      color+=rim*horizon*(.42+fresnel*.4)+key*glint*1.64;
+      color+=key*pow(sat(dot(R,normalize(vec3(.37,.74,-.59)))),13.)*.6;
+      color+=mix(rim,key,.4)*fresnel*.58;
+    }
+    color*=mix(ao,1.,mode==2.?.43:0.);
+    if(mode==3.||mode==5.) {
+      float k=mode==3.?power*(1.26+.075*sin(13.*time)):1.;
+      color=albedo*k;
+    }
+    color=mix(color*exposure,vec3(.98,.39,.17),damage*.68);
+    float haze=smoothstep(175.,4200.,vDistance)*.78;
+    gl_FragColor=vec4(mix(color,fog,haze),1.);
+  }
+`
+
+export class PaintShop {
+  private env={
+    plating:{value:millPanels()},sun:{value:new Vector3(-.57,.82,.33).normalize()},
+    key:{value:new Vector3(1,.97,.87)},fill:{value:new Vector3(.53,.72,1.07)},
+    rim:{value:new Vector3(.33,.76,1.2)},fog:{value:new Vector3(.12,.22,.38)},
+    time:{value:0},exposure:{value:1}
+  }
+  readonly hull=this.make(false)
+  readonly hero=this.make(true)
+  readonly charred=this.make(false)
+  constructor() { this.charred.uniforms.power.value=.08 }
+  make(detail:boolean) {
+    return new ShaderMaterial({
+      name:detail?'Ceramic armor':'Flight armor', vertexShader:vertexHull,fragmentShader:fragmentHull,
+      uniforms:{...this.env,damage:{value:0},power:{value:1},occlusion:{value:null}},
+      defines:detail?{DETAIL:1}:{},
+    })
+  }
+  light(vector:Vector3,key:Vector3,rim:Vector3,fill:Vector3,fog:Vector3,exposure=1) {
+    this.env.sun.value.copy(vector).normalize()
+    this.env.key.value.copy(key)
+    this.env.rim.value.copy(rim)
+    this.env.fill.value.copy(fill)
+    this.env.fog.value.copy(fog)
+    this.env.exposure.value=exposure
+  }
+  tick(t:number){this.env.time.value=t}
+}
+
+export function barrierShader() {
+  return new ShaderMaterial({
+    name:'Flux membrane',transparent:true,depthWrite:false,side:DoubleSide,
+    blending:AdditiveBlending,forceSinglePass:true,
+    uniforms:{tint:{value:new Vector3(.16,.72,1)},strength:{value:1},time:{value:0},pulse:{value:0},impact:{value:new Vector3(0,1,0)}},
+    vertexShader: /* glsl */`
+      varying vec3 local;
+      varying float edge;
+      void main(){
+        local=position;
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        edge=1.-abs(dot(normalize(-p.xyz),normalize(normalMatrix*normal)));
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec3 local;
+      varying float edge;
+      uniform vec3 tint;
+      uniform vec3 impact;
+      uniform float strength;
+      uniform float time;
+      uniform float pulse;
+      void main(){
+        vec2 p=vec2(atan(local.x,local.z)*.5,asin(clamp(local.y,-1.,1.)))*16.;
+        vec2 s=vec2(1.,1.732);
+        vec2 a=mod(p,s)-s*.5;
+        vec2 b=mod(p-s*.5,s)-s*.5;
+        vec2 q=abs(dot(a,a)<dot(b,b)?a:b);
+        float grid=smoothstep(.447,.49,max(q.x,dot(q,vec2(.5,.866))));
+        float d=length(local-impact);
+        float ripple=exp(-abs(d-(1.-pulse)*1.42)*17.)*pulse;
+        float scan=.5+.5*cos(local.y*93.+time*3.);
+        float glow=.017+.20*pow(edge,2.5)+.048*grid+.014*scan;
+        gl_FragColor=vec4(tint,strength*glow+.69*ripple+pulse*(.28+.53*grid)*exp(-3.*d));
+      }`,
+  })
+}
