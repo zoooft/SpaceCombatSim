@@ -55,8 +55,8 @@ async function mission({page,frame,press,wait,snap,button,checkCockpit},level) {
   await checkCockpit()
   progress('Launched',level,ship[level],state.battle.pilots,'ships')
   await page.evaluate(kind=>{
-    window.testPilot=new TestPilot(kind)
-    window.historyTest={phases:[],orders:[],maxAttackers:0,maxShots:0,cap:game.battle.ai.limit,steps:0}
+    window.testPilot=new TestPilot(kind,true)
+    window.historyTest={phases:[],orders:[],maxAttackers:0,maxShots:0,cap:game.battle.ai.limit,steps:0,trench:false}
   },ship[level])
 
   let name='',duels=0,redeploys=0,done=false
@@ -64,6 +64,8 @@ async function mission({page,frame,press,wait,snap,button,checkCockpit},level) {
     const event=await page.evaluate(()=>{
       const b=game.battle,h=historyTest
       const phase=b.phase
+      const bonus=b.bonus
+      const inside=h.trench
       const open=b.caps[1].coreOpen
       const start=b.time
       for(let j=0;j<300&&b.live;j++) {
@@ -78,13 +80,15 @@ async function mission({page,frame,press,wait,snap,button,checkCockpit},level) {
         if(h.phases.at(-1)!==b.phase)h.phases.push(b.phase)
         if(h.orders.at(-1)!==b.primary)h.orders.push(b.primary)
         if(!Number.isFinite(b.player.p.lengthSq()))throw Error('Non-finite position')
-        if(b.phase!==phase||b.caps[1].coreOpen!==open)break
+        if(b.level===3&&b.enemy.coreOpen&&b.encounter.sheltered)h.trench=true
+        if(b.phase!==phase||b.caps[1].coreOpen!==open||h.trench!==inside||b.bonus!==bonus)break
+        if(b.level<=2&&start<.5&&b.time>1.33)break
         if(b.inHangar&&b.player.respawn<=0)break
         if(b.phase==='warp'||b.phase==='finale'){
           if(j>=76)break
         }else if(start<1&&b.time>2.4)break
       }
-      return {time:b.time,phase:b.phase,elapsed:b.elapsed,dock:b.inHangar,respawn:b.player.respawn,
+      return {bonus:b.bonus!==bonus,inside:h.trench!==inside,time:b.time,phase:b.phase,elapsed:b.elapsed,dock:b.inHangar,respawn:b.player.respawn,
           jumped:b.caps[1].jumped,active:b.caps[1].active,open:b.caps[1].coreOpen,newCore:!open&&b.caps[1].coreOpen}
     })
     name=''
@@ -111,6 +115,8 @@ async function mission({page,frame,press,wait,snap,button,checkCockpit},level) {
       }
       if(duels===0)name='battle-'+level
       if(event.newCore)name='core-'+level
+      if(event.inside)name='trench-entry'
+      if(event.bonus)name='bonus-'+level
       duels++
     }else done=true
     if(name||event.phase!=='combat'||duels%3===0)await frame(name,.09)
@@ -120,6 +126,12 @@ async function mission({page,frame,press,wait,snap,button,checkCockpit},level) {
   const history=await page.evaluate(()=>historyTest)
   const end=result.battle
   assert.ok(end.won&&end.phase==='won')
+  assert.ok(end.bonus&&end.decorated,'Pilot must obtain the optional objective in sector '+level)
+  if(level===1)assert.ok(end.record.aces>0)
+  if(level===2)assert.ok(end.record.gunships>0)
+  if(level===3)assert.ok(history.trench&&end.encounter.trenchRun)
+  if(level===4)assert.equal(end.capitals[2].active,false)
+  assert.equal(end.objective,'Target destroyed')
   assert.equal(result.save.cleared,level===4)
   assert.equal(result.save.unlocked,Math.min(4,level+1))
   assert.ok(result.save.results[level].systems>0)
@@ -135,7 +147,7 @@ async function mission({page,frame,press,wait,snap,button,checkCockpit},level) {
   if(level>=3)assert.ok(end.capitals[1].coreOpen&&!end.capitals[1].active&&!end.capitals[1].jumped)
   assert.equal(await page.locator('h1').innerText().then(t=>t.trim().toLowerCase()),level===4?'victory':'mission clear')
   await frame('result-'+level)
-  campaign.push({level,ship:ship[level],redeploys,...history,record:end.record})
+  campaign.push({level,ship:ship[level],redeploys,...history,record:end.record,decorated:end.decorated})
   progress('Cleared',level,Math.round(end.time)+'s',end.record.systems+' systems',end.record.kills+' kills',
     end.record.carrier+'% Atlas',history.maxShots+' simultaneous projectiles')
   if(level<4)await press('next')
@@ -175,6 +187,7 @@ async function campaignRun(ctx){
   assert.equal(end.audio.clips.length,3)
   assert.ok(end.audio.total>=10)
   assert.equal(end.save.cleared,true)
+  assert.deepEqual(end.save.ribbons,[1,2,3,4])
   assert.equal(Object.keys(end.save.results).length,4)
   await page.reload()
   await wait('home')

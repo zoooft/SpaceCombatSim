@@ -17,6 +17,7 @@ export class Flight {
   private pitchVelocity=0
   private rollVelocity=0
   private lastSelect=0
+  private selectionAxis=new Vector3()
   private lastMethod=''
   private previousBrake=false
   private retryBoost=false
@@ -50,6 +51,7 @@ export class Flight {
     p.target=null;p.lock=0;p.targetGen=-1
     this.obscured=false
     this.locked=false
+    this.lastMethod=''
   }
   target(t:Target|null) {
     const p=this.game.player
@@ -65,7 +67,6 @@ export class Flight {
   lostContact(){
     const g=this.game,p=g.player
     this.clearLock()
-    this.lastMethod=''
     if(!g.settings.aimAssist||!g.controlsEnabled)return
     let next:Craft|null=null,best=Infinity
     for(const other of g.roster.teams[1]){
@@ -83,9 +84,10 @@ export class Flight {
   }
   select(mode:string){
     const g=this.game,p=g.player
-    const old=this.lastMethod===mode&&g.time-this.lastSelect<2.4?p.target:null
-    this.lastMethod=mode
-    this.lastSelect=g.time
+    // Sweep the reticle to a different part of the sky to start a new
+    // selection. Repeated taps on a steady bearing still cycle the list.
+    const moved=mode==='reticle'&&p.dir.dot(this.selectionAxis)<.992
+    const old=!moved&&this.lastMethod===mode&&g.time-this.lastSelect<2.4?p.target:null
     let best=Infinity,first=Infinity,after=Infinity,value=Infinity
     let choice:Target|null=null,firstTarget:Target|null=null
     // Repeated presses walk an ordered list, not just a nearest-pair toggle.
@@ -113,6 +115,9 @@ export class Flight {
       for(const point of cap.points)if(point.vulnerable)consider(point)
     }
     this.target(choice||firstTarget||g.objective)
+    this.lastMethod=mode
+    this.lastSelect=g.time
+    this.selectionAxis.copy(p.dir)
   }
   private lock(dt:number){
     const g=this.game,p=g.player

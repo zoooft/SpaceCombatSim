@@ -239,3 +239,35 @@ test('losing a fighter drops homing progress and hands off to a clear forward ta
   }
 })
 
+
+test('rapid reticle taps cycle a group but a new sightline starts a fresh search',()=>{
+  const b=new Battle(1)
+  const p=b.player
+  const [a,cross,far]=b.roster.teams[1]
+  for(const u of b.roster.teams[1])u.p.copy(p.p).addScaledVector(p.dir,-100)
+  a.p.copy(p.p).addScaledVector(p.dir,124)
+  far.p.copy(p.p).addScaledVector(p.dir,241)
+  cross.p.copy(p.p).addScaledVector(p.right,83)
+  b.flight.select('reticle')
+  assert.equal(p.target?.id,a.id)
+  b.flight.select('reticle')
+  assert.equal(p.target?.id,far.id)
+  p.aimAt(cross.p.x,cross.p.y,cross.p.z)
+  b.flight.select('reticle')
+  assert.equal(p.target?.id,cross.id)
+})
+
+test('an optional assault on the Warden continues until its own exposed core goes down',()=>{
+  const b=new Battle(4),escort=b.caps[2],flag=b.caps[1]
+  b.flight.target(escort.find('shield'))
+  for(const system of ['shield','battery','core']){
+    const t=b.player.target
+    assert.ok(t?.type==='system'&&t.cap===escort&&t.system===system)
+    b.damageCapital(escort,t,1e4,b.player,'laser',t.p)
+  }
+  assert.equal(escort.active,false)
+  const next=b.player.target
+  assert.ok(next?.type==='system'&&next.cap===flag)
+  assert.equal(b.phase,'combat')
+})
+

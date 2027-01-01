@@ -430,7 +430,8 @@ export class Battle {
       this.grant(point.system==='core'?2:1,point.name+' destroyed')
       if(this.has('link'))this.combat.repair(this.player,500,32,38,true)
     }
-    if(this.player.target===point)this.flight.clearLock()
+    const selected=this.player.target===point
+    if(selected)this.flight.clearLock()
     if(point.system==='core'){this.sink(c);return}
     if(hitShield&&c.live('shield')===0){
       c.shield=0
@@ -477,7 +478,12 @@ export class Battle {
       if(second)this.arc(point,second,chain)
     }
     this.refreshObjective()
-    if(this.player.alive&&!this.player.target&&this.phase==='combat')this.flight.target(this.currentObjective)
+    if(this.player.alive&&!this.player.target&&this.phase==='combat'){
+      // Keep a deliberate run on a flank escort or a distant carrier intact
+      // even if the primary mission marker belongs to another ship.
+      const next=selected&&c.active?this.pickObjective(this.player.p,c):null
+      this.flight.target(next??this.currentObjective)
+    }
   }
   private arc(from:Hardpoint,to:Hardpoint,depth:number){
     if(!to.vulnerable||this.phase!=='combat')return

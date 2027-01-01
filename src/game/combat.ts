@@ -192,7 +192,7 @@ export class Combat {
       g.events.fx('fleet',u.p,radius,u.team)
       if(u.player){
         g.events.cue('fleet')
-        g.events.notice('Overcharged  ·  '+boosted+' ships','reward')
+        g.events.notice('Overcharged  ·  '+boosted+(boosted===1?' ship':' ships'),'reward')
       }
       return
     }
