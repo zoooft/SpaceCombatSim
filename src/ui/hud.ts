@@ -1,0 +1,263 @@
+import { Vector3 } from 'three'
+import type { BattleView } from '../art/battleview'
+import type { Mixer } from '../sound/mixer'
+import type { PilotInput } from '../input'
+import { clamp, missions } from '../game/data'
+import type { Battle } from '../game/battle'
+import { recallTime } from '../game/flight'
+import { Scope, bright, body, cool, dark, font, hot, line, md, mint, red, sm, steel, white } from './scope'
+import { Targeting } from './targeting'
+import { armament, flight, objectives } from './instruments'
+import { tactical } from './tactical'
+
+const radio=body(16),tip=body(14),toast=font(22),warning=font(23),cine=font(32)
+const area='#030b18cc'
+const message='#c9def2'
+const buttons=[
+  'LMB   Fire      RMB   Secondary      Q   Target      H   System',
+  'SHIFT   Boost       SPACE   Drift       E   Evade       V   View',
+  'T   Threat      H   System      G   Hold to dock      ESC   Pause',
+]
+const padTips=[
+  'RT   Fire     LT   Secondary     Y   Reticle     ←   System',
+  'RB   Boost      LB   Drift      A   Evade      →   Switch view',
+  '↑   Threat     X   Ability     ↓   Hold to dock     MENU   Pause',
+]
+type Tone='danger'|'normal'|'reward'
+type Flash={msg:string,tone:Tone,life:number}
+const direction=new Vector3()
+
+/** One transparent, full-resolution vector layer. Frame-independent timers
+ * keep hit confirmation and warnings in sync with the physics timeline. */
+export class HUD extends Scope {
+  private notices:Flash[]=Array.from({length:3},()=>({msg:'',tone:'normal',life:0}))
+  private hit=0
+  private kill=0
+  private injury=0
+  private shield=false
+  private lastHurt=new Vector3()
+  private critical=0
+  private clock=0
+  private lastHelp=0
+  private lastLine=''
+  private help=''
+  private hintCount=0
+  readonly sight=new Targeting()
+  reset(){
+    this.hit=this.kill=this.injury=this.critical=this.clock=this.lastHelp=0
+    this.lastLine=this.help=''
+    this.hintCount=0
+    for(const f of this.notices)f.life=0
+  }
+  notice(msg:string,tone:Tone='normal'){
+    for(const slot of this.notices)if(slot.life>0&&slot.msg===msg){
+      slot.life=2.48
+      return
+    }
+    const last=this.notices.pop()!
+    this.notices.unshift(last)
+    last.life=tone==='reward'?3.39:2.69
+    last.msg=msg
+    last.tone=tone
+  }
+  confirm(kill:boolean) {
+    this.hit=1
+    if(kill)this.kill=1
+  }
+  hurt(intensity:number,from:Vector3,shield:boolean,p:Vector3){
+    this.injury=clamp(intensity*1.3+.43)
+    this.shield=shield
+    this.lastHurt.subVectors(from,p).normalize()
+  }
+  tick(b:Battle,dt:number){
+    this.clock+=dt
+    this.hit=Math.max(0,this.hit-dt*6.51)
+    this.kill=Math.max(0,this.kill-dt*3.13)
+    this.injury=Math.max(0,this.injury-dt*2.51)
+    this.critical=clamp(this.critical+dt*(b.player.ratio<.27?1.62:-1.54))
+    for(const f of this.notices)if(f.life>0)f.life-=dt
+  }
+  draw(view:BattleView,input:PilotInput,audio:Mixer) {
+    const b=view.battle,cam=view.camera
+    this.begin(view.projection,cam.projectionMatrix.elements[5],input.touch)
+    if(view.effects.glare>0)this.rect(0,0,this.w,this.h,'rgba(177,232,255,'+view.effects.glare.toFixed(3)+')')
+    if(b.phase!=='combat'){
+      this.cutscene(b,audio)
+      return
+    }
+    if(!b.controlsEnabled)return
+    this.edges(b)
+    if(view.chase.nose&&!input.rear)this.canopy()
+    this.sight.draw(this,view,input,this.clock,this.hit,this.kill)
+    objectives(this,b)
+    flight(this,b)
+    armament(this,b)
+    this.messages(b)
+    this.warnings(b)
+    this.tips(b,input)
+    this.radio(audio,b)
+    if(input.tactical)tactical(this,b)
+  }
+  private canopy(){
+    const y=this.h,c=this.c
+    for(let i=0;i<2;i++){
+      c.save()
+      if(i){c.translate(this.w,0);c.scale(-1,1)}
+      c.beginPath()
+      c.moveTo(0,y*.34);c.lineTo(this.w*.037,y*.72);c.lineTo(this.w*.18,y*.847)
+      c.lineTo(this.w*.263,y*.917);c.lineTo(this.w*.33,y*.938);c.lineTo(this.w*.37,y)
+      c.lineTo(0,y);c.closePath()
+      c.fillStyle='#040b14de';c.fill()
+      c.strokeStyle='#416278';c.lineWidth=3.4;c.stroke()
+      this.line(this.w*.063,y*.762,this.w*.19,y*.88,'#0b263f',12)
+      this.line(this.w*.063,y*.762,this.w*.17,y*.861,'#3688a9',1.85)
+      this.line(this.w*.34,y*.975,this.w*.44,y*.975,line,2)
+      c.restore()
+    }
+  }
+  private edges(b:Battle) {
+    const k=this.injury,t=this.clock
+    const warning=Math.max(this.critical*(.165+.059*Math.sin(6*t)),k*.32)
+    if(warning>.01) {
+      const c=this.c
+      const tint=this.shield&&!this.critical?'#007bbf':'#d32519'
+      c.globalAlpha=warning
+      const w=this.w,h=this.h
+      const f=c.createRadialGradient(this.cx,this.cy,h*.31,this.cx,this.cy,Math.hypot(this.cx,this.cy))
+      f.addColorStop(0,tint+'00');f.addColorStop(1,tint)
+      this.rect(0,0,w,h,f)
+      c.globalAlpha=1
+    }
+    if(k>.01) {
+      const p=b.player
+      direction.copy(this.lastHurt)
+      const a=Math.atan2(-direction.dot(p.up),direction.dot(p.right))
+      const x=this.cx+Math.cos(a)*119,y=this.cy+Math.sin(a)*119
+      this.c.globalAlpha=k
+      this.arc(this.cx,this.cy,111,dark,7,a-.23,a+.23)
+      this.arc(this.cx,this.cy,111,this.shield?cool:red,4,a-.23,a+.23)
+      this.dot(x,y,2,this.shield?cool:red)
+      this.c.globalAlpha=1
+    }
+  }
+  private warnings(b:Battle) {
+    const f=b.flight,p=b.player
+    let title='',hue=red,detail=''
+    const minimal=this.touch||this.small
+    if(f.outOfBounds){
+      title='RETURNING TO COMBAT'
+    }else if(f.recall>0){
+      title='RETURN TO ATLAS'
+      hue=cool
+    }else if(f.incoming>0){
+      title='MISSILE INBOUND'
+      detail=(Math.ceil(f.eta*10)*.1).toFixed(1)+'s   /   '+(p.evadeCd>0?'BREAK LINE OF SIGHT':this.touch?'EVADE':'E   EVADE')
+    }else if(f.warning>.07) {
+      title='ENEMY LOCK'
+      hue=hot
+    }else if(this.critical>.36&&this.clock%5<1.98) {
+      title='HULL CRITICAL'
+      detail=this.touch?'HOLD DOCK':'HOLD G TO RETURN'
+    }else if(f.nearBay&&p.ttl>3) {
+      title='ATLAS  /  REARM BAY'
+      detail='FLY THROUGH THE BLUE GATE'
+      hue=cool
+    }else if(f.skim||p.overdrive>0) {
+      title=f.skim?'HULL SKIMMER':'OVERDRIVE  ·  '+Math.ceil(p.overdrive)+'s'
+      hue=mint
+    }
+    if(!title)return
+    const y=this.cy-(minimal?this.h*.244:this.h*.226)
+    const width=Math.max(179,title.length*11+28,detail.length*7.8)
+    this.slant(this.cx-width/2,y-16,width,detail||f.recall||f.warning?54:34,area)
+    this.text(title,this.cx,y+2,warning,hue,'center')
+    if(detail)this.text(detail,this.cx,y+24,sm,bright,'center')
+    if(f.recall||f.warning){
+      this.rect(this.cx-width*.41,y+24,width*.82,4,line)
+      this.rect(this.cx-width*.41,y+24,width*.82*(f.recall?clamp(f.recall/recallTime):f.warning),4,hue)
+    }
+    if(f.incoming){
+      const color=this.clock%.37<.22?red:'#ffbaa4'
+      this.line(this.cx-width*.5,y-12,this.cx-width*.5,y+31,color,3)
+      this.line(this.cx+width*.5,y-12,this.cx+width*.5,y+31,color,3)
+    }
+  }
+
+
+  private messages(b:Battle) {
+    let y=this.narrow?this.h*.248:this.touch?this.h*.283:137
+    let i=0
+    for(const n of this.notices) {
+      if(n.life<=0)continue
+      if(i++>0&&this.touch)break
+      const hue=n.tone==='reward'?hot:n.tone==='danger'?red:bright
+      this.c.globalAlpha=clamp(n.life*2)
+      this.text(n.msg.toUpperCase(),this.edge+14,y,toast,hue,'left',true,this.w*.35)
+      y+=28
+    }
+    this.c.globalAlpha=1
+    if(!this.touch&&b.highAlert>0) {
+      this.text('DEFEND ATLAS',this.w-this.edge,172,md,red,'right',true)
+    }
+  }
+  private tips(b:Battle,input:PilotInput) {
+    if(this.touch||!b.settings.hints)return
+    const small=this.w<1260
+    const age=b.time-b.launched
+    const idx=Math.floor(age/5.6)%3
+    if(this.clock-this.lastHelp>.3||!this.help) {
+      this.lastHelp=this.clock
+      this.hintCount=idx
+      const pad=input.guide==='controller'
+      if(!b.player.target||age>18&&idx===0){
+        this.help=pad?'Y   Reticle    ↑   Threat    ←   System':'Q   Reticle       T   Threat       H   Hardpoint'
+      }else if(b.flight.obscured&&b.player.focusAngle>.6){
+        this.help='Fly around the hull to clear your shot'
+      }else if(age>19&&idx===1&&b.player.kind==='gunship'){
+        this.help=pad?'X   Repair    B   Overcharge':'F   Repair       R   Overcharge'
+      }else{
+        this.help=(pad?padTips:buttons)[this.hintCount]
+      }
+    }
+    if(this.narrow)return
+    const y=this.h-(small?14:35)
+    const width=this.w-(this.w>1275&&this.h>716?912:746)
+    if(width>170)this.text(this.help,this.cx,y,small?sm:tip,message,'center',true,width)
+  }
+  private radio(audio:Mixer,b:Battle,yTarget?:number){
+    if(!b.settings.captions||!audio.caption||audio.seconds<=0)return
+    const c=this.c
+    c.globalAlpha=clamp(audio.seconds*5)
+    if(audio.caption!==this.lastLine)this.lastLine=audio.caption
+    c.font=radio
+    const space=this.narrow||this.touch?this.w-56:Math.min(701,this.w-(this.w>1275&&this.h>716?926:735))
+    const allowed=yTarget?this.w*.83:Math.max(320,space)
+    const width=Math.min(allowed,c.measureText(this.lastLine).width+46)
+    const y=yTarget??(this.touch?this.h*(this.narrow?.206:.178):this.narrow?this.h-205:this.h-(this.small?74:97))
+    const x=this.cx
+    const wrap=c.measureText(this.lastLine).width+29>allowed&&this.narrow
+    this.slant(x-width*.5,y-28,width,wrap?81:59,area,12)
+    this.text('ATLAS   /   FLIGHT CONTROL',x,y-12,sm,cool,'center')
+    if(wrap){
+      const pivot=this.lastLine.indexOf(' ',Math.floor(this.lastLine.length*.43))
+      this.text(this.lastLine.slice(0,pivot),x,y+10,radio,white,'center',false,width-19)
+      this.text(this.lastLine.slice(pivot+1),x,y+32,radio,white,'center',false,width-19)
+    }else this.text(this.lastLine,x,y+11,radio,white,'center',false,width-22)
+    c.globalAlpha=1
+  }
+  private cutscene(b:Battle,audio:Mixer){
+    const jump=b.phase==='warp',s=b.elapsed
+    const h=this.h*(this.narrow?.175:.111)
+    const x=this.edge
+    this.rect(0,0,this.w,h,'#02060df5')
+    this.rect(0,this.h-h,this.w,h,'#02060df5')
+    const title=jump?s<3.64?'JUMP DRIVE SPOOLING':'HARBINGER  /  SIGNAL LOST':b.won?'TARGET DESTROYED':'CARRIER LOST'
+    const color=jump?cool:b.won?hot:red
+    this.text('0'+b.level+'   /   '+missions[b.level].name.toUpperCase(),x,h*.306,sm,steel)
+    this.text(title,x,h*.64,cine,color,'left',false,this.w*.7)
+    const status=jump?clamp(s/3.64):clamp(s/6.3)
+    this.ticks(this.w-x-this.w*.15,h*.46,this.w*.15,10,Math.ceil(24*status),24,color)
+    if(audio.caption&&b.settings.captions)this.radio(audio,b,this.h-h*.5)
+    else this.text(jump?'REACQUIRING BLOCKADE CORVETTE':'FLIGHT RECORDER     /     ACS ATLAS',this.cx,this.h-h*.5,md,bright,'center')
+  }
+}
