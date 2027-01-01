@@ -1,7 +1,7 @@
 import type { Battle } from '../game/battle'
 import { orderNames } from '../game/director'
 import { systemNames, type Capital, type HullType, type System } from '../game/capital'
-import { clamp, missions } from '../game/data'
+import { clamp, distinctions, missions } from '../game/data'
 import { cool, font, hot, bright, line, md, mint, mono, red, Scope, sm, steel, white, xs } from './scope'
 
 const blueprints:Record<HullType,Path2D>={
@@ -164,11 +164,15 @@ export function tactical(d:Scope,b:Battle,pad=false) {
   }
   d.text('Required systems',left+13,bottom+31,md,steel)
   d.rect(left,bottom+27,5,9,hot)
-  d.text(d.touch?'System   Cycle hardpoints':pad?'←   Cycle hardpoints':'H   Cycle hardpoints',left+w,bottom+31,md,steel,'right')
-  if(!small)d.text(d.touch?'Release Map to return':pad?'Release View to return':'Release Tab to return',d.cx,bottom+31,md,bright,'center')
+  if(!d.touch)d.text(pad?'←   Cycle hardpoints':'H   Cycle hardpoints',left+w,bottom+31,md,steel,'right')
+  const prize=distinctions[b.level]
+  const earned=b.progress.ribbons.includes(b.level)
+  const instruction=earned?prize.name+'  /  Earned':b.bonus?prize.name+'  /  Win for +2 TP':'Bonus  /  '+prize.objective+'   +2 TP'
+  if(!stacked)d.text(instruction,d.cx,bottom+31,md,b.bonus||earned?mint:hot,'center',false,w*.42)
   if(stacked){
     const x=left+width+gap,y=top+h+gap
     d.text('OBJECTIVE',x+8,y+23,sm,hot)
+    d.text(instruction,x+8,y+256,sm,b.bonus||earned?mint:hot,'left',false,width-16)
     d.text('WING   '+responding+' / 4',x+8,y+148,sm,cool)
     d.text(key+'   '+orderNames[b.ai.order].toUpperCase(),x+8,y+179,big,bright)
     d.text(b.primary,x+8,y+58,small?md:big,white,'left',false,width-15)

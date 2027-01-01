@@ -379,6 +379,7 @@ export class Game implements Signals,InputHost {
           this.touch=this.input.touch
           this.menu.element.innerHTML=this.touch?touchPanel(this.kind):''
         }
+        if(this.touch)this.menu.element.firstElementChild?.classList.toggle('reading',this.input.tactical)
         this.hud.draw(this.view,this.input,this.audio)
       }
     } else if(this.presentation==='deck'&&this.hold){

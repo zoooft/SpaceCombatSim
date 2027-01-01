@@ -1,8 +1,8 @@
 import type { Battle } from '../game/battle'
-import { classes, missions, ships, type Level,type ShipClass, type Side } from '../game/data'
+import { classes, distinctions, missions, ships, type Level,type ShipClass, type Side } from '../game/data'
 import { available, type Profile } from '../game/profile'
 import { icon, silhouette } from './icons'
-import { mast, tool, legend, barTitle, chunks, number } from './structure'
+import { mast, tool, legend, barTitle, chunks, number, ribbon } from './structure'
 
 function readout(name:string,stat:number,unit:string,cap:number,art:string){
   return `<li class="stat">${icon(art)}<div><strong>${stat}<small>${unit}</small></strong>
@@ -63,6 +63,8 @@ function flightList(level:Level,kind:ShipClass,b?:Battle) {
 
 export function deployment(profile:Profile,level:Level,kind:ShipClass,b?:Battle){
   const stage=missions[level],points=available(profile.progress)
+  const earned=profile.progress.ribbons.includes(level)
+  const bonus=distinctions[level]
   const title=b?b.destroyed?'Redeploy':'Docked':'Hangar'
   const status=b?`<span class="battle-live micro"><i></i>Live battle</span>`:`<span class="micro dock-title">ACS Atlas &nbsp; / &nbsp; Flight deck</span>`
   const extra=`<button class="skill-route" data-action="talents">${icon('node')}Talents<span class="micro">${points} TP</span></button>
@@ -92,6 +94,9 @@ export function deployment(profile:Profile,level:Level,kind:ShipClass,b?:Battle)
     <div class="actions">
       <div class="legends micro">${legend('1–4','Select ship')}${legend('Y','Talents')}${legend('Esc',b?'Pause':'Back')}</div>
       <div class="spacer"></div>
+      ${b?'':`<div class="optional${earned?' decorated':''}">
+        ${ribbon}<div><span class="micro">${earned?'Commendation earned':'Bonus on victory · +2 TP'}</span>
+        <strong>${earned?bonus.name:bonus.objective}</strong></div></div>`}
       <div class="launch-state micro" id="launch-state"></div>
       <button class="action primary launch" data-action="launch">${icon('start')}<span id="launch-text">${b?'Relaunch':'Launch'}</span><kbd>Enter</kbd><span class="slashes"></span></button>
     </div>

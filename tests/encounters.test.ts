@@ -142,3 +142,49 @@ test('wing orders dispatch four existing slots and leave personal escorts and gu
   assert.equal(b.roster.slots(0,false),20)
 })
 
+
+test('a distinction requires victory and awards at most once, with validated local save round-trip',async()=>{
+  const {Profile}=await import('../src/game/profile')
+  const memory=new Map<string,string>()
+  const storage={getItem:(k:string)=>memory.get(k)??null,setItem:(k:string,v:string)=>{memory.set(k,v)}}
+  const profile=new Profile(storage)
+  function sortie(win:boolean){
+    const b=new Battle(1,'strike',profile.progress)
+    const ace=b.roster.teams[1][1]
+    ace.invuln=0
+    b.hurtUnit(ace,1e4,b.player,ace.p,'laser')
+    b.tick()
+    assert.ok(b.bonus)
+    if(!win)b.bleed(b.atlas,5e4)
+    else {
+      disable(b,'shield')
+      for(let i=0;i<331;i++)b.tick()
+      const target=b.caps[2]
+      disable(b,'shield',target)
+      disable(b,'battery',target)
+      disable(b,'core',target)
+    }
+    profile.save()
+    return b
+  }
+  const lost=sortie(false)
+  assert.equal(lost.decorated,false)
+  assert.deepEqual(profile.progress.ribbons,[])
+  const first=sortie(true)
+  assert.equal(first.decorated,true)
+  assert.deepEqual(profile.progress.ribbons,[1])
+  const replay=sortie(true)
+  assert.equal(replay.decorated,false)
+  assert.equal(replay.record.points,first.record.points-2)
+  const reloaded=new Profile(storage)
+  assert.deepEqual(profile.progress,reloaded.progress)
+  const key='riftwing:campaign:v1'
+  const save=JSON.parse(memory.get(key)!)
+  save.ribbons=[1,1,2,4,5,'proto']
+  save.results[2]={seconds:1,kills:99,points:'bad'}
+  memory.set(key,JSON.stringify(save))
+  const repaired=new Profile(storage)
+  assert.deepEqual(repaired.progress.ribbons,[1])
+  assert.ok(!repaired.progress.results[2])
+})
+

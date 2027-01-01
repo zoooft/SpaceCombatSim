@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { Controls, Craft, Ordnance, silent, type Signals, type Target, type AttackSource, type Weapon } from './actors'
 import { Capital, Hardpoint, sector, type System } from './capital'
-import { clamp, type Level, type ShipClass, random, STEP } from './data'
+import { clamp, distinctions, type Level, type ShipClass, random, STEP } from './data'
 import { type Settings, type Progress, type Talent, type RecordCard, complete, defaults, invest, newCampaign } from './profile'
 import { Roster } from './roster'
 import { Flight } from './flight'
@@ -49,6 +49,8 @@ export class Battle {
   primary=''
   detail=''
   clearedSystems=0
+  bonus=false
+  decorated=false
   hitStop=0
   launched=0
   destroyed=false
@@ -147,6 +149,7 @@ export class Battle {
     }
     if(this.phase==='combat')this.encounter.tick(dt)
     this.combat.tick(dt)
+    if(!this.bonus)this.checkDistinction()
     if(this.tickCount%13===0)this.refreshObjective()
     this.inputs.consume()
   }
@@ -523,10 +526,26 @@ export class Battle {
       if(!this.player.target)this.flight.target(this.currentObjective)
     }
   }
+  private checkDistinction(){
+    const done=this.level===1?this.record.aces>0:this.level===2?this.record.gunships>0:
+      this.level===3?this.encounter.trenchRun:!this.caps[2].active
+    if(!done)return
+    this.bonus=true
+    if(!this.progress.ribbons.includes(this.level)&&this.phase==='combat'){
+      this.events.notice(distinctions[this.level].name+'  ·  Win to claim +2 TP','reward')
+      this.events.cue('acquired')
+    }
+  }
   private commitOutcome(){
     if(this.outcomeCommitted)return
     this.outcomeCommitted=true
     if(this.won){
+      if(!this.bonus)this.checkDistinction()
+      if(this.bonus&&!this.progress.ribbons.includes(this.level)){
+        this.progress.ribbons.push(this.level)
+        this.decorated=true
+        this.grant(2,distinctions[this.level].name)
+      }
       this.grant(3,'Mission clear')
       complete(this.progress,this.level,this.record)
     }

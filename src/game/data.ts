@@ -60,6 +60,12 @@ export const ships: Record<ShipClass, ShipSpec> = {
     payload: 8, reload: 2.8, lockTime: .61,
   },
 }
+export const distinctions = {
+  1: {name:'Ace hunter', objective:'Defeat an enemy ace'},
+  2: {name:'Heavy hitter', objective:'Destroy the enemy Gunship'},
+  3: {name:'Trench runner', objective:'Fly the open reactor trench'},
+  4: {name:'Clean sweep', objective:'Destroy the escort Warden'},
+} as const
 export const missions = {
   1: {name:'Blockade Ambush', place:'Pelagos', area:'High orbit', color:'#64ceff',
     orders:'Strip the dreadnought’s primary shields. Keep the carrier Atlas alive while you break the blockade.'},

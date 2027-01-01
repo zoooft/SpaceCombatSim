@@ -38,3 +38,10 @@ export function chunks(filled:number,n=20) {
   return `<span class="chunks" aria-hidden="true">${s}</span>`
 }
 
+
+export const ribbon=`<svg class="ribbon" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+  <path d="M4 2h7l4 9-5 2Zm24 0h-7l-4 9 5 2ZM13 2h6l-3 8Z"/>
+  <path d="M7 15 16 10 25 15v10l-9 5-9-5Z" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <path d="m16 13 2.6 4.5 5.3 1.2-4.1 3.2.5 5-4.3-2.7-4.3 2.7.5-5-4.1-3.2 5.3-1.2Z"/>
+</svg>`
+

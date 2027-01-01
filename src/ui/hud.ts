@@ -87,10 +87,11 @@ export class HUD extends Scope {
       return
     }
     if(!b.controlsEnabled)return
+    const pad=input.guide==='controller'
+    if(input.tactical){tactical(this,b,pad);return}
     this.edges(b)
     if(view.chase.nose&&!input.rear)this.canopy()
     this.sight.draw(this,view,input,this.clock,this.hit,this.kill)
-    const pad=input.guide==='controller'
     objectives(this,b,pad)
     flight(this,b)
     armament(this,b,pad)
@@ -98,7 +99,6 @@ export class HUD extends Scope {
     this.warnings(b,pad)
     this.tips(b,input)
     this.radio(audio,b)
-    if(input.tactical)tactical(this,b,pad)
   }
   private canopy(){
     const y=this.h,c=this.c

@@ -57,13 +57,14 @@ export interface Progress {
   earned:number
   cleared:boolean
   talents:Talent[]
+  ribbons:Level[]
   results:Partial<Record<Level, RecordCard>>
   ship:ShipClass
 }
 export const defaults:Settings={muted:false,volume:.72,music:.48,radio:.84,shake:.65,sensitivity:1,autoLevel:true,invert:false,
   quality:'auto',controls:'relative',hints:true,aimAssist:true,stats:false,captions:true}
 export function newCampaign():Progress{
-  return {unlocked:1,selected:1,earned:1,cleared:false,talents:[],results:{},ship:'strike'}
+  return {unlocked:1,selected:1,earned:1,cleared:false,talents:[],ribbons:[],results:{},ship:'strike'}
 }
 
 export function available(save:Progress) {
@@ -106,10 +107,17 @@ function readCampaign(raw:string|null):Progress{
   if(obj.cleared===true&&p.unlocked===4)p.cleared=true
   if(Number.isSafeInteger(obj.earned))p.earned=clamp(obj.earned,1,1e6)
   if(Array.isArray(obj.talents))for(const entry of obj.talents)invest(p,entry)
+  // Old saves have no ribbons. Keep only validated, cleared records so
+  // badges and the mission picker cannot inherit malformed storage values.
+  const fields:(keyof RecordCard)[]=['seconds','kills','aces','gunships','systems','saves','deaths','carrier','points']
   for(const id of levels){
+    if(id>p.unlocked)continue
     const card=obj.results?.[id]
-    if(card && typeof card==='object'&&Number.isFinite(card.seconds)&&Number.isFinite(card.kills)) {
-      p.results[id]=card
+    if(card && typeof card==='object'&&fields.every(k=>Number.isFinite(card[k])&&card[k]>=0)) {
+      const row={} as RecordCard
+      for(const k of fields)row[k]=clamp(card[k],0,k==='carrier'?100:1e7)
+      p.results[id]=row
+      if(Array.isArray(obj.ribbons)&&obj.ribbons.includes(id))p.ribbons.push(id)
     }
   }
   return p

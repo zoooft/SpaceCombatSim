@@ -1,8 +1,8 @@
 import type { Battle } from '../game/battle'
-import { levels, missions, type Level } from '../game/data'
+import { distinctions, levels, missions, type Level } from '../game/data'
 import type { Profile } from '../game/profile'
 import { icon, mark } from './icons'
-import { mast, legend, devToggle, number, clock, action, profileHint } from './structure'
+import { ribbon, mast, legend, devToggle, number, clock, action, profileHint } from './structure'
 
 const summaries={
   1:'Take down the flagship’s shields and break through the blockade.',
@@ -33,7 +33,8 @@ export function selection(profile:Profile){
     <div class="sector-roll">
       ${levels.map(level=>{
         const m=missions[level],record=p.results[level],locked=p.unlocked<level
-        const state=locked?'Locked':record?'Cleared':profile.dev?'Available':'Ready'
+        const earned=p.ribbons.includes(level)
+        const state=locked?'Locked':earned?'Decorated':record?'Cleared':profile.dev?'Available':'Ready'
         return `<button data-action="mission" data-level="${level}" ${locked?'disabled':''}
           class="plate${p.selected===level?' next-stage':''}" style="--spot:${m.color}"
           aria-label="${number(level)} · ${m.name} · ${state}">
@@ -41,7 +42,7 @@ export function selection(profile:Profile){
           <span class="plate-shade"></span>
           <span class="sector-top">
             <span class="plate-index">${number(level)}</span>
-            <span class="plate-state micro">${icon(locked?'lock':record?'check':'target')}${state}</span>
+            <span class="plate-state micro">${earned?ribbon:icon(locked?'lock':record?'check':'target')}${state}</span>
           </span>
           <span class="plate-order">
             <span class="micro">${m.place} &nbsp; / &nbsp; ${m.area}</span>
@@ -66,6 +67,8 @@ function count(label:string,n:string|number,hot=false){
 export function outcome(profile:Profile,b:Battle){
   const {level,won,record:r}=b
   const victory=won&&level===4
+  const ribbonText=b.decorated?distinctions[level].name+' · +2 TP':
+    profile.progress.ribbons.includes(level)?distinctions[level].name:'Bonus · '+distinctions[level].objective
   const endTitle=!won?'Carrier lost':victory?'Victory':'Mission clear'
   const lead=!won?'The Atlas went down under enemy fire. Intercept bombers and silence heavy batteries to keep your carrier in the fight.':resolved[level]
   return `<section class="result page screen ${won?'won':'failure'} ${victory?'victory':''}" aria-label="Mission results">
@@ -86,6 +89,7 @@ export function outcome(profile:Profile,b:Battle){
         ${count('Atlas hull',r.carrier+'%')}
         ${count('Talents','+'+r.points+' TP',true)}
       </ul>
+      ${won?`<div class="ribbon-result micro ${profile.progress.ribbons.includes(level)?'decorated':''}">${ribbon} ${ribbonText}</div>`:''}
     </div>
     ${victory?`<div class="honors">${levels.map(n=>`<span class="${profile.progress.results[n]?'earned':''}">${medal(n)}</span>`).join('')}<p class="micro">Riftwing &nbsp; / &nbsp; Service record</p></div>`:''}
     <div class="actions">

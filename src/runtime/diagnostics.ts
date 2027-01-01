@@ -25,7 +25,7 @@ export function instruments(g:Game) {
         phase:b.phase,live:b.live,time:b.time,elapsed:b.elapsed,tick:b.tickCount,won:b.won,objective:b.primary,detail:b.detail,
         team:[formation(0),formation(1)],projectiles:b.ordnance.active.length,wave:b.wave,record:{...b.record},
         pilots:b.units.filter(u=>u.alive).length,
-        order:b.ai.order,interceptions:b.combat.interceptions,
+        order:b.ai.order,bonus:b.bonus,decorated:b.decorated,interceptions:b.combat.interceptions,
         wing:b.units.filter(u=>u.alive&&b.ai.commanded(u)).map(u=>({id:u.id,kind:u.kind,target:u.target?.id??null})),
         encounter:{linked:b.encounter.linked,transfers:b.encounter.linkPulses,ionRadius:b.encounter.radius,
           inTrench:b.encounter.sheltered,trenchRun:b.encounter.trenchRun,
