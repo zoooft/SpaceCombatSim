@@ -44,7 +44,9 @@ export async function openGame({
   page.on('console', (msg) => {
     if (
       msg.type() === 'error' ||
-      /GL_INVALID|GL_OUT_OF_MEMORY|CONTEXT_LOST_WEBGL|Shader Error/.test(msg.text())
+      /GL_INVALID|GL_OUT_OF_MEMORY|CONTEXT_LOST_WEBGL|Shader Error|WebGL: (?:INVALID_|OUT_OF_MEMORY)/.test(
+        msg.text(),
+      )
     ) {
       errors.push(msg.text())
       console.error(msg.text())

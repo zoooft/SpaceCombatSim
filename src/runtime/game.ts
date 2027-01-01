@@ -5,6 +5,7 @@ import { Showcase } from '../art/showcase'
 import { Capitals } from '../art/capitals'
 import { BattleView } from '../art/battleview'
 import { Effects } from '../art/effects'
+import { releaseBindings } from '../art/recovery'
 import { Hangar } from '../art/hangar'
 import { Mixer } from '../sound/mixer'
 import type { Callout } from '../sound/radio'
@@ -100,6 +101,10 @@ export class Game implements Signals, InputHost {
       this.pause()
       this.input.leave()
       this.audio.hold(true)
+      releaseBindings(this.view?.scene)
+      this.view?.debris.releaseLods()
+      releaseBindings(this.hold?.scene)
+      releaseBindings(this.gallery.scene)
       deck.inert = true
       document.body.append(signal)
     })

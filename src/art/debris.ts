@@ -133,13 +133,17 @@ export class Debris {
       if (!lite && this.level === 3 && i % 4 === 0) l.glow(at, 0.73, 0xa386ff, intensity * 0.66)
     }
   }
+  /** The inactive asteroid LOD can also have buffers in the old context. */
+  releaseLods() {
+    this.inner?.dispose()
+    this.outer?.dispose()
+  }
   dispose() {
     for (const { mesh } of this.belt) {
       mesh.removeFromParent()
       if (mesh.geometry !== this.outer && mesh.geometry !== this.inner) mesh.geometry.dispose()
       mesh.dispose()
     }
-    this.inner?.dispose()
-    this.outer?.dispose()
+    this.releaseLods()
   }
 }
