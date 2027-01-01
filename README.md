@@ -45,7 +45,7 @@ The first locked target is already a shield generator. Move the mouse to steer a
 
 **Atlas can be destroyed.** The battle continues during a live redeployment. Pause if you need time to read the controls or study a build. If the browser prevents pointer lock, the mouse becomes an on-screen flight stick. Move toward the center to fly straight.
 
-Read the [pilot's guide](docs/pilots-guide.md) for mission tactics, ship abilities, talent builds, support saves and targeting.
+Print the [two-sided flight reference](docs/Riftwing-flight-reference.pdf) for keyboard, controller and touch controls, aiming and ship abilities. Read the [pilot's guide](docs/pilots-guide.md) for mission tactics, talent builds and support saves.
 
 ## Packaging
 
@@ -77,6 +77,7 @@ npm run test:recovery
 npm run test:visibility
 npm run test:soak
 LEVEL=all npm run benchmark
+FLEET_STRESS=1 LEVEL=all npm run benchmark
 ```
 
 The browser checks start their own server by default. They use a local Chromium executable when available. Set `CHROMIUM` for a custom path or `GAME_URL` to check a running build. An optional `MESA=1` path selects llvmpipe on supported Linux hosts without a GPU.
