@@ -1,0 +1,223 @@
+.loss-label {
+  color: #ff9a76 !important;
+}
+.recorder-page {
+  background: linear-gradient(100deg, #030b17fa, #061529e8 44%, #020e1afa);
+}
+.recorder-page .outcome-label {
+  color: var(--aqua);
+}
+.record-scroll {
+  position: absolute;
+  inset: 14.45vh var(--pad) 14.4vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #324257 transparent;
+}
+.record-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+}
+.record-head h1 {
+  font-size: clamp(26px, 3.86 * var(--u), 56px);
+}
+.trace-readout {
+  display: flex;
+  align-items: center;
+  gap: 1.2em;
+  flex-direction: row-reverse;
+}
+.trace-readout b {
+  font: 500 1.29em/1.2 var(--mono);
+  color: var(--hot);
+}
+.trace-readout .micro {
+  color: var(--pale);
+}
+.trace-key {
+  display: flex;
+  align-items: center;
+  gap: 2em;
+  margin: 1.45vh 0 0.54vh;
+  text-transform: uppercase;
+  font: 500 0.71em/1.4 var(--mono);
+  color: var(--steel);
+}
+.trace-key span:not(.drag) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.trace-key span:not(.drag):before {
+  content: '';
+  height: 3px;
+  width: 1.5em;
+  background: var(--tint);
+}
+.trace-key b {
+  color: var(--tint);
+  width: 4em;
+}
+.trace-key .drag {
+  margin-left: auto;
+  color: var(--hot);
+  font-size: 0.94em;
+}
+.history {
+  position: relative;
+  height: 24vh;
+  min-height: 106px;
+  background: #020b1796;
+  border: 1px solid var(--line);
+}
+#track {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#replay {
+  position: absolute;
+  inset: 0 16px 0 36px;
+  width: calc(100% - 52px);
+  height: 100%;
+  opacity: 0;
+  cursor: ew-resize;
+  margin: 0;
+}
+.history:has(:focus-visible) {
+  border-color: var(--cyan);
+}
+.record-charts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5.3vw;
+  margin: 2.9vh 0 2.5vh;
+}
+.record-charts ul {
+  margin-top: 1.15vh;
+  list-style: none;
+}
+.record-charts li {
+  display: grid;
+  grid-template-columns: 1.18fr 1.53fr 0.47fr 0.3fr;
+  align-items: center;
+  gap: 0.74em;
+  min-height: 1.9em;
+  height: 4.11vh;
+  border-bottom: 1px solid #a5e2ff19;
+  font-size: 0.84em;
+  color: var(--pale);
+}
+.record-charts b,
+.record-charts small {
+  font: 500 0.9em var(--mono);
+  text-align: right;
+  color: var(--paper);
+}
+.record-charts small {
+  font-size: 0.82em;
+  color: var(--steel);
+}
+.record-charts p {
+  font-size: 0.73em;
+  margin-top: 0.96em;
+  color: var(--steel);
+}
+.record-charts i {
+  position: relative;
+  height: 0.5em;
+  background: #172d42;
+}
+.record-charts i:before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--amt);
+  background: var(--tint);
+}
+.record-numbers {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  margin: 0;
+  padding: 1.85vh 0 1vh;
+  border-top: 1px solid var(--line);
+}
+.record-numbers dt {
+  color: var(--steel);
+}
+.record-numbers dd {
+  font: 600 1.56em var(--title);
+  margin: 0;
+}
+@media (max-aspect-ratio: 125/100), (max-width: 880px) {
+  .record-charts li {
+    grid-template-columns: 1.4fr 0.96fr 0.45fr 0.34fr;
+    gap: 0.46em;
+  }
+  .trace-key {
+    gap: 1.22em;
+  }
+  .trace-key .drag {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 109/100) {
+  .result .mast span.micro {
+    display: none;
+  }
+  .recorder-link {
+    font-size: 0.9em;
+    padding: 0 0.66em;
+  }
+  .record-scroll {
+    inset-block: 11.6vh 12.2vh;
+  }
+  .record-head {
+    display: block;
+  }
+  .trace-readout {
+    flex-direction: row;
+    margin: 0.51em 0;
+  }
+  .trace-key {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.36em;
+  }
+  .trace-key b {
+    width: 3em;
+  }
+  .history {
+    height: 19vh;
+  }
+  .record-charts {
+    display: block;
+    margin-top: 1.25vh;
+  }
+  .record-charts li {
+    font-size: 0.82em;
+    height: 3.4vh;
+    grid-template-columns: 1.45fr 1.08fr 0.56fr 0.39fr;
+  }
+  .record-charts section + section {
+    margin-top: 1.32vh;
+  }
+  .record-numbers {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.56em;
+  }
+  .record-numbers .micro,
+  .trace-readout .micro {
+    font-size: clamp(8px, 2.19vw, 13px);
+  }
+  .recorder-page .actions button {
+    flex: 1;
+  }
+  .recorder-page .actions .spacer {
+    display: none;
+  }
+}

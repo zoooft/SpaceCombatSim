@@ -78,10 +78,10 @@ const keyboard = [
     'Mouse|Steer',
     '← → ↑ ↓|Keyboard steering',
     'W S|Throttle up / down',
-    'A D|Roll left / right',
+    'A D|Roll or Gunship strafe',
     'Shift|Boost',
     'Space|Brake drift',
-    'E|Evade & flares',
+    'E|Evade or Gunship brace',
     'L|Toggle auto-level',
   ],
   [
@@ -90,6 +90,7 @@ const keyboard = [
     'RMB K|Launch secondary',
     'Q|Cycle targets in sight',
     'T|Cycle threats',
+    'X|Talon / priority target',
     'H|Cycle hardpoints',
     'F|Ship ability',
     'R|Gunship overcharge',
@@ -105,6 +106,7 @@ const keyboard = [
     'M|Mute audio',
     'F8|Frame meter',
     'F9|Dev mode in menus',
+    'I|Hangar briefing',
   ],
 ]
 const controller = [
@@ -112,10 +114,10 @@ const controller = [
     'Flight',
     'Left•stick|Steer',
     'Right•Y|Throttle',
-    'Right•X|Roll',
+    'Right•X|Roll or Gunship strafe',
     'RB|Boost',
     'LB|Brake drift',
-    'A|Evade & flares',
+    'A|Evade or Gunship brace',
   ],
   [
     'Weapons',
@@ -123,6 +125,7 @@ const controller = [
     'LT|Launch secondary',
     'Y|Reticle target',
     '↑|Nearest threat',
+    'View ↑|Talon / priority target',
     '←|Cycle hardpoints',
     'X|Ship ability',
     'B|Gunship overcharge',
@@ -136,6 +139,7 @@ const controller = [
     'View|Tactical display',
     'Menu|Pause',
     'D-pad|Navigate menus',
+    'X|Hangar briefing',
     'A|Select',
     'B|Back',
   ],
@@ -148,6 +152,7 @@ const touch = [
     'Boost|Afterburners',
     'Brake|Drift',
     'Evade|Roll & flares',
+    'Brace|Gunship defense',
   ],
   [
     'Weapons',
@@ -155,6 +160,7 @@ const touch = [
     'Missile|Secondary weapon',
     'Target|Cycle in sight',
     'Threat|Cycle enemy craft',
+    'Priority|Talon / bombers',
     'System|Capital targets',
     'Ability|Ship power',
     'Charge|Overcharge',
@@ -186,8 +192,8 @@ export function controls(profile: Profile, guide: Guide) {
         .join('')}
     </div>
     <div class="tips">
-      <div>${icon('target')}<p>Fire at the <b>lead pip</b> ahead of a moving target. Keep it in view until the lock closes for guided fire.</p></div>
-      <div>${icon('shield')}<p>Hit <b>marked systems</b> to expose the reactor. Intercept bombers to protect Atlas, or enter its blue bay to rearm.</p></div>
+      <div>${icon('target')}<p>Aim for the green <b>lead pip</b>. Wait for a full ring to launch guided weapons. Hold boost without firing to cruise between objectives.</p></div>
+      <div>${icon('shield')}<p>Only allied siege hits break <b>gold seals</b>. Three kills or one Talon kill call a fleet salvo. Fly through Atlas’s blue gate to rearm.</p></div>
     </div>
     <footer class="actions">
       <div class="legends micro">${legend('Esc', 'Return')}</div>

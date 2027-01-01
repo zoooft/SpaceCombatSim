@@ -427,6 +427,7 @@ export class Combat {
       p = g.player
     for (const q of g.ordnance.active) {
       if (q.team === 0 || q.target !== p || !q.tracking || q.targetGen !== p.gen) continue
+      g.recorder.shaken++
       if (
         g.has('reflect') &&
         q.p.distanceToSquared(p.p) < 240 ** 2 &&
@@ -444,6 +445,7 @@ export class Combat {
         q.damage *= 3
         q.guidance = 4
         q.life = 4
+        g.recorder.reflected++
         g.events.notice('Missile returned', 'reward')
       } else {
         q.target = null

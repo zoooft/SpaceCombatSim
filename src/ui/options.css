@@ -495,3 +495,8 @@
     font-size: min(5.67vh, 6.93vw);
   }
 }
+@media (min-aspect-ratio: 109/100) {
+  .handbook .binding {
+    height: 5.14vh;
+  }
+}

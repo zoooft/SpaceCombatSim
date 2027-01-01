@@ -18,6 +18,7 @@ import { HUD } from '../ui/hud'
 import { Screen } from './frames'
 import { Deck, type Page } from './menu'
 import { deploymentTick } from '../ui/deployment'
+import { updateBriefing } from '../ui/briefing'
 import { touchPanel, updateTouch } from '../ui/touch'
 
 const launchCall: Record<Level, Callout> = { 1: 'blockade', 2: 'carriers', 3: 'citadel', 4: 'reckoning' }
@@ -428,7 +429,7 @@ export class Game implements Signals, InputHost {
   }
   private sync() {
     const b = this.battle
-    if (!b || this.busy || this.paused || this.page === 'outcome') return
+    if (!b || this.busy || this.paused || this.page === 'outcome' || this.page === 'recorder') return
     if (!b.live) {
       this.report()
       return
@@ -443,6 +444,10 @@ export class Game implements Signals, InputHost {
         if (!this.input.inControl && b.controlsEnabled) this.input.requestLock()
       }
       this.switchToFlight()
+    }
+    if (this.page === 'briefing' && b.time >= this.refresh) {
+      updateBriefing(b)
+      this.refresh = b.time + 0.24
     }
     if (this.page === 'hangar' && b.time >= this.refresh) {
       deploymentTick(this.kind, b)

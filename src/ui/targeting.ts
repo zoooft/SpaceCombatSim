@@ -347,7 +347,7 @@ export class Targeting {
     const weight = module ? 0 : t.shield
     const maximum = module ? t.maxHp : t.maxHp + t.maxShield
     const shell = module ? penetration(p.kind, t.cap.kind, t, 'laser') : 1
-    const penetrates = shell < 0.01 ? (shell * 100).toFixed(1) : String(Math.round(shell * 100))
+    const penetrates = String(Math.round(shell * 1000) / 10)
     const guideRange = dist <= lockRange(p.kind)
     const frozen = module && t.sealed
     const state = this.blocked

@@ -353,3 +353,36 @@ test('bracing the gunship catches the station pulse without draining boost', () 
   assert.equal(p.shield, p.maxShield)
   assert.equal(p.boost, 1)
 })
+
+test('battle history records actual loss and seal sources without changing campaign data', () => {
+  const b = new Battle(1, 'strike'),
+    p = b.player,
+    c = b.caps[1],
+    r = b.recorder
+  const original = JSON.stringify(b.progress)
+  const emitter = c.find('shield')!
+  const crew = b.atlas.find('battery')!
+  b.damageCapital(c, emitter, 910, p, 'laser', emitter.p)
+  b.damageCapital(c, emitter, 690, crew, 'turret', emitter.p)
+  const wing = b.roster.teams[0].find((a) => a.kind === 'bomber')!
+  b.damageCapital(c, emitter, 200, wing, 'torpedo', emitter.p)
+  assert.deepEqual([...r.siege], [910, 96, 690])
+  assert.equal(r.seals, 2)
+  p.invuln = 0
+  b.hurtUnit(p, 155, null, p.p, 'missile')
+  assert.equal(r.hits[1], 155)
+  assert.equal(r.breaks, 1)
+  b.hurtUnit(p, 777, null, p.p, 'collision', c.name)
+  assert.equal(r.hits[3], p.maxHp + p.maxShield - 155)
+  assert.equal(r.finisher, 'Collision  ·  Harbinger')
+  assert.equal(r.impacts, 1)
+  assert.equal(JSON.stringify(b.progress), original)
+  for (let i = 1; i < 3700; i++) {
+    b.time = i
+    r.sample(b)
+  }
+  assert.ok(r.count < r.time.length)
+  for (let i = 1; i < r.count; i++) assert.ok(r.time[i] > r.time[i - 1])
+  assert.equal(r.time[0], 0)
+  assert.ok(r.time[r.count - 1] > 3690)
+})

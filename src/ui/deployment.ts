@@ -82,13 +82,14 @@ export function deployment(profile: Profile, level: Level, kind: ShipClass, b?: 
   const status = b
     ? `<span class="battle-live micro"><i></i>Live battle</span>`
     : `<span class="micro dock-title">ACS Atlas &nbsp; / &nbsp; Flight deck</span>`
-  const extra = `<button class="skill-route" data-action="talents">${icon('node')}Talents<span class="micro">${points} TP</span></button>
+  const extra = `<button data-action="briefing" class="skill-route brief-link" title="Sortie briefing [I]" aria-label="Briefing and ship comparison">${icon('missions')}<span>Briefing</span></button>
+    <button class="skill-route" data-action="talents">${icon('node')}Talents<span class="micro">${points} TP</span></button>
    ${tool('controls', 'Flight controls', 'keyboard')}${tool('settings', 'Settings')}`
   return `<section class="page flight-deck screen${b ? ' live' : ''}" aria-label="Deployment hangar">
     ${mast(title, profile, extra, status)}
     <div id="orbit-glass" title="Drag to rotate"></div>
     <div class="brief">
-      <div class="overline micro">Mission ${number(level)} &nbsp; / &nbsp; ${stage.place}</div>
+      <div class="overline micro${b?.destroyed ? ' loss-label' : ''}">${b?.destroyed && b.recorder.finisher ? 'Lost to &nbsp; / &nbsp; ' + b.recorder.finisher : 'Mission ' + number(level) + ' &nbsp; / &nbsp; ' + stage.place}</div>
       <h1>${stage.name}</h1>
       <p id="orders">${b ? b.primary + ' · ' + b.detail : stage.orders}</p>
     </div>
@@ -107,7 +108,7 @@ export function deployment(profile: Profile, level: Level, kind: ShipClass, b?: 
       <div id="systems">${payload(kind)}</div>
     </div>
     <div class="actions">
-      <div class="legends micro">${legend('1–4', 'Select ship')}${legend('Y', 'Talents')}${legend('Esc', b ? 'Pause' : 'Back')}</div>
+      <div class="legends micro">${legend('1–4', 'Select ship')}${legend('I', 'Briefing')}${legend('Y', 'Talents')}${legend('Esc', b ? 'Pause' : 'Back')}</div>
       <div class="spacer"></div>
       ${
         b

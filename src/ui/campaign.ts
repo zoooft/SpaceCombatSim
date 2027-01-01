@@ -97,7 +97,7 @@ export function outcome(profile: Profile, b: Battle) {
     : resolved[level]
   return `<section class="result page screen ${won ? 'won' : 'failure'} ${victory ? 'victory' : ''}" aria-label="Mission results">
     <header class="mast">${mark}<strong>${victory ? 'Campaign complete' : 'Flight report'}</strong>
-      <span class="spacer"></span><span class="micro">${profile.dev ? 'Dev sortie' : profileHint(profile)}</span></header>
+      <span class="spacer"></span><span class="micro">${profile.dev ? 'Dev sortie' : profileHint(profile)}</span><button class="log-link recorder-link" data-action="recorder" title="Flight recorder [I]">${icon('log')}Recorder</button></header>
     <div class="report">
       <div class="overline micro">Mission ${number(level)} &nbsp; / &nbsp; ${missions[level].name}</div>
       <h1>${endTitle}</h1>

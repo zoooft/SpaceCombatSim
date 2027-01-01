@@ -197,12 +197,37 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
     level === 4 ? 'victory' : 'mission clear',
   )
   await frame('result-' + level)
+  assert.ok(end.telemetry.systems[1] > 0, 'AI pilots contributed')
+  assert.ok(end.telemetry.incoming.some((value) => value > 0))
+  if (level === 1 || level === 4) assert.equal(end.telemetry.seals, level === 1 ? 6 : 9)
+  await press('recorder')
+  await wait('recorder')
+  const instant = page.locator('#instant')
+  const finish = await instant.textContent()
+  assert.notEqual(finish, '00:00')
+  await page.keyboard.press('ArrowLeft')
+  assert.notEqual(await instant.textContent(), finish)
+  await page.locator('#replay').evaluate((range) => {
+    range.valueAsNumber = Math.round(range.max * 0.574)
+    range.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await frame('recorder-' + level)
+  if (level === 1) {
+    const size = page.viewportSize()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await frame('recorder-phone')
+    await page.setViewportSize(size)
+  }
+  await page.keyboard.press('KeyI')
+  await wait('outcome')
+  assert.deepEqual((await snap()).save, result.save)
   campaign.push({
     level,
     ship: ship[level],
     redeploys,
     ...history,
     record: end.record,
+    telemetry: end.telemetry,
     decorated: end.decorated,
   })
   progress(

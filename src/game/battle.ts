@@ -22,6 +22,7 @@ import {
   newCampaign,
 } from './profile'
 import { Roster } from './roster'
+import { Recorder } from './recorder'
 import { Flight } from './flight'
 import { Collisions } from './collisions'
 import { AirCover } from './airCover'
@@ -56,6 +57,7 @@ export class Battle {
   readonly ai: Director
   readonly encounter: Encounter
   readonly cover: AirCover
+  readonly recorder = new Recorder()
   readonly record: RecordCard = {
     seconds: 0,
     kills: 0,
@@ -112,6 +114,7 @@ export class Battle {
     this.ai = new Director(this)
     this.encounter = new Encounter(this)
     this.cover = new AirCover(this)
+    this.recorder.sample(this)
     this.refreshObjective()
     this.flight.reset()
     this.events.call(introductions[level])
@@ -173,6 +176,7 @@ export class Battle {
     this.time += dt
     if (this.tickCount === 435 && (this.level === 1 || this.level === 4) && this.caps[1].shield > 0)
       this.events.call('seals')
+    this.recorder.sample(this)
     this.record.seconds = this.time
     this.record.carrier = Math.ceil(this.atlas.integrity * 100)
     if (this.roster.tick(dt)) this.events.call('rival')
@@ -505,7 +509,14 @@ export class Battle {
     this.events.persist()
   }
 
-  hurtUnit(u: Craft, damage: number, source: AttackSource, from: Vector3, mode: Weapon | 'collision') {
+  hurtUnit(
+    u: Craft,
+    damage: number,
+    source: AttackSource,
+    from: Vector3,
+    mode: Weapon | 'collision',
+    surface?: string,
+  ) {
     if (!u.alive || damage <= 0 || this.phase !== 'combat') return
     const physical = mode === 'collision'
     // Countermeasures shake off weapons. They don't phase through a keel.
@@ -522,6 +533,7 @@ export class Battle {
       if (mode !== 'turret' && mode !== 'collision') u.lastAimedHit = this.time
     }
     u.lastDamage = this.time
+    const totalBefore = u.hp + u.shield
     const shield = u.shield > 0
     if (shield) {
       const factor = mode === 'ion' ? (byPlayer ? 2.35 : 1.22) : 1
@@ -535,6 +547,7 @@ export class Battle {
     if (damage > 0.00001) u.hp = Math.max(0, u.hp - damage)
     u.flash = 1
     if (u.player) {
+      this.recorder.hit(mode, totalBefore - u.hp - u.shield, shield && u.shield === 0)
       this.events.hurt(clamp(incoming / Math.max(85, u.maxShield * 0.67) + 0.1), from, shield)
       if (shield && !u.shield && !physical) this.events.notice('Shields down  ·  Break away', 'danger')
       this.events.cue(physical ? (incoming >= 60 ? 'crash' : 'scrape') : shield ? 'shield' : 'hurt')
@@ -569,6 +582,7 @@ export class Battle {
       if (this.has('link')) this.combat.repair(this.player, 418, 21, 28, true)
     }
     if (u.player) {
+      this.recorder.lost(mode, source, surface)
       this.lastBlast.copy(u.p)
       this.record.deaths++
       this.destroyed = true
@@ -638,6 +652,7 @@ export class Battle {
         (source.type === 'system' ? source.cap === this.atlas : mode === 'torpedo')
       if (siege) {
         point.seals--
+        this.recorder.seals++
         point.breachFlash = 1.5
         this.events.fx('shock', point.p, point.radius * 2.25, 0)
         this.events.fx('chain', source.p, 3.4, 0, point.p)
@@ -670,6 +685,7 @@ export class Battle {
       if (point.hacked > 11.5) damage = Math.min(damage, Math.max(0, point.hp - 1))
     }
     const dealt = Math.min(damage, point.hp)
+    if (c.team) this.recorder.damage(source, dealt)
     point.hp -= dealt
     point.flash = 1
     c.flash = 0.42
@@ -804,6 +820,7 @@ export class Battle {
       this.record.carrier = Math.ceil(this.atlas.integrity * 100)
       this.primary = this.won ? 'Target destroyed' : 'Atlas lost'
       this.detail = ''
+      this.recorder.sample(this, true)
       this.commitOutcome()
     } else {
       if (this.level === 2) {

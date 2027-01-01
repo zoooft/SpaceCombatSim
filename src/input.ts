@@ -44,7 +44,7 @@ const gameKeys = new Set([
 const padMenus = [
   'Enter',
   'Escape',
-  '',
+  'KeyI',
   'KeyY',
   '',
   '',

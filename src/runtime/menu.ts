@@ -15,6 +15,8 @@ import { outcome, selection } from '../ui/campaign'
 import { title } from '../ui/title'
 import { deployment, deploymentTick, reselect } from '../ui/deployment'
 import { icon } from '../ui/icons'
+import { flightReport, trace } from '../ui/flightReport'
+import { briefing, drawBlueprint } from '../ui/briefing'
 import { nextTalent, talents } from '../ui/talents'
 import {
   abandon,
@@ -32,6 +34,7 @@ export type Page =
   | 'home'
   | 'missions'
   | 'hangar'
+  | 'briefing'
   | 'talents'
   | 'controls'
   | 'settings'
@@ -43,6 +46,7 @@ export type Page =
   | 'restart'
   | 'leave'
   | 'outcome'
+  | 'recorder'
 type SelectKey = 'quality' | 'controls'
 
 export class Deck {
@@ -50,6 +54,7 @@ export class Deck {
   private backTarget: Page = 'home'
   private menuParent: Page = 'home'
   private craftParent: Page = 'home'
+  private intel = 1
   private perk: Talent = 'cascade'
   private guide: Guide = 'keyboard'
   private pending?: { text: string; record: Progress }
@@ -73,6 +78,9 @@ export class Deck {
       if (e.target instanceof HTMLInputElement) this.slider(e.target)
     })
     document.addEventListener('fullscreenchange', () => this.fullscreenIcon())
+    window.addEventListener('resize', () => {
+      if (this.page === 'recorder' && this.g.battle) trace(this.g.battle)
+    })
   }
   open(page: Page) {
     this.page = page
@@ -107,6 +115,9 @@ export class Deck {
       case 'hangar':
         html = deployment(p, app.level, app.kind, b)
         break
+      case 'briefing':
+        html = briefing(p, app.level, app.kind, this.intel, b)
+        break
       case 'talents':
         html = talents(p, this.perk, !!b)
         break
@@ -123,6 +134,9 @@ export class Deck {
       case 'leave':
         html = abandon(this.page === 'restart')
         break
+      case 'recorder':
+        html = flightReport(p, b!)
+        break
       case 'outcome':
         html = outcome(p, b!)
         break
@@ -130,11 +144,22 @@ export class Deck {
         html = loading(app.level, ships[app.kind].name)
         break
     }
+    const scroll = this.page === 'briefing' ? this.element.querySelector('.intel-scroll')?.scrollTop || 0 : 0
     this.element.innerHTML = html
+    if (this.page === 'recorder') {
+      const field = this.element.querySelector<HTMLInputElement>('#replay')!
+      field.oninput = () => trace(b!)
+      trace(b!)
+    }
+    if (this.page === 'briefing') {
+      drawBlueprint(app.level, this.intel)
+      this.element.querySelector('.intel-scroll')!.scrollTop = scroll
+    }
     if (this.page === 'hangar' && b) deploymentTick(app.kind, b)
   }
   updateShip() {
     const g = this.g
+    if (this.page === 'briefing') this.draw()
     if (this.page === 'hangar')
       reselect(g.level, g.kind, g.battle, !g.battle && g.profile.commissionsGunship(g.level))
   }
@@ -150,6 +175,9 @@ export class Deck {
       case 'logbook':
         this.open('missions')
         return
+      case 'recorder':
+        this.open('outcome')
+        return
       case 'restore':
         this.pending = undefined
         this.open('logbook')
@@ -160,6 +188,7 @@ export class Deck {
       case 'settings':
         this.open(this.backTarget)
         return
+      case 'briefing':
       case 'talents':
         this.open('hangar')
         return
@@ -364,6 +393,17 @@ export class Deck {
         this.applySettings()
         this.draw()
         break
+      case 'recorder':
+        if (g.battle && !g.battle.live) this.open('recorder')
+        break
+      case 'briefing':
+        this.intel = g.battle && g.battle.enemy === g.battle.caps[2] ? 2 : 1
+        this.open('briefing')
+        break
+      case 'intel':
+        this.intel = Number(id)
+        this.draw()
+        break
       case 'craft':
         void g.choose(id as ShipClass)
         break
@@ -449,6 +489,9 @@ export class Deck {
       case 'missions':
         this.chooseAction('mission', String(this.g.profile.progress.selected))
         break
+      case 'briefing':
+        this.back()
+        break
       case 'hangar':
         this.chooseAction('launch')
         break
@@ -458,6 +501,7 @@ export class Deck {
       case 'talents':
         this.train(this.perk)
         break
+      case 'recorder':
       case 'controls':
       case 'settings':
       case 'restart':
@@ -493,6 +537,14 @@ export class Deck {
       this.showLog()
       return
     }
+    if (code === 'KeyI' && (this.page === 'outcome' || this.page === 'recorder')) {
+      this.chooseAction(this.page === 'recorder' ? 'back' : 'recorder')
+      return
+    }
+    if (code === 'KeyI' && (this.page === 'hangar' || this.page === 'briefing')) {
+      this.chooseAction(this.page === 'briefing' ? 'back' : 'briefing')
+      return
+    }
     if (code === 'KeyY' && this.page === 'hangar') {
       this.chooseAction('talents')
       return
@@ -509,7 +561,7 @@ export class Deck {
     }
     const key = Number(code.slice(-1))
     if (code.startsWith('Digit') && key >= 1 && key <= 4) {
-      if (this.page === 'hangar') void g.choose(classes[key - 1])
+      if (this.page === 'hangar' || this.page === 'briefing') void g.choose(classes[key - 1])
       if (this.page === 'missions' && key <= g.profile.progress.unlocked)
         this.chooseAction('mission', String(key))
       return
@@ -529,6 +581,19 @@ export class Deck {
         break
       case 'missions':
         this.menuFocus(dir, dx ? '.plate:not(:disabled)' : '.plate:not(:disabled),.log-link')
+        break
+      case 'recorder': {
+        if (dy) this.element.querySelector('.record-scroll')?.scrollBy({ top: dy * 70 })
+        if (dx) {
+          const field = this.element.querySelector<HTMLInputElement>('#replay')!
+          field.valueAsNumber += dx * (e?.shiftKey ? 1 : Math.max(1, Math.floor(Number(field.max) / 72)))
+          trace(g.battle!)
+        }
+        break
+      }
+      case 'briefing':
+        if (dx && g.level !== 3) this.chooseAction('intel', this.intel === 1 ? '2' : '1')
+        else this.rotateCraft(dir)
         break
       case 'hangar':
         this.rotateCraft(dir)

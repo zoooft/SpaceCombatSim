@@ -6,6 +6,8 @@ import './ui/campaign.css'
 import './ui/talents.css'
 import './ui/logbook.css'
 import './ui/options.css'
+import './ui/briefing.css'
+import './ui/recorder.css'
 
 const deck = document.querySelector<HTMLElement>('#deck')!
 async function start() {

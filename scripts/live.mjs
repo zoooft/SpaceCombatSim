@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { run } from './harness.mjs'
 
 // A wall-clock acceptance flight. Use only user inputs and read-only
@@ -13,6 +13,7 @@ const clamp = (v, max) => Math.max(-max, Math.min(max, v))
 const ships = ['', 'strike', 'gunship', 'bomber', 'bomber']
 const plannedBuild = ['cascade', 'swarm', 'link', 'skim', 'breach', 'drift', 'rail', 'reflect', 'revive']
 const reports = []
+const checkpoint = 'artifacts/wall-checkpoint.json'
 
 async function equip({ press, button, wait, snap }, level) {
   await wait('hangar')
@@ -71,6 +72,9 @@ async function fly(ctx, level) {
     nextPrint = 0,
     respawns = 0,
     detours = 0
+  let evadingUntil = 0,
+    lastEscaped = 0,
+    nextStatus = 60
   let blockedAt = 0,
     flankUntil = 0,
     prior
@@ -89,6 +93,25 @@ async function fly(ctx, level) {
       console.log(seconds().toFixed(1) + 's', step, s.steering)
     }
     phases.add(b.phase)
+    if (b.time >= nextStatus) {
+      console.log(
+        'T+' + Math.round(b.time),
+        p.kind,
+        p.target,
+        Math.round(t?.range ?? 0) + 'm',
+        'H/S',
+        Math.round(p.hp) + '/' + Math.round(p.shield),
+        'Atlas',
+        Math.round((100 * b.capitals[0].hull) / b.capitals[0].maxHull) + '%',
+        'Allied/pilot damage',
+        Math.round(b.telemetry.systems[1] + b.telemetry.systems[2]) +
+          '/' +
+          Math.round(b.telemetry.systems[0]),
+        'Losses',
+        b.record.deaths,
+      )
+      nextStatus += 60
+    }
     if (s.page === 'outcome') break
     if (b.phase !== 'combat' || !p.alive) {
       await release()
@@ -138,16 +161,21 @@ async function fly(ctx, level) {
     }
     // A blue flank marker is a steering cue, never a firing solution.
     const aim = t.flank ?? t
-    const flank = !!t.flank || b.time < flankUntil
+    if (p.collisionETA !== null && p.collisionETA > 0 && p.collisionETA < 1.42 && b.time > lastEscaped) {
+      evadingUntil = b.time + 1.42
+      lastEscaped = b.time + 2.2
+    }
+    const evasive = b.time < evadingUntil
+    const flank = !!t.flank || b.time < flankUntil || evasive
     if (flank) detours++
     const right = aim.forward < 0 && Math.abs(aim.right) + Math.abs(aim.up) < 0.15 ? 0.8 : aim.right
-    const up = flank && !t.flank ? 0.54 : aim.up
+    const up = evasive ? 0.85 : flank && !t.flank ? 0.54 : aim.up
     const dist = t.range
-    const power = flank ? 1 : dist > 1130 ? 0.87 : dist > 650 ? 0.61 : dist < 310 ? 0 : 0.27
+    const power = evasive ? 0.3 : flank ? 1 : dist > 1130 ? 0.87 : dist > 650 ? 0.61 : dist < 310 ? 0 : 0.27
     await hold('KeyS', p.throttle > power + 0.022)
     await hold('KeyW', p.throttle < power - 0.022)
-    await hold('Space', aim.forward < 0.58)
-    await hold('ShiftLeft', aim.forward > 0.89 && aim.range > 1480)
+    await hold('Space', evasive || aim.forward < 0.58)
+    await hold('ShiftLeft', !evasive && aim.forward > 0.89 && aim.range > 1480)
     if (s.steering === 'stick') {
       const motion = (d) =>
         clamp(Math.sign(d) * (0.052 + Math.abs(d * 4.2) ** (1 / 1.29)), 1.15) * height * 0.255
@@ -166,11 +194,14 @@ async function fly(ctx, level) {
     }
     await page.mouse.move(mx, my)
     const firing = t.forward > 0.994 && !flank && dist < 1780
-    const ready = p.lock >= 1 && firing && dist < 1500
+    const ready = p.lock >= 1 && !flank && t.forward > 0.985 && dist < (p.kind === 'bomber' ? 2120 : 1650)
     if (ready) locks++
     await hold('left', firing)
     await hold('right', ready)
     if (p.kind === 'gunship') {
+      const slide = flank || dist > 1250 ? 0 : Math.sin(b.time * 0.51)
+      await hold('KeyA', slide < -0.25)
+      await hold('KeyD', slide > 0.25)
       if (p.special <= 0 && (p.shield < 540 || b.support?.critical)) await key('KeyF')
       if (p.pulse <= 0 && p.ammo <= 4) await key('KeyR')
     } else if (ready && p.special <= 0 && dist < (p.kind === 'bomber' ? 694 : 1170)) await key('KeyF')
@@ -203,6 +234,11 @@ async function fly(ctx, level) {
   }
   await release()
   const result = await snap()
+  if (full && result.battle.won)
+    writeFileSync(
+      checkpoint,
+      JSON.stringify({ format: 'riftwing-campaign', version: 1, progress: result.save }, null, 2),
+    )
   const checks = await page.evaluate(() => riftwing.check())
   assert.deepEqual(checks, { contextLost: false, slotsValid: true, webglError: 0 })
   assert.deepEqual(errors, [])
@@ -214,7 +250,9 @@ async function fly(ctx, level) {
   assert.equal(result.page, 'outcome')
   assert.equal(result.save.unlocked, Math.min(4, level + 1))
   assert.equal(result.save.cleared, level === 4)
-  assert.ok(result.battle.record.systems >= 2)
+  assert.ok(result.battle.telemetry.systems[0] > 0)
+  assert.ok(result.battle.telemetry.systems[1] + result.battle.telemetry.systems[2] > 0)
+  if (level === 1 || level === 4) assert.ok(result.battle.telemetry.seals >= (level === 4 ? 9 : 6))
   assert.ok(result.battle.capitals[0].active)
   const report = {
     level,
@@ -228,9 +266,13 @@ async function fly(ctx, level) {
     peak,
     attackers,
     record: result.battle.record,
+    elapsed: result.battle.time,
+    telemetry: result.battle.telemetry,
+    cover: result.battle.cover,
     talents: result.save.talents,
   }
   reports.push(report)
+  writeFileSync('artifacts/wall-sector-' + level + '.json', JSON.stringify(report, null, 2))
   console.log(
     count,
     'input samples,',
@@ -252,9 +294,28 @@ await run(
       await page.locator('[data-key="controls"]').click()
       await press('back')
     }
+    let first = 1
+    if (full && process.env.RESUME === '1') {
+      const buffer = readFileSync(checkpoint)
+      const { progress } = JSON.parse(buffer)
+      assert.ok(!progress.cleared)
+      await press('missions')
+      await press('logbook')
+      const pending = page.waitForEvent('filechooser')
+      await press('import')
+      await (await pending).setFiles({ name: 'campaign.json', mimeType: 'application/json', buffer })
+      await wait('restore')
+      await press('restore')
+      await wait('logbook')
+      assert.deepEqual((await snap()).save, progress)
+      first = progress.unlocked
+      await press('back')
+      await press('back')
+      await wait('home')
+    }
     await press('start')
-    for (let i = 1; i <= (full ? 4 : 1); i++) {
-      if (i > 1) await press('next')
+    for (let i = first; i <= (full ? 4 : 1); i++) {
+      if (i > first) await press('next')
       await fly(ctx, i)
     }
     const after = await snap()

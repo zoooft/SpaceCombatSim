@@ -109,7 +109,7 @@ export class Collisions {
           g.events.fx('spark', point, clamp(closing * 0.15, 8, 35), u.team)
           if (u.player) g.events.notice(c.name + '  ·  Hull impact', 'danger')
         }
-        g.hurtUnit(u, impactDamage(u.kind, closing), null, point, 'collision')
+        g.hurtUnit(u, impactDamage(u.kind, closing), null, point, 'collision', c.name)
         if (!u.alive) return
       }
     }
