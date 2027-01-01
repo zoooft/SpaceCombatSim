@@ -181,7 +181,7 @@ export class Roster {
     u.decision=rand()*.35
     u.fireCd=rand()*.77
     u.secondaryCd=rand()*5.7+2
-    u.fieldCd=rand()*.96
+    u.fieldPulse=rand()*.96
     if(u.player)u.fireCd=u.secondaryCd=u.fieldCd=0
     if(!u.player)u.invuln=opening?.24:ally?2.84:1.64
   }

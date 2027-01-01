@@ -3,7 +3,7 @@ import {
   SphereGeometry, Vector3, type PerspectiveCamera,
 } from 'three'
 import type { Battle } from '../game/battle'
-import type { Craft } from '../game/actors'
+import { type Craft, droneOffset } from '../game/actors'
 import { classes, clamp, lerp, type ShipClass } from '../game/data'
 import { Batch } from './batches'
 import type { Chase } from './camera'
@@ -166,10 +166,8 @@ export class Squadrons {
       }
     }
     if(g.has('drones'))for(let i=0;i<2;i++){
-      const a=t*1.31+Math.PI*i
-      const r=p.radius*1.83
-      obj.position.set(Math.cos(a)*r,Math.sin(a)*r*.39+1.6,Math.sin(a)*r*.78)
-        .applyQuaternion(chase.ship).add(chase.origin)
+      const a=p.ttl*1.31+Math.PI*i
+      droneOffset(obj.position,p,i).applyQuaternion(chase.ship).add(chase.origin)
       obj.quaternion.copy(chase.ship)
       obj.rotateZ(.32*Math.sin(a))
       obj.updateMatrixWorld()

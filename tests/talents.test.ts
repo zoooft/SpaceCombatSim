@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Vector3 } from 'three'
+import { Battle } from '../src/game/battle'
+import { newCampaign, invest, available, tree } from '../src/game/profile'
+import { type ShipClass, STEP } from '../src/game/data'
+import type { Craft } from '../src/game/actors'
+
+function build(branch:0|1|2, ship:ShipClass, tier=4) {
+  const save=newCampaign()
+  save.unlocked=4
+  save.earned=19
+  for(const perk of tree[branch].path.slice(0,tier))assert.equal(invest(save,perk.id),true)
+  if(tier===4)assert.equal(available(save),0)
+  return new Battle(2,ship,save)
+}
+function launch(enemy:Craft,b:Battle,target=b.player){
+  const count=b.ordnance.active.length
+  enemy.p.copy(target.p);enemy.p.z-=196
+  b.combat.secondary(enemy,target)
+  const m=b.ordnance.active[count]
+  assert.ok(m.tracking&&m.team===1)
+  return m
+}
+
+test('Siege cascades between nearby systems, ruptures the hull, splits ordnance and fires every eighth lance',()=>{
+  const b=build(0,'bomber')
+  const c=b.caps[1],p=b.player
+  const first=c.find('shield')!,other=c.points.find(h=>h.system==='shield'&&h!==first)!
+  b.damageCapital(c,first,first.hp+110,p,'laser',first.p)
+  assert.equal(other.maxHp-other.hp,330)
+  assert.ok(Math.abs(c.maxHull-c.hull-c.maxHull*.08-110)<.01)
+  b.flight.target(other)
+  p.lock=1
+  b.combat.secondary(p)
+  const torpedoes=b.ordnance.active.filter(q=>q.mode==='torpedo')
+  assert.equal(torpedoes.length,3)
+  assert.ok(torpedoes.every(q=>q.guided&&q.tracking&&q.target===other))
+  for(let i=0;i<7;i++)b.combat.cannon(p)
+  assert.equal(b.ordnance.active.filter(q=>q.mode==='lance').length,0)
+  b.combat.cannon(p)
+  const lances=b.ordnance.active.filter(q=>q.mode==='lance')
+  assert.equal(lances.length,1)
+  assert.equal(lances[0].damage,410)
+})
+
+test('Ace skimming changes the live cooldown, and a fresh drift reloads only once in nine seconds',()=>{
+  const b=build(1,'strike'),p=b.player,c=b.caps[1]
+  c.toWorld(new Vector3(0,137,-53),p.p)
+  p.v.set(0,0,-80)
+  p.boost=.13
+  b.inputs.fire=true
+  b.tick()
+  assert.ok(b.flight.skim)
+  assert.ok(p.fireCd<p.spec.interval*.61)
+  b.inputs.fire=false
+  b.tick()
+  assert.ok(p.boost>.138)
+  p.ammo=0
+  b.inputs.brake=true
+  b.tick()
+  assert.equal(p.ammo,2)
+  assert.equal(p.overdrive,3)
+  b.inputs.brake=false;b.tick()
+  b.inputs.brake=true;b.tick()
+  assert.equal(p.ammo,2)
+  for(let i=0;i<550;i++)b.flight.tick(STEP)
+  b.inputs.brake=false;b.flight.tick(STEP)
+  b.inputs.brake=true;b.flight.tick(STEP)
+  assert.equal(p.ammo,4)
+})
+
+test('Ace evasion distinguishes early breaks, close reflections and old missiles from a previous life',()=>{
+  const b=build(1,'interceptor'),p=b.player
+  const enemy=b.roster.teams[1][3]
+  const close=launch(enemy,b),far=launch(enemy,b),stale=launch(enemy,b)
+  far.p.z-=320
+  stale.targetGen--
+  const damage=close.damage
+  b.inputs.evade=true
+  b.flight.tick(STEP)
+  assert.equal(close.owner,p)
+  assert.equal(close.team,0)
+  assert.equal(close.target,enemy)
+  assert.equal(close.damage,3*damage)
+  assert.equal(far.tracking,false)
+  assert.equal(stale.team,1)
+  p.evadeTime=p.invuln=0
+  b.hurtUnit(p,5000,enemy,enemy.p,'laser')
+  assert.equal(p.hp,p.maxHp*.5)
+  assert.equal(p.shield,p.maxShield)
+  assert.equal(p.invuln,5)
+  assert.equal(p.reviveUsed,true)
+  p.invuln=0
+  b.hurtUnit(p,5000,enemy,enemy.p,'laser')
+  assert.ok(b.inHangar)
+})
+
+test('Relay Grid never extends enemy pulse range and Linked Wing uses two of the existing pilots',()=>{
+  const b=build(2,'gunship',2)
+  const p=b.player,enemy=b.roster.teams[1][0]
+  const ally=b.units[1],hostile=b.roster.teams[1][1]
+  ally.p.copy(p.p);ally.p.x+=710
+  hostile.p.copy(enemy.p);hostile.p.x+=710
+  ally.hp=5
+  b.combat.special(p,false)
+  b.combat.special(p,true)
+  b.combat.special(enemy,true)
+  assert.equal(b.combat.radius,850)
+  assert.equal(ally.hp,ally.maxHp)
+  assert.ok(ally.overdrive>0)
+  assert.equal(hostile.overdrive,0)
+  ally.p.copy(p.p);ally.p.y+=50
+  b.combat.cannon(p)
+  const sync=b.ordnance.active.filter(q=>q.owner?.type==='craft'&&q.owner.role==='wingman')
+  assert.equal(sync.length,2)
+  b.roster.check()
+  assert.equal(b.roster.slots(0,false),20)
+})
+
+test('a heavy secondary can capture a damaged battery and redirect its fire, even on a lethal hit',()=>{
+  const b=build(2,'bomber'),p=b.player,c=b.caps[1]
+  for(const part of c.points)if(part.system==='shield')b.damageCapital(c,part,part.hp,p,'laser',part.p)
+  const battery=c.find('battery')!,engine=c.find('engine')!
+  b.damageCapital(c,battery,battery.hp*.31,p,'laser',battery.p)
+  b.damageCapital(c,battery,725,p,'torpedo',battery.p)
+  assert.equal(battery.hacked,12)
+  assert.equal(battery.hp,1)
+  for(let i=0;i<24;i++)b.tick()
+  assert.ok(engine.hp<engine.maxHp)
+  assert.equal(b.atlas.hull,b.atlas.maxHull)
+  assert.equal(b.roster.slots(0),20)
+  b.damageCapital(c,battery,72,p,'laser',battery.p)
+  assert.ok(!battery.alive)
+})
+
+test('Drone Screen heals, intercepts and fires separately from a bomber tail gun',()=>{
+  const b=build(2,'bomber'),p=b.player
+  const ally=b.units[1],enemy=b.roster.teams[1][1]
+  ally.p.copy(p.p);ally.p.z+=62
+  ally.hp=21
+  const missile=launch(enemy,b,ally)
+  enemy.p.copy(p.p).addScaledVector(p.dir,-138)
+  b.combat.automated(p)
+  assert.ok(ally.hp>21)
+  assert.equal(missile.life,0)
+  assert.equal(b.combat.interceptions,1)
+  assert.ok(p.turretCd>0)
+  assert.equal(b.ordnance.active.filter(q=>q.owner===p&&q.mode==='turret').length,2)
+  b.roster.check()
+})
+

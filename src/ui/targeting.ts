@@ -154,7 +154,8 @@ export class Targeting {
     const x=this.targetX=d.x,y=this.targetY=d.y
     const inBounds=on&&x>40&&x<d.w-40&&y>57&&y<d.h-54
     const dist=Math.round(this.aimDistance)
-    const color=module?hot:red
+    const flipped=module&&t.hacked>0
+    const color=flipped?mint:module?hot:red
     this.blocked=b.flight.obscured
     const cueColor=this.blocked?steel:color
     if(!inBounds){
@@ -190,7 +191,7 @@ export class Targeting {
     if(labelY>d.h-121)labelY=y-edge-56
     const align=side===1?'left':'right'
     d.line(x+side*edge,y+(labelY<y?-1:1)*edge,labelX-side*8,labelY,cueColor,1.3)
-    d.text(this.label,labelX,labelY,title,white,align,true)
+    d.text(flipped?'CAPTURED   '+Math.ceil(t.hacked)+'s':this.label,labelX,labelY,title,flipped?mint:white,align,true)
     const r=t.maxHp
     const weight=module?0:t.shield
     const maximum=module?r:r+t.maxShield

@@ -131,7 +131,7 @@ export class Battle {
       u.flash=Math.max(0,u.flash-5.4*dt)
       u.shieldFlash=Math.max(0,u.shieldFlash-2.55*dt)
       u.fireCd-=dt;u.secondaryCd-=dt;u.turretCd-=dt;u.screenCd-=dt
-      u.fieldCd-=dt;u.pulseCd-=dt;u.evadeCd-=dt;u.specialCd-=dt;u.collisionCd-=dt
+      u.fieldCd-=dt;u.fieldPulse-=dt;u.pulseCd-=dt;u.evadeCd-=dt;u.specialCd-=dt;u.collisionCd-=dt
       u.overdrive=Math.max(0,u.overdrive-dt)
       if(this.time-u.lastDamage>4.55&&u.shield<u.maxShield) {
         u.shield=Math.min(u.maxShield,u.shield+dt*(u.maxShield*.095+3))
@@ -213,6 +213,7 @@ export class Battle {
       for(const p of c.points){
         p.flash=Math.max(0,p.flash-dt*4)
         if(p.hp<=0)continue
+        if(p.hacked>0&&p.hacked<=dt)p.timer=p.system==='battery'?6.8:1.4
         p.hacked=Math.max(0,p.hacked-dt)
         if(p.system!=='battery'&&p.system!=='defense')continue
         p.timer-=dt
@@ -225,26 +226,32 @@ export class Battle {
     const cap=p.cap
     const target=cap.team?this.atlas:this.enemy
     if(!target.active||cap.warded)return
+    if(p.hacked>0){
+      if(p.timer>0)return
+      p.timer=3.72
+      const victim=cap.find('engine')??cap.find('defense')??cap.find('bridge')
+      this.events.fx('beam',p.p,6.3,0,victim?.p??cap.p)
+      this.events.cue('beam',p.p)
+      if(victim)this.damageCapital(cap,victim,192,this.player,'turret',victim.p)
+      this.bleed(cap,83)
+      return
+    }
     const bridge=cap.kind!=='corvette'&&!cap.station
     if(bridge&&!cap.live('bridge')){p.charge=0;return}
     if(p.timer>3.6){p.charge=0;return}
     p.charge=clamp(1-p.timer/3.6)
-    if(cap.team&&p.timer>0&&this.time-this.beamWarned>32&&cap.kind==='dreadnought'&&!this.encounter.charging&&!p.hacked){
+    if(cap.team&&p.timer>0&&this.time-this.beamWarned>32&&cap.kind==='dreadnought'&&!this.encounter.charging){
       this.beamWarned=this.time
       this.events.call('beam')
     }
     if(p.timer>0)return
     p.charge=0
     p.timer=cap.team?17.7-this.level*.73+this.rng()*6:10+this.rng()*8
-    const victim=p.hacked?cap:target
+    const victim=target
     const t=victim.find('shield')||victim.find('battery')||victim.find('engine')||victim.find('bridge')||victim.find('core')
     const pos=t?t.p:victim.p
-    this.events.fx('beam',p.p,cap.kind==='dreadnought'?13:8,p.hacked?0:p.team,pos)
+    this.events.fx('beam',p.p,cap.kind==='dreadnought'?13:8,p.team,pos)
     this.events.cue('beam',p.p)
-    if(p.hacked){
-      this.bleed(cap,310)
-      return
-    }
     const dmg=!cap.team?82:cap.kind==='dreadnought'?284:cap.station?230:135
     this.damageCapital(victim,t,dmg,p,'turret',pos)
   }
@@ -255,7 +262,7 @@ export class Battle {
       if(!p.vulnerable||p===skip)continue
       if(!p.required&&p.system!=='core')continue
       const delta=p.p.distanceToSquared(origin)
-      const score=delta*(p.system==='core'?.06:p.system==='battery'?.81:1)
+      const score=delta*(p.hacked>0?5:p.system==='core'?.06:p.system==='battery'?.81:1)
       if(score<best){best=score;chosen=p}
     }
     return chosen
@@ -385,12 +392,18 @@ export class Battle {
     }
     if(player)point.lastPlayerHit=this.time
     damage*=bonus
-    if(player&&mode!=='laser'&&mode!=='turret'&&this.has('hack')&&point.hp<=point.maxHp*.75&&
-       (point.system==='defense'||point.system==='battery')&&point.hacked<=0) {
-      point.hacked=12
-      point.timer=1.3
-      this.events.notice('False orders  ·  Turret captured','reward')
-      this.events.fx('fleet',point.p,110,0)
+    const sabotage=player&&c.team&&this.has('hack')&&mode!=='laser'&&mode!=='turret'&&mode!=='lance'
+    if(sabotage&&(point.system==='defense'||point.system==='battery')){
+      if(point.hp<=point.maxHp*.75&&point.hacked<=0){
+        point.hacked=12
+        point.timer=.36
+        point.charge=0
+        this.events.notice('False orders  ·  Turret captured','reward')
+        this.events.fx('fleet',point.p,110,0)
+      }
+      // Keep the captured gun intact through the triggering salvo. Primary
+      // fire can still finish it immediately if it is the final objective.
+      if(point.hacked>11.5)damage=Math.min(damage,Math.max(0,point.hp-1))
     }
     const dealt=Math.min(damage,point.hp)
     point.hp-=dealt

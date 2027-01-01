@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { Craft, Projectile, type Target, type Weapon } from './actors'
+import { Craft, Projectile, droneOffset, type Target, type Weapon } from './actors'
 import type { Battle } from './battle'
 import type { Capital, Hardpoint } from './capital'
 import { clamp, type ShipClass } from './data'
@@ -8,7 +8,7 @@ import { dotTarget, lead, sphereCast, steer, visible } from './aim'
 const aim=new Vector3(),direction=new Vector3(),barrel=new Vector3(),offset=new Vector3()
 const point=new Vector3(),newDir=new Vector3(),delta=new Vector3(),impact=new Vector3()
 const axis=new Vector3(),end=new Vector3()
-const extra=new Vector3()
+const extra=new Vector3(),emitter=new Vector3()
 const ports:Record<ShipClass,[number,number,number]> = {
   strike:[3.92,-.11,-6.47],interceptor:[3.58,.22,-7.05],bomber:[1.78,-.06,-9.5],gunship:[4.47,-.87,-14.52],
 }
@@ -21,6 +21,8 @@ export const overchargeRecharge=21
 export class Combat {
   interceptions=0
   private droneClock=0
+  private droneGuns=0
+  private droneShield=0
   private allyClock=0
   private interceptClock=0
   private lastLockHint=-10
@@ -123,7 +125,7 @@ export class Combat {
     const speed=u.player?(ion?886:torpedo?445:barrage?582:612):(t?.type==='craft'&&t.player?263:torpedo?349:444)
     const damage=u.player?(ion?58:torpedo?492:barrage?110:147):t?.type==='craft'&&t.player?56:t?.type==='system'?(u.team?108:80):69
     const baseCount=u.player?(ion?4:extraVolley?4:barrage?2:1):1
-    const count=baseCount+Number(u.player&&g.has('swarm'))*2
+    const count=baseCount+Number(u.player&&guided&&g.has('swarm'))*2
     const extraPower=extraVolley?.71:1
     for(let i=0;i<count;i++){
       const s=i%2?1:-1
@@ -219,7 +221,11 @@ export class Combat {
       u.specialCd=11
     }
   }
-  repair(u:Craft,radius:number,hull:number,shield:number,affectCarrier:boolean){
+  private drone(u:Craft,index:number){
+    return droneOffset(emitter,u,index).applyAxisAngle(axis.set(0,0,1),u.bank+u.roll)
+      .applyQuaternion(u.q).add(u.p)
+  }
+  repair(u:Craft,radius:number,hull:number,shield:number,affectCarrier:boolean,drone=false){
     const g=this.g
     let restored=0
     const team=g.roster.teams[u.team]
@@ -231,7 +237,7 @@ export class Combat {
       if(ship.hp===hp&&sp===ship.shield)continue
       restored++
       if(ship!==u){
-        g.events.fx('chain',u.p,2.3,u.team,ship.p)
+        g.events.fx('chain',drone?this.drone(u,ship.id&1):u.p,2.3,u.team,ship.p)
         if(u.player&&hp/ship.maxHp<.38&&ship.coverSaves===0){
           g.record.saves++
           ship.coverSaves++
@@ -257,12 +263,12 @@ export class Combat {
   shakeMissiles() {
     const g=this.g,p=g.player
     for(const q of g.ordnance.active){
-      if(q.team===0||q.target!==p||!q.tracking)continue
-      if(g.has('reflect')&&q.p.distanceToSquared(p.p)<240**2&&q.owner?.alive){
+      if(q.team===0||q.target!==p||!q.tracking||q.targetGen!==p.gen)continue
+      if(g.has('reflect')&&q.p.distanceToSquared(p.p)<240**2&&q.owner?.alive&&(q.owner.type==='system'||q.owner.gen===q.ownerGen)){
         q.team=0
         q.target=q.owner
         q.targetGen=q.owner.type==='craft'?q.owner.gen:0
-        q.owner=p;q.player=true
+        q.owner=p;q.ownerGen=p.gen;q.player=true
         q.v.subVectors(q.target.p,q.p).normalize().multiplyScalar(581)
         q.speed=581;q.damage*=3;q.guidance=4;q.life=4
         g.events.notice('Missile returned','reward')
@@ -275,12 +281,12 @@ export class Combat {
     }
   }
   /** Friendly point defense scans only ordnance headed toward its own side. */
-  screen(u:Craft,range:number) {
+  screen(u:Craft,range:number,drone=false) {
     const g=this.g
     let nearest:Projectile|null=null
     let dist=range*range
     for(const q of g.ordnance.active) {
-      if(q.team===u.team||q.life<=0||!q.tracking||!q.target?.alive)continue
+      if(q.team===u.team||q.life<=0||!q.tracking||!q.target?.alive||q.target.type==='craft'&&q.targetGen!==q.target.gen)continue
       const d=q.p.distanceToSquared(u.p)
       if(d>=dist)continue
       dist=d;nearest=q
@@ -288,7 +294,7 @@ export class Combat {
     if(!nearest)return false
     nearest.life=0
     nearest.tracking=false
-    g.events.fx('chain',u.p,1.84,u.team,nearest.p)
+    g.events.fx('chain',drone?this.drone(u,this.interceptions&1):u.p,1.84,u.team,nearest.p)
     g.events.fx('flak',nearest.p,10,u.team)
     if(u.player){
       this.interceptions++
@@ -302,7 +308,7 @@ export class Combat {
     }
     return true
   }
-  private turret(u:Craft,range:number,rear:boolean) {
+  private turret(u:Craft,range:number,rear:boolean,drone=false) {
     const g=this.g
     let target:Craft|null=null
     let distance=range*range
@@ -315,25 +321,34 @@ export class Combat {
     }
     if(!target)return false
     lead(u.p,target,1080,point)
-    barrel.copy(u.p).addScaledVector(u.up,u.radius*.3).addScaledVector(u.dir,rear?-5:0)
+    if(drone)barrel.copy(this.drone(u,target.id&1))
+    else barrel.copy(u.p).addScaledVector(u.up,u.radius*.3).addScaledVector(u.dir,rear?-5:0)
     direction.subVectors(point,barrel).normalize()
-    const q=g.ordnance.allocate(u,u.team,'turret',barrel,direction,1080,u.player?rear?14:23:rear?6.7:9,.64,target)
+    const q=g.ordnance.allocate(u,u.team,'turret',barrel,direction,1080,drone?14:u.player?rear?14:23:rear?6.7:9,.64,target)
     if(q)q.size=1.42
     if(u.player)g.events.cue('turret',u.p)
     return true
   }
   automated(u:Craft) {
     const gun=u.kind==='gunship',drones=u.player&&this.g.has('drones')
-    if(gun||drones){
-      if(u.screenCd<=0)u.screenCd=this.screen(u,gun?317:189)?.41:.12
-      if(u.turretCd<=0)u.turretCd=this.turret(u,gun?556:313,false)?gun?.2:.4:.16
+    if(drones){
+      if(this.droneShield<=0)this.droneShield=this.screen(u,189,true)?.36:.09
+      if(this.droneGuns<=0)this.droneGuns=this.turret(u,313,false,true)?.4:.16
+      if(this.droneClock<=0){
+        this.repair(u,263,9,12,false,true)
+        this.droneClock=.91
+      }
+    }
+    if(gun){
+      if(u.screenCd<=0)u.screenCd=this.screen(u,317)?.41:.12
+      if(u.turretCd<=0)u.turretCd=this.turret(u,556,false)?.2:.16
       if(!u.player&&gun){
         if(u.specialCd<=0&&u.ttl>12)this.special(u,false)
         if(u.pulseCd<=0&&u.ttl>18)this.special(u,true)
       }
-      if(u.player&&(drones||gun&&u.fieldCd>0)&&this.droneClock<=0){
-        this.repair(u,gun?this.radius:263,9,12,false)
-        this.droneClock=.91
+      if(u.fieldCd>0&&u.fieldPulse<=0){
+        this.repair(u,u.player?this.radius:440,9,12,false)
+        u.fieldPulse=.91
       }
     }else if(u.kind==='bomber'&&u.turretCd<=0){
       u.turretCd=this.turret(u,448,true)?.29:.2
@@ -450,7 +465,7 @@ export class Combat {
     return true
   }
   tick(dt:number) {
-    this.droneClock-=dt;this.allyClock-=dt;this.interceptClock-=dt
+    this.droneClock-=dt;this.droneShield-=dt;this.droneGuns-=dt;this.allyClock-=dt;this.interceptClock-=dt
     const ord=this.g.ordnance
     for(let i=ord.active.length-1;i>=0;i--){
       const q=ord.active[i]

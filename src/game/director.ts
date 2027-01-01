@@ -85,7 +85,7 @@ export class Director {
     let best=Infinity
     let candidate:Hardpoint|null=null
     for(const t of c.points){
-      if(!t.vulnerable)continue
+      if(!t.vulnerable||!u.team&&t.hacked>0)continue
       let cost=u.p.distanceToSquared(t.p)+75000
       if(t.system==='core')cost*=.28
       if(t.system==='battery'||t.system==='hangar')cost*=.72

@@ -17,8 +17,8 @@ export const tree = [
   { title: 'Fleet command', theme:'#6cf2be', path:[
     {id:'link',name:'Relay grid',cost:1,description:'Kills repair nearby allies. Gunship pulses reach 850 m and repair twice as much hull.'},
     {id:'escort',name:'Linked wing',cost:3,description:'Two allied fighters form up on you and fire synchronized shots whenever you pull the trigger.'},
-    {id:'hack',name:'False orders',cost:6,description:'Secondary hits on damaged batteries or flak guns turn them against their own hull for 12 seconds.'},
-    {id:'drones',name:'Drone screen',cost:9,description:'Two repair drones orbit your ship, heal allies and shoot down nearby missiles. Works with every airframe.'},
+    {id:'hack',name:'False orders',cost:6,description:'Hit a battery or flak gun below 75% with a secondary to turn it against its own ship for 12 seconds.'},
+    {id:'drones',name:'Drone screen',cost:9,description:'Two drones orbit your ship, heal nearby allies and shoot down missiles. They add their own covering fire.'},
   ]},
 ] as const
 export type Talent = typeof tree[number]['path'][number]['id']

@@ -100,6 +100,7 @@ export class Craft {
   screenCd=0
   pulseCd=0
   fieldCd=0
+  fieldPulse=0
   evadeCd=0
   evadeTime=0
   evadeSign=1
@@ -153,7 +154,7 @@ export class Craft {
     this.boosting=this.fired=this.reviveUsed=false
     this.heat=this.overheat=this.reload=this.fireCd=this.secondaryCd=this.turretCd=this.screenCd=0
     this.ammo=this.spec.payload
-    this.pulseCd=this.fieldCd=this.evadeCd=this.evadeTime=this.specialCd=this.overdrive=0
+    this.pulseCd=this.fieldCd=this.fieldPulse=this.evadeCd=this.evadeTime=this.specialCd=this.overdrive=0
     this.lastDamage=this.lastShield=this.lastPlayerHit=-100
     this.shootIndex=this.collisionCd=this.decision=this.rethink=this.pursuit=this.breakTime=this.evasive=this.stagger=0
     this.burst=this.seeking=this.lock=this.focusAngle=this.coverSaves=0
@@ -176,6 +177,13 @@ export class Craft {
 }
 
 export const FORWARD=new Vector3(0,0,-1),UP=new Vector3(0,1,0),RIGHT=new Vector3(1,0,0)
+
+/** One orbit for the simulation emitters and the interpolated 3D drone mounts. */
+export function droneOffset(out:Vector3,ship:Craft,index:number) {
+  const angle=ship.ttl*1.31+Math.PI*index
+  const r=ship.radius*1.83
+  return out.set(Math.cos(angle)*r,Math.sin(angle)*r*.39+1.6,Math.sin(angle)*r*.78)
+}
 
 export class Projectile {
   active=false
