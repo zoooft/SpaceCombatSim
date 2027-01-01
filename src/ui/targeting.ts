@@ -100,7 +100,8 @@ export class Targeting {
         d.diamond(x,y-4,important?5:4,hostile?important?amber:red:mint,1.6)
         if(important&&dist<820*820)d.text(e.ace?'ACE':'HEAVY',x,y-21,xs,amber,'center',true)
       }
-      path(d,hostile?marker:friendly,x,y+1,hostile?1.08:.89,hostile?red:e.role==='wingman'?mint:cool,1.88,1.66)
+      const commanded=b.ai.order!=='auto'&&b.ai.commanded(e)
+      path(d,hostile?marker:friendly,x,y+1,hostile?1.08:commanded?1.19:.89,hostile?red:commanded||e.role==='wingman'?mint:cool,1.88,1.66)
     }
     c.globalAlpha=1
     const objective=b.objective
@@ -109,7 +110,8 @@ export class Targeting {
       for(const h of cap.points) {
         if(!h.vulnerable||h===p.target)continue
         const goal=h===objective
-        const important=h.required||h.system==='core'
+        const lance=h.system==='bridge'&&b.encounter.charging
+        const important=lance||h.required||h.system==='core'
         const dist=h.p.distanceTo(p.p)
         if(!goal&&(!important&&dist>956||dist>1950))continue
         const on=d.project(h.p)
@@ -126,7 +128,8 @@ export class Targeting {
         d.diamond(x,y,r,shade,4)
         d.diamond(x,y,r,hue,1.63)
         if(goal)d.diamond(x,y,r*.37,hue,1,true)
-        if(!p.target&&goal)d.text(h.name.toUpperCase(),x,y-r-18,small,hot,'center',true)
+        if(lance&&b.encounter.lanceTime<18)d.text('BRIDGE',x,y-r-18,small,red,'center',true)
+        else if(!p.target&&goal)d.text(h.name.toUpperCase(),x,y-r-18,small,hot,'center',true)
       }
     }
     c.globalAlpha=1

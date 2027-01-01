@@ -29,6 +29,19 @@ export async function lifecycle({page,press,frame,wait,snap,button}){
   assert.equal((await snap()).battle.player.nose,true)
   await frame('nose')
   await key('KeyV')
+  for(const expected of ['focus','guard','auto']){
+    await key('KeyC')
+    const state=(await step()).battle
+    assert.equal(state.order,expected)
+    assert.equal(state.wing.length,4)
+    if(expected==='focus')assert.equal(new Set(state.wing.map(v=>v.target)).size,1)
+    if(expected==='guard'){
+      await page.keyboard.down('Tab')
+      await step()
+      await frame('guard')
+      await page.keyboard.up('Tab')
+    }
+  }
   await page.evaluate(()=>{
     const b=game.battle,p=b.player,a=b.units[1],attacker=b.units[22]
     a.p.copy(p.p).x+=87
@@ -36,19 +49,21 @@ export async function lifecycle({page,press,frame,wait,snap,button}){
     b.atlas.hull-=1000
     attacker.p.copy(p.p).z-=221
     b.combat.secondary(attacker,a)
+    window.screens=b.combat.interceptions
     window.incoming=b.ordnance.active.find(q=>q.target===a)
     if(!incoming?.tracking)throw Error('No live missile in test setup')
   })
   await key('KeyF')
   await key('KeyR')
-  await step()
+  // An idle point-defense system scans every 120 ms. Allow a full scan.
+  await step(8)
   const support=await page.evaluate(()=>{
     const b=game.battle,a=b.units[1],p=b.player
     return {
       repaired:a.hp>15&&a.shield>0&&b.atlas.hull>b.atlas.maxHull-1000,
       boosted:a.overdrive>0&&a.ammo===a.spec.payload,
       saved:b.record.saves>0&&p.specialCd>0&&p.fieldCd>0&&p.pulseCd>0,
-      screened:!incoming.active,
+      screened:!incoming.active&&b.combat.interceptions>screens&&a.lastDamage<0,
     }
   })
   assert.deepEqual(support,{repaired:true,boosted:true,saved:true,screened:true})

@@ -1,4 +1,5 @@
 import type { Battle } from '../game/battle'
+import { orderNames } from '../game/director'
 import { systemNames, type Capital, type HullType, type System } from '../game/capital'
 import { clamp, missions } from '../game/data'
 import { cool, font, hot, bright, line, md, mint, mono, red, Scope, sm, steel, white, xs } from './scope'
@@ -131,7 +132,7 @@ function column(d:Scope,b:Battle,c:Capital,x:number,y:number,w:number,h:number,s
   }
 }
 
-export function tactical(d:Scope,b:Battle) {
+export function tactical(d:Scope,b:Battle,pad=false) {
   const small=d.h<696||d.narrow
   const list=b.caps
   const w=Math.min(d.w-d.edge*2,1303)
@@ -154,13 +155,22 @@ export function tactical(d:Scope,b:Battle) {
     column(d,b,cap,left+(width+gap)*(i%columns),top+(h+gap)*row,width,h,small)
   }
   const bottom=top+h*(stacked?2:1)+(stacked?gap:0)
+  let responding=0
+  for(const unit of b.roster.teams[0])if(unit.alive&&b.ai.commanded(unit))responding++
+  const key=d.touch?'WING':pad?'L3':'C'
+  if(!stacked){
+    d.text('WING   '+responding+' / 4',d.cx,top-70,sm,cool,'center')
+    d.text(key+'   '+orderNames[b.ai.order].toUpperCase(),d.cx,top-36,big,bright,'center')
+  }
   d.text('Required systems',left+13,bottom+31,md,steel)
   d.rect(left,bottom+27,5,9,hot)
-  d.text('H   Cycle hardpoints',left+w,bottom+31,md,steel,'right')
-  if(!small)d.text('Release Tab to return',d.cx,bottom+31,md,bright,'center')
+  d.text(d.touch?'System   Cycle hardpoints':pad?'←   Cycle hardpoints':'H   Cycle hardpoints',left+w,bottom+31,md,steel,'right')
+  if(!small)d.text(d.touch?'Release Map to return':pad?'Release View to return':'Release Tab to return',d.cx,bottom+31,md,bright,'center')
   if(stacked){
     const x=left+width+gap,y=top+h+gap
     d.text('OBJECTIVE',x+8,y+23,sm,hot)
+    d.text('WING   '+responding+' / 4',x+8,y+148,sm,cool)
+    d.text(key+'   '+orderNames[b.ai.order].toUpperCase(),x+8,y+179,big,bright)
     d.text(b.primary,x+8,y+58,small?md:big,white,'left',false,width-15)
     d.text(b.detail,x+8,y+89,sm,steel,'left',false,width-15)
   }

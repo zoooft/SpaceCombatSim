@@ -16,12 +16,12 @@ const message='#c9def2'
 const buttons=[
   'LMB   Fire      RMB   Secondary      Q   Target      H   System',
   'SHIFT   Boost       SPACE   Drift       E   Evade       V   View',
-  'T   Threat      H   System      G   Hold to dock      ESC   Pause',
+  'T   Threat      C   Wing orders      G   Hold to dock      ESC   Pause',
 ]
 const padTips=[
   'RT   Fire     LT   Secondary     Y   Reticle     ←   System',
   'RB   Boost      LB   Drift      A   Evade      →   Switch view',
-  '↑   Threat     X   Ability     ↓   Hold to dock     MENU   Pause',
+  '↑   Threat     L3   Wing orders     ↓   Hold to dock     MENU   Pause',
 ]
 type Tone='danger'|'normal'|'reward'
 type Flash={msg:string,tone:Tone,life:number}
@@ -98,7 +98,7 @@ export class HUD extends Scope {
     this.warnings(b,pad)
     this.tips(b,input)
     this.radio(audio,b)
-    if(input.tactical)tactical(this,b)
+    if(input.tactical)tactical(this,b,pad)
   }
   private canopy(){
     const y=this.h,c=this.c

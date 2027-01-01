@@ -6,10 +6,10 @@ import type { Guide } from './ui/options'
 const down=(pad:Gamepad,i:number)=>!!pad.buttons[i]?.pressed
 const axis=(x:number)=>Math.abs(x)<.11?0:Math.sign(x)*clamp((Math.abs(x)-.11)/.89)
 const gameKeys=new Set(['ArrowRight','ArrowLeft','ArrowUp','ArrowDown','Space','KeyA','KeyD','KeyW','KeyS',
- 'KeyJ','KeyK','KeyB','KeyE','KeyR','KeyF','KeyG','KeyV','KeyL','KeyQ','KeyT','KeyH','Tab','KeyP','Escape',
+ 'KeyJ','KeyK','KeyB','KeyC','KeyE','KeyR','KeyF','KeyG','KeyV','KeyL','KeyQ','KeyT','KeyH','Tab','KeyP','Escape',
  'ShiftLeft','ShiftRight','KeyM','F8','F9','F11'])
 const padMenus=['Enter','Escape','','KeyY','','','','','','Escape','','','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']
-const padActions=['KeyE','KeyR','KeyF','KeyQ','Space','ShiftLeft','KeyK','KeyJ','Tab','KeyP','','','KeyT','KeyG','KeyH','KeyV']
+const padActions=['KeyE','KeyR','KeyF','KeyQ','Space','ShiftLeft','KeyK','KeyJ','Tab','KeyP','KeyC','KeyB','KeyT','KeyG','KeyH','KeyV']
 const continuous=new Set(['Space','ShiftLeft','KeyK','KeyJ','Tab','KeyG','KeyW','KeyS','KeyA','KeyD','KeyB'])
 export interface InputHost {
   menuKey(code:string,event?:KeyboardEvent):void
@@ -157,6 +157,7 @@ export class PilotInput {
     if(code==='KeyJ')this.queueFire=true
     if(code==='KeyK')this.queueSecondary=true
     if(code==='KeyE')g.inputs.evade=true
+    if(code==='KeyC')g.inputs.order=true
     if(code==='KeyF')g.inputs.action=true
     if(code==='KeyR')g.inputs.pulse=true
     if(code==='KeyQ')g.inputs.select='reticle'
@@ -340,7 +341,7 @@ export class PilotInput {
     i.fire=this.queueFire||this.left||this.has('KeyJ')||!!pad&&down(pad,7)
     i.secondary=this.queueSecondary||this.right||this.has('KeyK')||!!pad&&down(pad,6)
     this.queueFire=this.queueSecondary=false
-    this.rear=this.has('KeyB')
+    this.rear=this.has('KeyB')||!!pad&&down(pad,11)
     this.tactical=this.has('Tab')||!!pad&&down(pad,8)
   }
 }

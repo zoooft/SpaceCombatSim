@@ -62,17 +62,17 @@ export function settings(profile:Profile){
 
 const keyboard=[
   ['Flight','Mouse|Steer','← → ↑ ↓|Keyboard steering','W S|Throttle up / down','A D|Roll left / right','Shift|Boost','Space|Brake drift','E|Evade & flares','L|Toggle auto-level'],
-  ['Weapons','LMB J|Fire cannons','RMB K|Launch secondary','Q|Cycle targets in sight','T|Cycle threats','H|Cycle hardpoints','F|Ship ability','R|Gunship overcharge'],
+  ['Weapons','LMB J|Fire cannons','RMB K|Launch secondary','Q|Cycle targets in sight','T|Cycle threats','H|Cycle hardpoints','F|Ship ability','R|Gunship overcharge','C|Cycle wing orders'],
   ['Systems','G|Hold to return to bay','V|Chase / nose view','B|Hold to look back','Tab|Tactical display','Esc P|Pause','M|Mute audio','F8|Frame meter','F9|Dev mode in menus'],
 ]
 const controller=[
   ['Flight','Left•stick|Steer','Right•Y|Throttle','Right•X|Roll','RB|Boost','LB|Brake drift','A|Evade & flares'],
-  ['Weapons','RT|Fire cannons','LT|Launch secondary','Y|Reticle target','↑|Nearest threat','←|Cycle hardpoints','X|Ship ability','B|Gunship overcharge'],
-  ['Systems','↓|Hold to return','→|Chase / nose','View|Tactical display','Menu|Pause','D-pad|Navigate menus','A|Select','B|Back'],
+  ['Weapons','RT|Fire cannons','LT|Launch secondary','Y|Reticle target','↑|Nearest threat','←|Cycle hardpoints','X|Ship ability','B|Gunship overcharge','L3|Cycle wing orders'],
+  ['Systems','↓|Hold to return','→|Chase / nose','R3|Hold to look back','View|Tactical display','Menu|Pause','D-pad|Navigate menus','A|Select','B|Back'],
 ]
 const touch=[
   ['Flight','Left•pad|Steer','＋ −|Throttle up / down','Boost|Afterburners','Brake|Drift','Evade|Roll & flares'],
-  ['Weapons','Fire|Cannons','Missile|Secondary','Target|Cycle in sight','System|Capital targets','Ability|Ship power','Charge|Overcharge'],
+  ['Weapons','Fire|Cannons','Missile|Secondary','Target|Cycle in sight','System|Capital targets','Ability|Ship power','Charge|Overcharge','Wing|Cycle wing orders'],
   ['Systems','Dock|Hold to return','View|Chase / nose','Map|Tactical display','Ⅱ|Pause'],
 ]
 export type Guide='keyboard'|'controller'|'touch'

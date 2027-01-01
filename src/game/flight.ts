@@ -209,6 +209,7 @@ export class Flight {
     this.recall=i.recall?this.recall+dt:0
     if(this.recall>=recallTime){g.dock();return}
     this.lock(dt)
+    if(i.order)g.ai.orderWing()
     if(i.action)g.combat.special(p,false)
     if(i.pulse&&p.kind==='gunship')g.combat.special(p,true)
     p.overheat=Math.max(0,p.overheat-dt)

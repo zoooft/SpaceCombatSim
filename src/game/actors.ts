@@ -35,9 +35,10 @@ export class Controls {
   action=false
   pulse=false
   recall=false
+  order=false
   select:''|'threat'|'reticle'|'objective'=''
   /** Actions are latched through any render frames that have no physics tick. */
-  consume(){this.evade=this.action=this.pulse=false;this.select=''}
+  consume(){this.evade=this.action=this.pulse=this.order=false;this.select=''}
   clear(){
     this.yaw=this.pitch=this.roll=this.power=0
     this.boost=this.brake=this.fire=this.secondary=this.recall=false

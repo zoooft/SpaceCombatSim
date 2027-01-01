@@ -10,6 +10,9 @@ const cast=new Vector3(),normal=new Vector3(),origin=new Vector3(),temporary=new
 const matrix=new Matrix4(),turn=new Quaternion()
 const worldZero=new Vector3()
 const ATTACK_LIMIT=2
+export type WingOrder='auto'|'focus'|'guard'
+export const orderNames={auto:'Free hunt',focus:'Focus fire',guard:'Guard Atlas'}
+const confirmations={auto:'Wing free to engage',focus:'Wing attacking your target',guard:'Wing defending Atlas'}
 
 /** Distributed sortie decisions with per-target leases, not per-frame global
  * retargeting. Only two pilots can pursue the player, including the rival ace. */
@@ -22,6 +25,24 @@ export class Director {
   private g:Battle
   constructor(g:Battle){this.g=g}
   get limit(){return ATTACK_LIMIT}
+  order:WingOrder='auto'
+  commanded(u:Craft) {
+    return !u.team&&(u.slot===3||u.slot===6||u.slot===9||u.slot===14)
+  }
+  orderWing(order:WingOrder=this.order==='auto'?'focus':this.order==='focus'?'guard':'auto'){
+    const g=this.g
+    this.order=order
+    // Reassign four existing ships. Personal wingmen, reserves and active
+    // evasive manoeuvres do not get cancelled when the order changes.
+    for(const u of g.roster.teams[0])if(this.commanded(u))u.decision=0
+    g.events.notice(confirmations[order])
+    g.events.cue('lock')
+  }
+  private focusTarget() {
+    const g=this.g,mark=g.player.target
+    if(mark?.alive&&mark.team&&(mark.type==='system'?mark.vulnerable:mark.gen===g.player.targetGen))return mark
+    return g.objective?.vulnerable?g.objective:null
+  }
   assigned(target:Target){
     let n=0
     for(const u of this.g.roster.teams[1-target.team])if(u.alive&&u.target===target)n++
@@ -97,23 +118,31 @@ export class Director {
     const old=u.target
     let t:Target|null=null
     const escort=u.role==='escort'?this.bomber(u):u.role==='wingman'?g.player:null
-    const focus=escort?.alive?escort.p:u.role==='defend'&&u.home?.active?u.home.p:u.p
+    const commanded=this.order!=='auto'&&this.commanded(u)
+    const guard=commanded&&this.order==='guard'
+    const focus=guard?g.atlas.p:escort?.alive?escort.p:u.role==='defend'&&u.home?.active?u.home.p:u.p
     const attack=u.role==='strike'||force==='raid'&&u.slot%3===0||u.role==='support'&&u.ttl%29<12
-    if(attack)t=this.raidTarget(u,this.hostileCap(u))
+    if(commanded&&this.order==='focus')t=this.focusTarget()
+    if(!t&&!guard&&attack)t=this.raidTarget(u,this.hostileCap(u))
     let best=Infinity
     if(!t){
       for(const foe of g.roster.teams[1-u.team]) {
         if(!foe.alive||foe.invuln>1.3)continue
-        if(u.role==='defend'&&u.home?.active&&u.home.p.distanceToSquared(foe.p)>1220**2)continue
+        if(guard&&focus.distanceToSquared(foe.p)>1400**2)continue
+        if(!guard&&u.role==='defend'&&u.home?.active&&u.home.p.distanceToSquared(foe.p)>1220**2)continue
         const chasers=this.assigned(foe)-Number(foe===old)
         if(foe.player&&chasers>=ATTACK_LIMIT||chasers>3)continue
         const distance=u.p.distanceTo(foe.p)
         const dot=dotTarget(u.p,u.dir,foe.p)
-        let score=distance*.72+focus.distanceTo(foe.p)*.28+chasers*143
+        let score=distance*(guard?.28:.72)+focus.distanceTo(foe.p)*(guard?.72:.28)+chasers*143
         score+=clamp(.68-dot)*137
         if(foe===old)score*=.78
         if(foe.target===escort&&escort)score*=.52
-        if(foe.kind==='bomber'&&u.role==='defend')score*=.33
+        if(guard){
+          if(foe.kind==='bomber')score*=.34
+          if(foe.target?.type==='system'&&foe.target.cap===g.atlas)score*=.48
+          if(foe.kind==='gunship')score*=.66
+        }else if(foe.kind==='bomber'&&u.role==='defend')score*=.33
         if(foe.kind==='gunship'&&u.kind==='gunship')score*=.34
         if(foe.player){
           score*=u.ace||force==='intercept'?.52:1.17
@@ -126,14 +155,14 @@ export class Director {
         if(score<best){best=score;t=foe}
       }
     }
-    if(!t&&u.role!=='defend')t=this.raidTarget(u,this.hostileCap(u))
+    if(!t&&!guard&&u.role!=='defend')t=this.raidTarget(u,this.hostileCap(u))
     if(old!==t){
       if(this.playerTorpedo===u)this.playerTorpedo=null
       u.target=t
       u.targetGen=t?.type==='craft'?t.gen:0
       u.seeking=u.pursuit=0
     }
-    u.decision=.59+g.rng()*.65
+    u.decision=commanded?.2+g.rng()*.25:.59+g.rng()*.65
   }
   private breakAway(u:Craft,from:Vector3) {
     const rng=this.g.rng
@@ -294,7 +323,7 @@ export class Director {
       u.pursuit+=dt
       this.approach(u,t)
       this.shoot(u,t,dt)
-    }else if(u.home?.active&&u.role==='defend') {
+    }else if(u.home?.active&&(u.role==='defend'||this.order==='guard'&&this.commanded(u))) {
       const orbit=this.g.time*.23+u.slot*2
       destination.copy(u.home.p)
       destination.x+=Math.sin(orbit)*450

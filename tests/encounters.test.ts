@@ -109,3 +109,36 @@ test('a rebuilt flagship charges a damaging lance until the bridge is destroyed'
   assert.ok(c.points.every(p=>p.v.lengthSq()===0))
 })
 
+
+test('wing orders dispatch four existing slots and leave personal escorts and gunship limits intact',()=>{
+  const b=new Battle(2,'gunship')
+  b.roster.attachEscort()
+  const p=b.player
+  const pilots=b.roster.teams[0].filter(u=>b.ai.commanded(u))
+  assert.equal(pilots.length,4)
+  assert.equal(b.ai.order,'auto')
+  b.inputs.order=true
+  b.tick()
+  assert.equal(b.ai.order,'focus')
+  assert.ok(p.target?.alive)
+  assert.ok(pilots.every(u=>u.target===p.target))
+  assert.equal(b.units[1].role,'wingman')
+  assert.equal(b.units[2].role,'wingman')
+  const bomber=b.roster.teams[1].find(v=>v.kind==='bomber')!
+  bomber.p.copy(b.atlas.p)
+  bomber.p.y+=351
+  bomber.target=b.atlas.find('shield')
+  bomber.decision=1
+  b.inputs.order=true
+  b.tick()
+  assert.equal(b.ai.order,'guard')
+  assert.ok(pilots.filter(u=>u.target===bomber).length>=2)
+  assert.ok(pilots.every(u=>u.target===null||u.target.type==='craft'))
+  b.inputs.order=true
+  b.tick()
+  assert.equal(b.ai.order,'auto')
+  b.roster.check()
+  assert.equal(b.roster.count(0,'gunship'),1)
+  assert.equal(b.roster.slots(0,false),20)
+})
+

@@ -19,6 +19,7 @@ export const overchargeRecharge=21
 /** Direct and splash damage live here, not in the renderer. All flight, turret,
  * defensive and homing shots share the same bounded ordnance pool. */
 export class Combat {
+  interceptions=0
   private droneClock=0
   private allyClock=0
   private interceptClock=0
@@ -157,7 +158,7 @@ export class Combat {
     const g=this.g
     if(u.kind==='gunship'&&pulse){
       if(u.pulseCd>0)return
-      const radius=this.radius
+      const radius=u.player?this.radius:440
       let boosted=0
       for(const friend of g.roster.teams[u.team]){
         if(!friend.alive||friend.p.distanceToSquared(u.p)>radius*radius)continue
@@ -290,6 +291,7 @@ export class Combat {
     g.events.fx('chain',u.p,1.84,u.team,nearest.p)
     g.events.fx('flak',nearest.p,10,u.team)
     if(u.player){
+      this.interceptions++
       g.events.cue('plink')
       const t=nearest.target
       if(t&&(t.type==='system'||t!==u&&t.hp<t.maxHp*.64)&&this.interceptClock<=0){

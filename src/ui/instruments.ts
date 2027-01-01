@@ -1,4 +1,5 @@
 import type { Battle } from '../game/battle'
+import { orderNames } from '../game/director'
 import { clamp, missions } from '../game/data'
 import { supportRecharge, overchargeRecharge } from '../game/combat'
 import { evadeCooldown } from '../game/flight'
@@ -72,7 +73,11 @@ export function objectives(d:Scope,b:Battle,pad=false){
   d.text(number(foes),mid+53+span,ty+3,medium,slots,'left',true)
   const width=clamp(span*2+120,235,396)
   if(b.level>=2&&b.roster.rebuild[0]>0)d.text('GUNSHIP REBUILD   '+Math.ceil(b.roster.rebuild[0])+'s',mid,ty+30,sm,hot,'center',true)
-  else if(!d.touch)d.text(pad?'[VIEW]   TACTICAL':'[TAB]   TACTICAL',mid,ty+28,xs,steel,'center',true,width)
+  else if(!d.touch){
+    const key=pad?'[VIEW]  TACTICAL     [L3]  ':'[TAB]  TACTICAL     [C]  '
+    const order=b.ai.order
+    d.text(key+(order==='auto'?'WING':orderNames[order].toUpperCase()),mid,ty+28,xs,order==='auto'?steel:mint,'center',true,width)
+  }
   if(!compact&&b.level===2&&b.caps[1].active&&b.caps[2].active){
     const other=b.enemy===b.caps[1]?b.caps[2]:b.caps[1]
     d.text(other.name.toUpperCase()+'  '+Math.ceil(other.integrity*100)+'%',d.w-x,top+124,sm,slots,'right',true)
