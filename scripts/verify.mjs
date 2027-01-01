@@ -22,7 +22,7 @@ function checkFleet(snapshot) {
 
 // The main campaign has no damage shortcuts. Each physics tick is stepped
 // from real launch, through the same input fields used by the human pilot.
-async function mission({page,frame,press,wait,snap,button},level) {
+async function mission({page,frame,press,wait,snap,button,checkCockpit},level) {
   await wait('hangar')
   let state=await snap()
   assert.equal(state.level,level)
@@ -52,6 +52,7 @@ async function mission({page,frame,press,wait,snap,button},level) {
   checkFleet(state)
   assert.equal(state.battle.player.kind,ship[level])
   await frame('launch-'+level)
+  await checkCockpit()
   progress('Launched',level,ship[level],state.battle.pilots,'ships')
   await page.evaluate(kind=>{
     window.testPilot=new TestPilot(kind)

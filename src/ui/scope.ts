@@ -31,8 +31,12 @@ export class Scope {
   z=0
   pixels=0
   private fade!:CanvasGradient
-  constructor(readonly canvas:HTMLCanvasElement){
-    this.c=canvas.getContext('2d',{alpha:true})!
+  protected damage!:CanvasGradient
+  protected shieldDamage!:CanvasGradient
+  constructor(readonly canvas:HTMLCanvasElement,software=false){
+    // Chromium's accelerated path competes for raster threads on an emulated
+    // GPU. Keep the HUD in the CPU-backed canvas on that adapter.
+    this.c=canvas.getContext('2d',{alpha:true,willReadFrequently:software})!
   }
   resize(width=innerWidth,height=innerHeight) {
     const ratio=clamp(window.devicePixelRatio||1,1,2)
@@ -56,13 +60,22 @@ export class Scope {
     this.fade.addColorStop(.186,'rgba(0,5,17,0)')
     this.fade.addColorStop(.761,'rgba(0,5,17,0)')
     this.fade.addColorStop(1,'rgba(1,6,17,.79)')
+    const vignette=(tint:string)=>{
+      const f=c.createRadialGradient(this.cx,this.cy,this.h*.31,this.cx,this.cy,Math.hypot(this.cx,this.cy))
+      f.addColorStop(0,tint+'00')
+      f.addColorStop(1,tint)
+      return f
+    }
+    this.damage=vignette('#d32519')
+    this.shieldDamage=vignette('#007bbf')
   }
   begin(projection:Matrix4,lens:number,touch:boolean){
     this.clip.copy(projection)
     this.pixels=lens*this.cy
     this.touch=touch
     this.c.clearRect(0,0,this.w,this.h)
-    this.rect(0,0,this.w,this.h,this.fade)
+    this.rect(0,0,this.w,this.h*.186,this.fade)
+    this.rect(0,this.h*.761,this.w,this.h*.239,this.fade)
   }
   /** Homogeneous projection also keeps a signed depth when a target is aft.
    * Dividing X and Y by |W| gives a stable direction for edge arrows. */

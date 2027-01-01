@@ -64,8 +64,9 @@ export class Game implements Signals,InputHost {
   view?:BattleView
   constructor(canvas:HTMLCanvasElement,gauges:HTMLCanvasElement,deck:HTMLElement) {
     this.device=new Screen(canvas,this.settings)
+    if(this.device.software)this.paint.useSoftware()
     this.manual=new URLSearchParams(location.search).get('test')==='1'
-    this.hud=new HUD(gauges)
+    this.hud=new HUD(gauges,this.device.software)
     this.input=new PilotInput(canvas,this.settings,this)
     this.menu=new Deck(deck,this)
     this.resize()
@@ -231,9 +232,15 @@ export class Game implements Signals,InputHost {
       await v.init()
       if(this.cycleId!==version)return
       v.enter()
+      // Compile hidden variants (especially gas and shield effects) while
+      // the launch plate is still on screen. No physics tick runs here.
+      const d=this.device
+      v.frame(0,0,1,d.height,d.ratio,d.lite)
+      this.effects.gas.prime(d.renderer)
+      await d.renderer.compileAsync(v.scene,v.camera)
+      if(this.cycleId!==version)return
       this.presentation='flight'
-      // Submit the first set of shader variants before giving the player control.
-      this.drawWorld(0,1)
+      d.renderer.render(v.scene,v.camera)
       this.firstCall=false
       this.audio.score(this.level<=2?'sortie':'siege',this.level===2?25:this.level===4?48:0)
       this.call(launchCall[this.level])
@@ -418,9 +425,10 @@ export class Game implements Signals,InputHost {
     if(this.busy&&this.page==='loading')return
     // Static overlays reuse their last background. Menus idle at 30 Hz,
     // and the live cockpit renders on every available refresh.
-    const overlay=!['flight','home','hangar','outcome'].includes(this.page)
+    const overlay=this.page!=='flight'&&this.page!=='home'&&this.page!=='hangar'&&this.page!=='outcome'
     const rapid=this.page==='flight'&&!this.manual||this.input.orbitDrag
-    if(!(this.wake||rapid||!this.manual&&!overlay&&this.page!=='flight'&&now-this.appFrame>=30))return
+    const idle=this.device.software?280:30
+    if(!(this.wake||rapid||!this.manual&&!overlay&&this.page!=='flight'&&now-this.appFrame>=idle))return
     this.appFrame=now
     this.draw(Math.min(.09,elapsed),advance?this.accum/STEP:1)
     if(advance&&this.page==='flight'&&delta>0&&b.controlsEnabled){

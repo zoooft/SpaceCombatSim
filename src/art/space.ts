@@ -18,7 +18,9 @@ export class Space {
   private texture?:Texture
   private request=0
   private current:Level|0=0
-  private sky=new Mesh(new SphereGeometry(1,96,64),new ShaderMaterial({
+  private sphere=new SphereGeometry(1,80,48)
+  private coarse=new SphereGeometry(1,32,22)
+  private sky=new Mesh(this.sphere,new ShaderMaterial({
     name:'Celestial field',depthWrite:false,side:DoubleSide,
     uniforms:{stars:{value:null as Texture|null},brightness:{value:1}},
     vertexShader:/* glsl */`
@@ -60,7 +62,9 @@ export class Space {
       }`,
   }))
   constructor(){
-    this.sky.geometry.applyMatrix4(new Matrix4().makeRotationY(Math.PI/2))
+    const basis=new Matrix4().makeRotationY(Math.PI/2)
+    this.sphere.applyMatrix4(basis)
+    this.coarse.applyMatrix4(basis)
     this.stars.frustumCulled=this.sky.frustumCulled=false
     this.sky.renderOrder=20
     this.stars.renderOrder=-10
@@ -96,7 +100,9 @@ export class Space {
     this.stars.geometry.setAttribute('data',new Float32BufferAttribute(data,3))
     this.root.visible=true
   }
-  tick(t:number,ratio:number,brightness:number) {
+  tick(t:number,ratio:number,brightness:number,lite=false) {
+    this.sky.geometry=lite?this.coarse:this.sphere
+    this.stars.geometry.setDrawRange(0,lite?2200:Infinity)
     this.stars.material.uniforms.time.value=t
     this.stars.material.uniforms.scale.value=ratio
     this.sky.material.uniforms.brightness.value=brightness

@@ -19,7 +19,7 @@ const seam=trim(0x09101d), ice=lit(0x47ddff), signal=lit(0xff6733)
 const ruby=lit(0xff1836), enemyShell=0x6c192a, iron=0x36333f, blade=0xa2333d
 
 export function makeCraft(kind:ShipClass,side:Side,lod:Fidelity=2):Airframe {
-  const f=new Foundry(kind==='gunship'?9:6.8)
+  const f=new Foundry(kind==='gunship'?9:6.8,lod!==2)
   const jets:Exhaust[]=[]
   const guns:Point[]=[]
   const high=lod===2

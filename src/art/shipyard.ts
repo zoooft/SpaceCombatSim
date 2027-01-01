@@ -1,6 +1,6 @@
 import { type BufferGeometry } from 'three'
 import { Foundry, glass, lit, metal, trim, windowLight, type Outline } from './foundry'
-import { Capital, type Section, type System, type HullType } from '../game/capital'
+import { Capital, type Section, type System } from '../game/capital'
 import { random, type Side } from '../game/data'
 
 const dark=metal(0x171e2a), pit=trim(0x070b13), rim=metal(0x697386), bone=0xafb8c2
@@ -11,7 +11,7 @@ const sunlit=0xd9e3ec
 
 /** Flight structures are built around the same sections used for collision.
  * The two longitudinal halves separate during the terminal hull breach. */
-function forge(cap:Capital) {
+function forge(cap:Capital,low=false) {
   const ally=cap.team===0,station=cap.station
   const main=ally?0xc4cbd2:station?0x747b9e:0x888b95
   const shell=ally?0x7a879e:station?0x484f69:0x4c5362
@@ -166,12 +166,73 @@ function forge(cap:Capital) {
       }
     }
   }
+  function coarse(b:Section,w:number,h:number,d:number) {
+    const a=w*.5,top=h*.5,z=d*.5
+    switch(b.kind){
+      case 'ring':
+        f.loft([[-z,0,0,w*.93,h*.92],[z,0,0,w*1.08,h]],shell,lower,dark,.23,main)
+        f.face([[-a*.98,-2,z+1],[a*.98,-2,z+1],[a*.98,2,z+1],[-a*.98,2,z+1]],windows,[0,0,1])
+        f.deck(0,top,0,w*.59,10,d*.82,main,lower,0)
+        f.deck(0,top+5.9,0,w*.21,1,d*.53,windows,pit,0)
+        break
+      case 'tower':
+        f.loft([[-z,0,0,w*.62,h*.76],[-z*.46,0,0,w*.97,h],[z*.73,0,0,w,h],[z,0,0,w*.73,h*.83]],main,shell,lower,.32)
+        for(let i=0;i<3;i++)f.deck(0,h*(-.2+i*.21),0,w*(1.03-i*.054),h*.1,d*(.96-i*.06),main,i===1?livery:windows,0)
+        f.mirror(()=>f.pipe([a*.57,top-3,z*.21],[a*.57,top+43,z*.21],2.31,rim,4))
+        break
+      case 'bow':
+        f.loft([[-z,0,-top*.13,w*.49,h*.62],[-z*.03,0,0,w*.89,h*.92],[z,0,0,w,h]],main,shell,lower,.26)
+        f.loft([[-z*1.04,0,-top*.16,w*.46,h*.34],[z,0,0,w*1.07,h*.33]],livery,dark,lower,.11)
+        f.mirror(()=>f.pipe([w*.11,-top*.16,-z-22],[w*.11,-top*.16,-z],4,rim,4))
+        break
+      case 'motor':
+        f.loft([[-z,0,0,w*.89,h*.9],[0,0,0,w,h],[z,0,0,w*.91,h*.97]],shell,lower,dark,.37)
+        for(let i=0;i<3;i++)f.deck(0,h*.47,z*(-.63+i*.55),w*.75,12,12,i?main:livery,lower,0)
+        break
+      case 'deck':
+        f.deck(0,0,0,w,h,d,main,shell,.10)
+        f.deck(a*.36,top,0,w*.21,4,d*.83,lower,dark,0)
+        f.deck(a*.36,top+2.2,0,w*.049,1,d*.66,windows,pit,0)
+        break
+      case 'wall':
+        f.loft([[-z,0,0,w*.7,h*.88],[-z*.89,0,0,w,h],[z*.89,0,0,w,h],[z,0,0,w*.7,h*.88]],shell,lower,dark,.19,main)
+        f.mirror(()=>{
+          f.deck(a,10,0,12,h*.4,d*.8,dark,base,0)
+          for(let i=0;i<8;i++){
+            const z1=-z*.84+i*d*.115
+            f.deck(a+1,17,z1,14,h*.68,11,rim,i%2?windows:emissive,0)
+          }
+        })
+        f.deck(0,top,0,w*.39,6,d*.87,rim,dark,0)
+        break
+      case 'arm':
+        f.loft([[-z,0,0,w*.75,h],[-z*.6,0,0,w,h],[z*.74,0,0,w,h],[z,0,0,w*.75,h]],main,lower,dark,.18)
+        f.deck(0,0,0,w*1.012,h*.18,d*.86,livery,livery,0)
+        for(let i=-1;i<=1;i++)f.deck(i*w*.27,top-6,0,w*.08,22,d*.72,shell,lower,0)
+        break
+      default:{
+        const narrow=b.kind==='keel'?.84:.56
+        f.loft([[-z,0,0,w*narrow,h*.78],[-z*.76,0,0,w*.92,h*.99],[z*.25,0,0,w,h],[z,0,0,w*.82,h*.86]],main,shell,lower,.31)
+        f.loft([[-z,0,-1,w*narrow,h*.36],[-z*.61,0,-1,w,h*.46],[z*.6,0,-1,w*1.03,h*.46],[z,0,-1,w*.87,h*.43]],lower,dark,lower,.16)
+        f.deck(0,top-2,0,w*.53,16,d*.64,shell,lower,0)
+        f.deck(.04*w,top+6,-d*.08,w*.23,3,d*.21,livery,dark,0)
+        f.mirror(()=>{
+          const steps=Math.max(2,Math.ceil(d*.006))
+          for(let i=0;i<steps;i++){
+            const a0=(i/steps-.42)*d*.71,z0=a0+d/steps*.62
+            const xp=a*1.016+3
+            f.face([[xp,.22,a0],[xp,.22,z0],[xp,5.4,z0],[xp,5.4,a0]],windows,[1,0,0])
+          }
+        })
+      }
+    }
+  }
   for(const b of cap.sections){
     const w=b.half.x*2,h=b.half.y*2,d=b.half.z*2
     f=halves[b.center.x>0||b.center.x===0&&b.center.z>0?1:0]
-    f.place(b.center.toArray(),[0,b.angle,0],()=>segment(b,w,h,d))
+    f.place(b.center.toArray(),[0,b.angle,0],()=>low?coarse(b,w,h,d):segment(b,w,h,d))
   }
-  if(!station){
+  if(!station&&!low){
     const n=cap.kind==='dreadnought'?12:cap.kind==='corvette'?5:9
     // Recessed maintenance piers below the long keel.
     for(let i=0;i<n;i++){
@@ -203,7 +264,7 @@ function forge(cap:Capital) {
       f=halves[s<0?0:1]
       f.loft([[-687,s*68,-5,19,79],[-428,s*118,21,101,166],[-258,s*135,14,88,177]],main,shell,lower,.37,livery)
       f.loft([[-658,s*65,.7,16,22],[-477,s*132,23,104,31],[-392,s*157,36,61,29]],dark,enemyLight(),lower,.19)
-      channel(s*74,111,172,42,290)
+      if(!low)channel(s*74,111,172,42,290)
       f.loft([[135,s*202,4,71,103],[330,s*243,4,67,209],[594,s*207,27,41,139]],livery,shell,dark,.52)
       f.pipe([s*186,63,225],[s*214,88,553],9,rim)
     }
@@ -349,22 +410,94 @@ function insert(type:Part,team:Side){
   return f.compile()
 }
 
+// Distant modules retain the glowing sockets, moving twin barrels, colors
+// and silhouette of each target without drawing its recessed fittings.
+function distantInsert(type:Part,team:Side){
+  const f=new Foundry(1.8)
+  const main=team?0x94949f:sunlit
+  const bars=team?0xc12c34:safety
+  const energy=team?lit(0xff3828):aqua
+  const glow=team?lit(0xffcab5):lit(0xdeffff)
+  const bank=team?windowLight(0xffb394):windowLight(0xacf9ff)
+  if(type!=='hangar'&&type!=='engine'&&type!=='wreck'){
+    f.lathe(0,0,[[-.84,.72],[-.32,.98],[-.16,.89]],[base,bars,dark],6,true)
+  }
+  switch(type){
+    case 'shield':
+      f.lathe(0,0,[[-.21,.64],[.42,.49],[.85,.08]],[energy,glow],6,true)
+      for(let i=0;i<3;i++)f.place([0,0,0],[0,i*2.0944,0],()=>{
+        f.plate([[-.25,-.23],[.82,-.08],[.82,.08],[-.26,.23]],.71,.22,main,base,0,true)
+      })
+      break
+    case 'battery':case 'defense':
+      f.loft([[-.48,0,.15,1.19,.70],[.43,0,.17,1.48,.82],[.78,0,.1,.87,.43]],main,base,dark,.27,bars)
+      f.mirror(()=>{
+        const heavy=type==='battery'
+        f.place([.41,.26,-.22],[heavy?.18:.28,0,0],()=>{
+          f.lathe(0,0,[[-1.33,.125],[-1.12,.113],[.01,.17]],[energy,chrome],5)
+          if(heavy)f.pipe([0,.22,-1.09],[0,.22,0],.085,base,4)
+        })
+      })
+      break
+    case 'bridge':
+      f.loft([[-.68,0,.17,1.23,.51],[-.2,0,.18,1.98,.79],[.61,0,.14,1.62,.57]],main,base,dark,.21,rim)
+      f.deck(0,.23,-.49,1.84,.12,.47,bank,bank,0)
+      f.mirror(()=>f.pipe([.42,.5,.11],[.42,1.3,.11],.05,main,4))
+      break
+    case 'engine':
+      f.mirror(()=>{
+        for(let i=0;i<2;i++){
+          const r=i?.58:.41
+          f.lathe(.65,-.46+i*.98,[[-r*1.65,1.05*r],[.22*r,.94*r],[.68*r,.73*r]],[rim,base,energy],7)
+        }
+      })
+      break
+    case 'hangar':
+      f.mirror(()=>{
+        f.deck(1.06,0,0,.31,1.58,1.05,main,base,0)
+        f.deck(.918,0,-.54,.091,1.37,.099,energy,energy,0)
+      })
+      for(const s of [-1,1]){
+        f.deck(0,.79*s,0,2.52,.22,1.23,main,rim,0)
+        f.deck(0,.69*s,-.62,1.93,.076,.075,glow,glow,0)
+      }
+      if(team){
+        f.deck(0,0,.32,1.85,1.57,.24,pit,pit,0)
+        f.deck(0,0,.17,1.33,.39,.093,energy,energy,0)
+      }
+      break
+    case 'core':
+      f.lathe(0,0,[[-.14,.59],[.41,.61],[.81,.27]],[energy,glow,lamp],8,true)
+      for(let i=0;i<6;i++)f.place([0,0,0],[0,Math.PI*i/3,0],()=>f.pipe([.76,-.26,0],[.57,.77,0],.085,base,4))
+      break
+    case 'armor':
+      f.lathe(0,0,[[-.26,.94],[.03,.9],[.66,.62],[.82,.3]],[bars,main,rim,base],8,true)
+      break
+    case 'wreck':
+      f.lathe(0,0,[[-.78,.69],[-.18,.97],[-.14,.69]], [dark,trim(0x271b15),pit],7,true)
+      for(let i=0;i<6;i++)f.place([0,0,0],[0,i*1.047,0],()=>f.pipe([.78,-.39,0],[.84,.14+Math.sin(i*75)*.34,.17],.09,i%2?base:dark,4))
+      break
+  }
+  return f.compile()
+}
+
 export class Shipyard {
-  private cache=new Map<HullType,BufferGeometry[]>()
+  private cache=new Map<string,BufferGeometry[]>()
   private modules=new Map<string,BufferGeometry>()
-  hull(cap:Capital) {
-    let hull=this.cache.get(cap.kind)
+  hull(cap:Capital,low=false) {
+    const key=low?cap.kind+'lod':cap.kind
+    let hull=this.cache.get(key)
     if(!hull){
-      hull=forge(cap)
-      this.cache.set(cap.kind,hull)
+      hull=forge(cap,low)
+      this.cache.set(key,hull)
     }
     return hull
   }
-  part(type:Part,team:Side) {
-    const key=type+team
+  part(type:Part,team:Side,low=false) {
+    const key=type+team+(low?'lod':'')
     let part=this.modules.get(key)
     if(!part){
-      part=insert(type,team)
+      part=low?distantInsert(type,team):insert(type,team)
       this.modules.set(key,part)
     }
     return part

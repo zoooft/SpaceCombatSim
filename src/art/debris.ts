@@ -1,4 +1,4 @@
-import { IcosahedronGeometry, InstancedMesh, Object3D, type Scene, Vector3 } from 'three'
+import { DynamicDrawUsage, type Frustum, IcosahedronGeometry, InstancedMesh, type Matrix4, Object3D, type Scene, Sphere, Vector3 } from 'three'
 import { Foundry } from './foundry'
 import type { PaintShop } from './materials'
 import { random, clamp, type Level } from '../game/data'
@@ -32,7 +32,7 @@ function rock(seed:number,detail:number){
 
 const at=new Vector3(),end=new Vector3()
 export class Debris {
-  private belt:InstancedMesh[]=[]
+  private belt:{mesh:InstancedMesh,pieces:{sphere:Sphere,matrix:Matrix4}[]}[]=[]
   private grains=new Float32Array(540*3)
   constructor(readonly level:Level,paint:PaintShop,scene:Scene) {
     const rng=random(410+level)
@@ -40,7 +40,10 @@ export class Debris {
       const obj=new Object3D()
       for(let i=0;i<3;i++){
         const count=i===0?68:169
-        const mesh=new InstancedMesh(rock(i,i===0?3:0),paint.hull,count)
+        const mesh=new InstancedMesh(rock(i,i===0?2:0),paint.cruise,count)
+        mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+        mesh.frustumCulled=false
+        const pieces:{sphere:Sphere,matrix:Matrix4}[]=[]
         for(let j=0;j<count;j++){
           const az=rng()*Math.PI*2
           const radius=3360+2110*rng()
@@ -50,16 +53,28 @@ export class Debris {
           obj.rotation.set(rng()*6,rng()*6,rng()*6)
           obj.scale.setScalar(i===0?41+172*rng()**3:7+48*rng()**2)
           obj.updateMatrix()
-          mesh.setMatrixAt(j,obj.matrix)
+          pieces.push({sphere:new Sphere(obj.position.clone(),obj.scale.x*1.47),matrix:obj.matrix.clone()})
         }
-        this.belt.push(mesh)
+        this.belt.push({mesh,pieces})
         scene.add(mesh)
       }
     }
     for(let i=0;i<this.grains.length;i++)this.grains[i]=rng()*400
   }
-  draw(b:Battle,l:Lights,lite:boolean){
-    for(const m of this.belt)m.visible=!lite||m===this.belt[0]
+  draw(b:Battle,l:Lights,lite:boolean,frustum:Frustum){
+    // One draw per rock family, only uploading transforms that pass the
+    // camera test. Whole-belt bounds would render all 406 every frame.
+    for(let i=0;i<this.belt.length;i++){
+      const {mesh,pieces}=this.belt[i]
+      if(lite&&i>0){mesh.visible=false;continue}
+      let n=0
+      for(const rock of pieces){
+        if(frustum.intersectsSphere(rock.sphere))mesh.setMatrixAt(n++,rock.matrix)
+      }
+      mesh.visible=n>0
+      mesh.count=n
+      if(n)mesh.instanceMatrix.needsUpdate=true
+    }
     if(!b.controlsEnabled)return
     const p=b.player,pos=p.p
     const dust=this.grains
@@ -82,6 +97,6 @@ export class Debris {
     }
   }
   dispose(){
-    for(const m of this.belt){m.removeFromParent();m.geometry.dispose();m.dispose()}
+    for(const {mesh} of this.belt){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose()}
   }
 }

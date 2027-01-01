@@ -40,6 +40,7 @@ export class HUD extends Scope {
   private clock=0
   private lastHelp=0
   private lastLine=''
+  private lineWidth=0
   private help=''
   private hintCount=0
   readonly sight=new Targeting()
@@ -120,12 +121,8 @@ export class HUD extends Scope {
     const warning=Math.max(this.critical*(.165+.059*Math.sin(6*t)),k*.32)
     if(warning>.01) {
       const c=this.c
-      const tint=this.shield&&!this.critical?'#007bbf':'#d32519'
       c.globalAlpha=warning
-      const w=this.w,h=this.h
-      const f=c.createRadialGradient(this.cx,this.cy,h*.31,this.cx,this.cy,Math.hypot(this.cx,this.cy))
-      f.addColorStop(0,tint+'00');f.addColorStop(1,tint)
-      this.rect(0,0,w,h,f)
+      this.rect(0,0,this.w,this.h,this.shield&&!this.critical?this.shieldDamage:this.damage)
       c.globalAlpha=1
     }
     if(k>.01) {
@@ -228,14 +225,17 @@ export class HUD extends Scope {
     if(!b.settings.captions||!audio.caption||audio.seconds<=0)return
     const c=this.c
     c.globalAlpha=clamp(audio.seconds*5)
-    if(audio.caption!==this.lastLine)this.lastLine=audio.caption
-    c.font=radio
+    if(audio.caption!==this.lastLine){
+      this.lastLine=audio.caption
+      c.font=radio
+      this.lineWidth=c.measureText(this.lastLine).width
+    }
     const space=this.narrow||this.touch?this.w-56:Math.min(701,this.w-(this.w>1275&&this.h>716?926:735))
     const allowed=yTarget?this.w*.83:Math.max(320,space)
-    const width=Math.min(allowed,c.measureText(this.lastLine).width+46)
+    const width=Math.min(allowed,this.lineWidth+46)
     const y=yTarget??(this.touch?this.h*(this.narrow?.206:.178):this.narrow?this.h-205:this.h-(this.small?74:97))
     const x=this.cx
-    const wrap=c.measureText(this.lastLine).width+29>allowed&&this.narrow
+    const wrap=this.lineWidth+29>allowed&&this.narrow
     this.slant(x-width*.5,y-28,width,wrap?81:59,area,12)
     this.text('ATLAS   /   FLIGHT CONTROL',x,y-12,sm,cool,'center')
     if(wrap){

@@ -16,6 +16,7 @@ import { barrierShader } from './materials'
 const at=new Vector3(),q=new Quaternion(),end=new Vector3()
 const tint=new Color(),obj=new Object3D(),temp=new Sphere()
 const shieldBall=new SphereGeometry(1,24,16)
+const lowBall=new SphereGeometry(1,14,10)
 
 function droneFrame(){
   const f=new Foundry(2)
@@ -82,7 +83,7 @@ export class Squadrons {
         const close=library.get(kind,i===0?0:1,1)
         const distant=library.get(kind,i===0?0:1,0)
         const near=new Batch(scene,close.mesh,library.paint.hull,20,true)
-        const far=new Batch(scene,distant.mesh,library.paint.hull,20,true)
+        const far=new Batch(scene,distant.mesh,library.paint.cruise,20,true)
         this.list.push(near,far)
         fleet[kind]={near,far,close,distant}
       }
@@ -130,7 +131,7 @@ export class Squadrons {
       hero.visible=true
       const frame=this.library.get(kind,0,high&&!lite?2:1)
       hero.geometry=frame.mesh
-      hero.material=high&&!lite?high.material:this.library.paint.hull
+      hero.material=high&&!lite?high.material:this.library.paint.cruise
       if(high&&!lite) {
         const paint=hero.material as ShaderMaterial
         paint.uniforms.power.value=active?1.9:p.boosting?1.5:1.08
@@ -150,6 +151,7 @@ export class Squadrons {
         l.flare(p.p,p.radius*2.45,0x72f7ff,.49)
       }
       const ball=this.flagship
+      ball.geometry=lite?lowBall:shieldBall
       ball.visible=p.shieldFlash>.014||p.invuln>0&&p.ttl>.21||p.fieldCd>1
       if(ball.visible){
         ball.position.copy(chase.origin)
@@ -181,7 +183,7 @@ export class Squadrons {
     }
   }
   private aircraft(u:Craft,d2:number,l:Lights,t:number,ribbon:Ribbon,alpha:number,lite:boolean){
-    const detail=d2<(lite?95:206)**2*(u.kind==='gunship'?2.89:1)
+    const detail=d2<(lite?61:206)**2*(u.kind==='gunship'?2.89:1)
     const wing=this.wings[u.team][u.kind]
     const batch=detail?wing.near:wing.far
     const frame=detail?wing.close:wing.distant
@@ -193,7 +195,9 @@ export class Squadrons {
     const brightness=1+u.flash*1.61+(u.overdrive>0?.37:0)
     tint.setRGB(brightness,brightness,brightness)
     if(u.ace)tint.setRGB(brightness*1.44,brightness*.91,brightness*.82)
-    batch.push(obj.matrixWorld,tint)
+    // A sub-pixel silhouette is conveyed by the same engine glow and trail.
+    // The pilot and all 39 AI entities continue to simulate at full rate.
+    if(!lite||d2<(u.radius*85)**2||u.ace||u.kind==='gunship')batch.push(obj.matrixWorld,tint)
     if(d2<930*930) {
       l.engines(frame,obj,t,u.throttle,!!u.team,detail,detail?16:0)
     }

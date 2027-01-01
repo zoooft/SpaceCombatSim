@@ -15,7 +15,7 @@ export async function openGame({
     env:mesa?{...process.env,EGL_PLATFORM:'surfaceless',LIBGL_ALWAYS_SOFTWARE:'1',GALLIUM_DRIVER:'llvmpipe'}:process.env,
     executablePath, headless:true,
     args: ['--enable-unsafe-swiftshader','--disable-dev-shm-usage',
-      ...mesa?['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist']:[], ...args],
+      ...mesa?['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist','--disable-gpu-compositing']:[], ...args],
   })
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1})
   const errors=[],warnings=[]

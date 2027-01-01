@@ -98,6 +98,7 @@ export class Lights {
   private tint:InstancedBufferAttribute
   private optics:InstancedBufferAttribute
   private attributes:InstancedBufferAttribute[]
+  private windows=Array.from({length:4},()=>({start:0,count:0}))
   private geo=new InstancedBufferGeometry()
   private material=new ShaderMaterial({
     name:'Ion light',vertexShader:vertex,fragmentShader:fragment,
@@ -128,9 +129,10 @@ export class Lights {
     this.geo.instanceCount=this.count
     this.material.uniforms.units.value=1.6/height
     if(!this.count)return
-    for(const a of this.attributes) {
-      a.clearUpdateRanges()
-      a.addUpdateRange(0,this.count*a.itemSize)
+    for(let i=0;i<this.attributes.length;i++) {
+      const a=this.attributes[i],range=this.windows[i]
+      range.count=this.count*a.itemSize
+      a.updateRanges[0]=range
       a.needsUpdate=true
     }
   }

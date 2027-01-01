@@ -15,12 +15,15 @@ const socket=new Matrix4(),mat=new Matrix4()
 const temp=new Sphere()
 const color=new Color()
 const sphere=new SphereGeometry(1,44,26)
+const lowSphere=new SphereGeometry(1,24,14)
 const kinds:Part[]=['shield','engine','core','armor','bridge','battery','defense','hangar','wreck']
 type Racks=Record<Part,Batch>
 interface Display {
   c:Capital
   group:Group
   halves:Mesh<BufferGeometry,ShaderMaterial>[]
+  detail:BufferGeometry[]
+  coarse:BufferGeometry[]
   skin:ShaderMaterial
   bubble:Mesh<SphereGeometry,ShaderMaterial>
 }
@@ -47,24 +50,26 @@ export class Formation {
   constructor(readonly library:Capitals,readonly scene:Scene) {}
   async init(fleet:Capital[]){
     const caps=this.library
-    for(let team=0;team<2;team++) {
+    for(let i=0;i<4;i++) {
+      const coarse=i>=2,team=i%2
       const racks={} as Racks
       for(const kind of kinds) {
-        const geo=caps.yard.part(kind,team?1:0)
-        racks[kind]=new Batch(this.scene,geo,caps.paint.hull,36,true)
+        const geo=caps.yard.part(kind,team?1:0,coarse)
+        racks[kind]=new Batch(this.scene,geo,coarse?caps.paint.cruise:caps.paint.hull,36,true)
         this.batches.push(racks[kind])
       }
-      this.racks[team]=racks
+      this.racks[i]=racks
     }
     for(const c of fleet){
       const group=new Group()
-      const halves=caps.yard.hull(c).map(geo=>new Mesh(geo,caps.paint.hull))
+      const detail=caps.yard.hull(c),coarse=caps.yard.hull(c,true)
+      const halves=detail.map(geo=>new Mesh(geo,caps.paint.hull))
       const bubble=new Mesh(sphere,barrierShader())
       bubble.renderOrder=1
       bubble.scale.copy(c.shieldSize)
       bubble.material.uniforms.tint.value.set(c.team?1:.085,c.team?.15:.64,c.team?.21:1)
       group.add(...halves,bubble)
-      this.displays.push({c,group,halves,bubble,skin:caps.paint.hull})
+      this.displays.push({c,group,halves,bubble,detail,coarse,skin:caps.paint.hull})
       this.scene.add(group)
     }
     await Promise.all(this.displays.map(async d=>{
@@ -72,7 +77,7 @@ export class Formation {
       d.skin=skin
     }))
   }
-  frame(t:number,frustum:Frustum,lights:Lights,lite=false){
+  frame(t:number,frustum:Frustum,lights:Lights,lite=false,eye?:Vector3){
     for(const b of this.batches)b.begin()
     for(const d of this.displays){
       const {group,c,bubble,halves}=d
@@ -93,7 +98,11 @@ export class Formation {
           halves[i].scale.setScalar(1-.64*clamp((s-3.11)/3)**2)
         }
       }
-      for(const h of halves)h.material=lite?this.library.paint.hull:d.skin
+      for(let i=0;i<halves.length;i++){
+        halves[i].geometry=lite?d.coarse[i]:d.detail[i]
+        halves[i].material=lite?this.library.paint.cruise:d.skin
+      }
+      bubble.geometry=lite?lowSphere:sphere
       group.updateMatrixWorld()
       const flux=bubble.material.uniforms
       bubble.visible=(c.shield>0||c.warded)&&!c.sinking&&!c.jump
@@ -107,12 +116,14 @@ export class Formation {
         temp.center.copy(p.p)
         temp.radius=p.radius*2
         if(c.sinking>3.01||!(c.sinking||c.jump)&&!frustum.intersectsSphere(temp))continue
-        this.part(p,d,t,lights)
+        const scale=lite?10:68
+        const lod=eye&&eye.distanceToSquared(p.p)>(p.radius*scale)**2
+        this.part(p,d,t,lights,!!lod)
       }
     }
     for(const b of this.batches)b.end()
   }
-  private part(p:Hardpoint,d:Display,t:number,lights:Lights) {
+  private part(p:Hardpoint,d:Display,t:number,lights:Lights,low:boolean) {
     const c=p.cap,x=p.local
     const type:Part=p.hp<=0?'wreck':p.system==='core'&&!c.coreOpen?'armor':p.system
     const r=p.radius
@@ -128,7 +139,7 @@ export class Formation {
     const tint=1+p.flash*.78
     color.setRGB(tint,tint,tint)
     if(p.hacked>0)color.setRGB(.51,1.79,1.84)
-    this.racks[c.team][type].push(mat,color)
+    this.racks[c.team+(low?2:0)][type].push(mat,color)
     if(c.sinking)return
     switch(type){
       case 'shield': {

@@ -26,8 +26,9 @@ export class Foundry {
   private st: number[] = []
   private model = new Matrix4()
   private polygons:number[]=[]
+  private indices:number[]=[]
   private tile: number
-  constructor(tile = 7) { this.tile = tile }
+  constructor(tile = 7,private readonly reduced=false) { this.tile = tile }
 
   place(at: Point, rot: Point, build: () => void, scale: Point = [1,1,1]) {
     const previous = this.model
@@ -62,13 +63,21 @@ export class Foundry {
       const u=x>y&&x>z?q.y:q.x, w=z>x&&z>y?q.y:q.z
       this.st.push(u/this.tile,w/this.tile)
     }
+    // Keep the expanded data for the occlusion baker but reference shared
+    // corners once per face on the GPU. Each face owns its normal and UVs.
+    const start=this.xyz.length/3
     for(let i=1;i<p.length-1;i++){
+      const at=this.xyz.length/3
+      if(i===1)this.indices.push(start,at+1,at+2)
+      else if(flip)this.indices.push(start,at+1,at-2)
+      else this.indices.push(start,at-1,at+2)
       vertex(p[0]);vertex(p[flip?i+1:i]);vertex(p[flip?i:i+1])
     }
   }
 
   // Extrude a deck plate along y, or a fin along x.
   plate(shape: Outline, y: number, thickness: number, top: number, edge=top, bevel=0, fin=false) {
+    if(this.reduced)bevel=0
     const count=shape.length
     const center=shape.reduce((p,q)=>[p[0]+q[0]/count,p[1]+q[1]/count] as [number,number],[0,0] as [number,number])
     const pt=(x:number,h:number,z:number): Point => fin?[h,x,z]:[x,h,z]
@@ -90,7 +99,7 @@ export class Foundry {
   }
 
   deck(x:number,y:number,z:number,w:number,h:number,d:number,paint:number,edge=paint,cut=.12) {
-    const a=w*.5, b=d*.5, k=Math.min(w,d)*cut
+    const a=w*.5, b=d*.5, k=this.reduced?0:Math.min(w,d)*cut
     if(!k) this.plate([[x-a,z-b],[x+a,z-b],[x+a,z+b],[x-a,z+b]],y,h,paint,edge)
     else this.plate([[x-a+k,z-b],[x+a-k,z-b],[x+a,z-b+k],[x+a,z+b-k],[x+a-k,z+b],[x-a+k,z+b],[x-a,z+b-k],[x-a,z-b+k]],y,h,paint,edge,.044)
   }
@@ -117,6 +126,7 @@ export class Foundry {
 
   // Lathed engine or barrel. Each entry is an axial coordinate and radius.
   lathe(x:number,y:number,profile:Ring[],paint:number | number[],segments=10,vertical=false) {
+    if(this.reduced)segments=Math.min(6,segments)
     const pt = (a:number,b:number,h:number): Point => vertical?[a,h,b]:[a,b,h]
     const rings=profile.map(([h,r])=>Array.from({length:segments},(_,i)=>{
       const a=(i+.5)*Math.PI*2/segments
@@ -136,6 +146,7 @@ export class Foundry {
   }
 
   pipe(start:Point,end:Point,r:number,paint:number,sides=6) {
+    if(this.reduced)sides=4
     const a=v(start),b=v(end),n=b.clone().sub(a).normalize()
     const u=n.clone().cross(Math.abs(n.y)<.9?new Vector3(0,1,0):new Vector3(1,0,0)).normalize().multiplyScalar(r)
     const w=n.clone().cross(u)
@@ -157,6 +168,7 @@ export class Foundry {
     geo.setAttribute('paint',new BufferAttribute(new Uint8Array(this.colors),4,true))
     geo.setAttribute('uv',new BufferAttribute(new Float32Array(this.st),2))
     geo.userData.polygons=this.polygons
+    geo.setIndex(this.indices)
     geo.computeBoundingSphere()
     return geo
   }

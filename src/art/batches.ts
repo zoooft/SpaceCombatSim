@@ -7,6 +7,10 @@ const neutral=new Color(1,1,1)
  * before writing, so an empty batch costs no draw and no GPU upload. */
 export class Batch {
   readonly mesh:InstancedMesh
+  // Three clears updateRanges after upload. Retain the range objects so
+  // each frame only changes the prefix length in this transform stream.
+  private transforms={start:0,count:0}
+  private colors={start:0,count:0}
   constructor(scene:Scene,geometry:BufferGeometry,material:Material,limit:number,tinted=false){
     const node=this.mesh=new InstancedMesh(geometry,material,limit)
     node.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -27,12 +31,12 @@ export class Batch {
   end(){
     const m=this.mesh
     if(!(m.visible=!!m.count))return
-    m.instanceMatrix.clearUpdateRanges()
-    m.instanceMatrix.addUpdateRange(0,m.count*16)
+    this.transforms.count=m.count*16
+    m.instanceMatrix.updateRanges[0]=this.transforms
     m.instanceMatrix.needsUpdate=true
     if(m.instanceColor){
-      m.instanceColor.clearUpdateRanges()
-      m.instanceColor.addUpdateRange(0,m.count*3)
+      this.colors.count=m.count*3
+      m.instanceColor.updateRanges[0]=this.colors
       m.instanceColor.needsUpdate=true
     }
   }

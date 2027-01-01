@@ -60,15 +60,15 @@ export class BattleView {
   frame(t:number,dt:number,alpha:number,height:number,ratio:number,lite:boolean){
     const b=this.battle,c=this.camera,e=this.effects,l=e.lights
     this.frames.paint.tick(t)
-    this.sky.tick(t,ratio,horizon[b.level][3])
+    this.sky.tick(t,ratio,horizon[b.level][3],lite)
     this.chase.frame(b,t,dt,alpha)
     this.projection.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.projection)
     e.lite=lite
     l.begin()
-    this.fleet.frame(t,this.frustum,l,lite)
+    this.fleet.frame(t,this.frustum,l,lite,c.position)
     this.squadrons.frame(b,c,this.chase,this.frustum,l,t,alpha,lite)
-    this.debris.draw(b,l,lite)
+    this.debris.draw(b,l,lite,this.frustum)
     e.draw(this.frustum,c.position)
     l.endFrame(height)
   }

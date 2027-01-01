@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {PNG} from 'pngjs'
 import {build, createServer} from 'vite'
 import {openGame} from './browser.mjs'
 
@@ -46,12 +47,30 @@ export async function run(check,{manual=true,width=1280,height=720,args=[]}={}){
       assert.deepEqual(state,{contextLost:false,slotsValid:true,webglError:0},'WebGL and fleet state at '+name)
       assert.deepEqual(errors,[])
     }
+    // Validate the composited output. A transparent canvas can have valid
+    // backing pixels while a browser omits the layer from the screen.
+    const checkCockpit=async()=>{
+      const image=PNG.sync.read(await page.screenshot({clip:{x:0,y:0,width:116,height:224}}))
+      const k=Math.max(.59,Math.min(1.95,width/1380,height/837))
+      const x0=Math.round((width/height<1.09?22:width/k<1190||height/k<660?25:36)*k)
+      let best=0
+      for(let x=x0-1;x<=x0+Math.ceil(k*3);x++){
+        let column=0
+        for(let y=0;y<image.height;y++){
+          const i=(y*image.width+x)*4,px=image.data
+          if(px[i]>230&&Math.abs(px[i+1]-117)<18&&Math.abs(px[i+2]-51)<18)column++
+        }
+        best=Math.max(best,column)
+      }
+      assert.ok(best>k*38,'Objective stripe missing from displayed HUD ('+best+' pixels)')
+      return best
+    }
     await wait('home')
     if(manual){
       const pilot=await bundlePilot()
       await page.addScriptTag({content:pilot+'\nwindow.TestPilot=Pilots.Pilot'})
     }
-    await check({...session,snap,button,wait,press,frame})
+    await check({...session,snap,button,wait,press,frame,checkCockpit})
     assert.deepEqual(errors,[])
   } catch(error) {
     if(session){

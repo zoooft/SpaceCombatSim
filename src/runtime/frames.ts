@@ -3,6 +3,24 @@ import type { Quality, Settings } from '../game/profile'
 import { clamp } from '../game/data'
 
 const CAP=7200
+const fallbackAdapter=/swiftshader|llvmpipe|software raster|lavapipe/i
+
+function adapter(gl:WebGL2RenderingContext|WebGLRenderingContext){
+  const extension=gl.getExtension('WEBGL_debug_renderer_info')
+  return String(gl.getParameter(extension?extension.UNMASKED_RENDERER_WEBGL:gl.RENDERER))
+}
+
+// Multisampling is immutable once a canvas has a WebGL context. Probe a
+// 1x1 context first so CPU rasterizers can skip the 4x multisample resolve.
+function useMSAA(){
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=1
+  const gl=canvas.getContext('webgl2',{powerPreference:'high-performance',antialias:false})
+  if(!gl)return true
+  const use=!fallbackAdapter.test(adapter(gl))
+  gl.getExtension('WEBGL_lose_context')?.loseContext()
+  return use
+}
 export function distribution(samples:Float32Array,n:number) {
   const values=samples.slice(0,Math.min(n,samples.length)).sort()
   if(values.length===0)return {mean:0,median:0,p95:0,p99:0,max:0}
@@ -78,11 +96,10 @@ export class Screen {
   private meterFrames=0
   fps=0
   constructor(readonly canvas:HTMLCanvasElement,readonly settings:Settings) {
-    this.renderer=new WebGLRenderer({canvas,powerPreference:'high-performance',antialias:true,alpha:false,stencil:false})
-    const gl=this.renderer.getContext()
-    const debug=gl.getExtension('WEBGL_debug_renderer_info')
-    this.gpu=String(gl.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:gl.RENDERER))
-    this.software=/swiftshader|llvmpipe|software raster|lavapipe/i.test(this.gpu)
+    this.renderer=new WebGLRenderer({canvas,powerPreference:'high-performance',antialias:useMSAA(),alpha:false,stencil:false})
+    this.gpu=adapter(this.renderer.getContext())
+    this.software=fallbackAdapter.test(this.gpu)
+    this.quality=settings.quality
     this.meter.id='meter'
     this.meter.hidden=true
     document.body.appendChild(this.meter)
@@ -107,16 +124,17 @@ export class Screen {
     const q=this.settings.quality
     const performance=q==='performance'
     const sw=this.software&&q==='auto'
-    const budget=game?(q==='ultra'?4.15e6:q==='high'?2.65e6:performance?750000:sw?332000:2.19e6):
+    const budget=game?(q==='ultra'?4.15e6:q==='high'?2.65e6:performance?(this.software?126000:750000):sw?205000:2.19e6):
       (q==='ultra'?4.27e6:q==='performance'?1.24e6:2.5e6)
-    this.desired=Math.min(this.device,Math.sqrt(budget/(innerWidth*innerHeight)))
+    const sampling=q==='ultra'?Math.max(this.device,1.5):!game&&this.software?Math.max(this.device,1.31):this.device
+    this.desired=Math.min(sampling,Math.sqrt(budget/(innerWidth*innerHeight)))
     this.ratio=this.desired*(game?this.factor:1)
     this.height=Math.max(120,Math.round(innerHeight*this.ratio))
     this.width=Math.round(this.height*aspect)
     const precise=this.height/innerHeight
     this.ratio=precise
     if(this.canvas.width!==this.width||this.canvas.height!==this.height)this.renderer.setSize(this.width,this.height,false)
-    this.lite=performance||this.factor<.71
+    this.lite=sw||performance||this.factor<.71
   }
   /** Hysteresis keeps the adaptive scaler from oscillating at vsync. */
   budget(ms:number,t:number) {
@@ -138,10 +156,11 @@ export class Screen {
     if(ms>20)this.bad++
     if(this.counter<12||t-this.started<740)return
     const ratio=this.bad/this.counter
-    if(ratio<.06)this.good++
+    if(ratio<(this.software?.015:.045))this.good++
     else this.good=0
-    const floor=this.software?.56:.59
-    const factor=clamp(this.factor+(ratio>.23?-.13:this.good>3?.063:0),floor,1)
+    const floor=this.software?.78:.59
+    const reduce=this.software?.065:.128
+    const factor=clamp(this.factor+(ratio>reduce?-.105:this.good>4?.057:0),floor,1)
     if(Math.abs(factor-this.factor)>.035){
       this.factor=factor
       this.resize()

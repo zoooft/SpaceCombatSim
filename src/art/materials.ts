@@ -220,6 +220,63 @@ const fragmentHull = /* glsl */`
   }
 `
 
+// Simplified flight material for small projected geometry. Lighting is
+// evaluated per vertex, with one plating sample for the large flat panels.
+const vertexCruise=/* glsl */`
+  attribute vec4 paint;
+  uniform vec3 sun;
+  uniform vec3 key;
+  uniform vec3 fill;
+  uniform vec3 rim;
+  uniform vec3 fog;
+  uniform float exposure;
+  uniform float damage;
+  uniform float power;
+  varying vec4 tint;
+  varying vec2 plate;
+  void main(){
+    vec4 p=vec4(position,1.);
+    vec3 n=normal;
+    #ifdef USE_INSTANCING
+      p=instanceMatrix*p;
+      n=mat3(instanceMatrix)*n;
+    #endif
+    vec4 world=modelMatrix*p;
+    gl_Position=projectionMatrix*viewMatrix*world;
+    float mode=floor(paint.a*255.+.5);
+    n=normalize(mat3(modelMatrix)*n);
+    vec3 glaze=paint.rgb;
+    #ifdef USE_INSTANCING_COLOR
+      glaze*=instanceColor;
+    #endif
+    vec3 v=normalize(cameraPosition-world.xyz);
+    float sunlit=dot(sun,n);
+    float direct=max(sunlit,0.);
+    float edge=1.-clamp(dot(n,v),0.,1.);
+    float lobe=max(dot(normalize(v+sun),n),0.);
+    lobe=lobe*lobe; lobe=lobe*lobe; lobe=lobe*lobe;
+    vec3 light=key*(.76*direct)+fill*(.34+.105*n.y)+rim*(.21*max(-sunlit,0.));
+    vec3 color=glaze*light+key*(.091*lobe*lobe+.16*lobe*lobe*lobe*lobe);
+    color+=mix(rim,key,direct)*edge*edge*edge*.33;
+    if(mode==2.)color=glaze*.64+rim*(.14+.51*edge*edge);
+    if(mode==3.)color=glaze*power;
+    if(mode==5.)color=glaze*.69;
+    vec3 finalColor=mix(color*exposure,vec3(.98,.39,.17),damage*.68);
+    tint=vec4(mix(finalColor,fog,smoothstep(125.,3900.,gl_Position.w)*.79),mode<1.5?1.:0.);
+    plate=uv;
+  }
+`
+const fragmentCruise=/* glsl */`
+  uniform sampler2D plating;
+  varying vec4 tint;
+  varying vec2 plate;
+  void main(){
+    vec2 metal=texture2D(plating,plate).rg;
+    float panel=clamp(metal.x*1.86-.33,.27,1.43);
+    gl_FragColor=vec4(tint.rgb*mix(1.,panel,tint.a),1.);
+  }
+`
+
 export class PaintShop {
   private env={
     plating:{value:millPanels()},sun:{value:new Vector3(-.57,.82,.33).normalize()},
@@ -227,10 +284,17 @@ export class PaintShop {
     rim:{value:new Vector3(.33,.76,1.2)},fog:{value:new Vector3(.12,.22,.38)},
     time:{value:0},exposure:{value:1}
   }
+  readonly cruise=new ShaderMaterial({
+    name:'Cruise armor',vertexShader:vertexCruise,fragmentShader:fragmentCruise,
+    uniforms:{...this.env,damage:{value:0},power:{value:1}},
+  })
   readonly hull=this.make(false)
   readonly hero=this.make(true)
   readonly charred=this.make(false)
   constructor() { this.charred.uniforms.power.value=.08 }
+  useSoftware(){
+    this.env.plating.value.anisotropy=1
+  }
   make(detail:boolean) {
     return new ShaderMaterial({
       name:detail?'Ceramic armor':'Flight armor', vertexShader:vertexHull,fragmentShader:fragmentHull,
@@ -256,15 +320,18 @@ export function barrierShader() {
     uniforms:{tint:{value:new Vector3(.16,.72,1)},strength:{value:1},time:{value:0},pulse:{value:0},impact:{value:new Vector3(0,1,0)}},
     vertexShader: /* glsl */`
       varying vec3 local;
+      varying vec2 shell;
       varying float edge;
       void main(){
         local=position;
+        shell=uv*vec2(-50.26548,50.26548)+vec2(12.56637,-25.13274);
         vec4 p=modelViewMatrix*vec4(position,1.);
         edge=1.-abs(dot(normalize(-p.xyz),normalize(normalMatrix*normal)));
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader: /* glsl */`
       varying vec3 local;
+      varying vec2 shell;
       varying float edge;
       uniform vec3 tint;
       uniform vec3 impact;
@@ -272,7 +339,7 @@ export function barrierShader() {
       uniform float time;
       uniform float pulse;
       void main(){
-        vec2 p=vec2(atan(local.x,local.z)*.5,asin(clamp(local.y,-1.,1.)))*16.;
+        vec2 p=shell;
         vec2 s=vec2(1.,1.732);
         vec2 a=mod(p,s)-s*.5;
         vec2 b=mod(p-s*.5,s)-s*.5;

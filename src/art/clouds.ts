@@ -1,6 +1,6 @@
 import {
   DataTexture, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry,
-  LinearFilter, Mesh, RepeatWrapping, ShaderMaterial, type Vector3,
+  LinearFilter, Mesh, RepeatWrapping, ShaderMaterial, type Vector3, type WebGLRenderer,
 } from 'three'
 import {random} from '../game/data'
 
@@ -99,6 +99,9 @@ export class Clouds {
     this.mesh=new Mesh(this.geometry,this.material)
     this.mesh.frustumCulled=false
     this.mesh.renderOrder=3
+  }
+  prime(renderer:WebGLRenderer){
+    renderer.initTexture(common)
   }
   begin(){this.count=0}
   draw(p:Vector3,r:number,phase:number,seed:number,flame:number,strength:number) {
