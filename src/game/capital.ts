@@ -281,14 +281,14 @@ export class Capital {
   private carrier() {
     this.shieldSize.set(627, 438, 1175)
     for (const s of [-1, 1]) {
-      this.add('shield', s * 219, s === 1 ? 163 : 223, s === 1 ? -708 : 503, 65, 4850, true)
+      this.add('shield', s * 219, s === 1 ? 163 : 223, s === 1 ? -708 : 503, 65, 5190, true)
       this.add('defense', s * 238, 166, s === 1 ? -291 : -655, 41, 1230)
       this.add('battery', s * 397, 121, 202, 51, 2130)
     }
-    this.add('hangar', 0, 16, -245, 98, 4730, true)
+    this.add('hangar', 0, 16, -245, 98, 5070, true)
     this.add('engine', 0, 11, 862, 113, 2560)
-    this.add('bridge', 268, 304, 229, 60, 2930, true)
-    this.add('core', 0, 226, 420, 91, 6050)
+    this.add('bridge', 268, 304, 229, 60, 3280, true)
+    this.add('core', 0, 226, 420, 91, 7020)
   }
   private dreadnought() {
     this.shieldSize.set(2170, 980, 4410)
@@ -340,7 +340,7 @@ export class Capital {
       this.shape('arm', s * 941, 1, 0, 1480, 208, 305)
       this.shape('arm', s * 1599, -44, 0, 294, 205, 572)
       this.add('hangar', s * 1642, 59, 296, 79, 2610)
-      this.add('battery', s * 1086, 162, 0, 78, 2760)
+      this.add('battery', s * 1086, 162, 0, 78, 3950, true)
       for (const t of [-1, 1]) {
         const x = s * 1131,
           z = t * 1131
@@ -349,11 +349,11 @@ export class Capital {
         this.shape('spar', s * 881, 4, t * 881, 111, 84, 685, Math.atan2(s, t))
         this.shape('fin', s * 196, 260, t * 429, 103, 146, 203)
         this.shape('tower', x, 37, z, 178, 318, 176)
-        this.add('shield', x, 224, z, 84, 5110, true)
-        this.add('defense', s * 627, 171, t * 627, 55, 2740, true)
+        this.add('shield', x, 224, z, 84, 6840, true)
+        this.add('defense', s * 627, 171, t * 627, 55, 3080, true)
       }
     }
-    this.add('core', 0, 37, 0, 82, 7750)
+    this.add('core', 0, 37, 0, 82, 9820)
   }
   live(system: System) {
     let count = 0

@@ -121,6 +121,7 @@ export function mapHull(
   h: number,
   focus: number,
   mini = false,
+  plot?: import('./mapCursor').MapCursor,
 ) {
   const pen = d.c,
     shape = plan(c)
@@ -157,6 +158,7 @@ export function mapHull(
     const px = u + pt.local.z * k,
       py = y + pt.local.x * k
     const active = pt.id === focus
+    if (plot && pt.vulnerable && pt.team) plot.pin(pt, px, py, d.touch ? 24 : 14)
     if (!pt.alive) {
       if (mini) continue
       d.line(px - r, py - r, px + r, py + r, steel, 1.48)

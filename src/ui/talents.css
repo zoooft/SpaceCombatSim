@@ -376,3 +376,60 @@
     font-size: 1.68vh;
   }
 }
+
+.loadout-rule {
+  color: var(--steel);
+  padding-right: 1.3em;
+  border-right: 1px solid var(--line);
+}
+.loadout-rule b {
+  color: var(--paper);
+  padding-left: 1em;
+}
+.tier-number {
+  position: absolute;
+  top: 50%;
+  right: calc(50% + 7.5vw);
+  transform: translateY(-50%);
+  color: #7798b7;
+  font: 500 0.7em var(--mono);
+}
+.perk.standby .perktag {
+  background: #0c2438;
+  border: 1px solid currentColor;
+  color: var(--track);
+}
+.perk.trained .sigil {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 33%, transparent));
+}
+.constraint .micro {
+  letter-spacing: 0.07em;
+}
+@media (max-width: 960px) {
+  .loadout-rule {
+    font-size: 0.68em;
+    letter-spacing: 0.07em;
+  }
+  .loadout-rule b {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .loadout-rule {
+    max-width: 11em;
+    line-height: 1.25;
+    font-size: 0.64em;
+  }
+  .tier-number {
+    right: calc(50% + 10.6vw);
+  }
+}
+@media (max-width: 365px) {
+  .tier-number {
+    display: none;
+  }
+  .loadout-rule {
+    font-size: 0.59em;
+    padding-right: 0.55em;
+  }
+}

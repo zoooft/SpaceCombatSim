@@ -1,4 +1,4 @@
-import { available, canBuy, tree, type Profile, type Talent } from '../game/profile'
+import { available, canBuy, tree, loadout, type Profile, type Talent } from '../game/profile'
 import { icon } from './icons'
 import { action, legend, mast } from './structure'
 
@@ -43,15 +43,20 @@ export function talents(profile: Profile, selected: Talent, live: boolean) {
   const parent = route.path[index - 1]
   const blocked = !!parent && !p.talents.includes(parent.id)
   const owned = p.talents.includes(selected)
+  const chosen = loadout(p)
+  const active = chosen[index] === selected
+  const swaps = tree.find((group) => group.path[index].id === chosen[index])?.path[index]
   const enough = points >= perk.cost
-  const status = owned
+  const status = active
     ? 'Equipped'
     : blocked
       ? 'Requires ' + parent.name
-      : !enough
+      : !owned && !enough
         ? 'Need ' + (perk.cost - points) + ' more TP'
-        : 'Available'
-  const balance = `<div class="balance">${icon('node')} <strong>${points} TP</strong> <span class="micro">Available</span></div>`
+        : swaps
+          ? 'Replaces ' + swaps.name
+          : 'Available'
+  const balance = `<div class="loadout-rule micro">One active talent per tier <b>${chosen.length} / 4</b></div><div class="balance">${icon('node')} <strong>${points} TP</strong> <span class="micro">Available</span></div>`
   return `<section class="page screen talent" aria-label="Talent tree">
     ${mast('Talents', profile, balance, live ? '<span class="micro dock-title">Live battle</span>' : '')}
     <div class="perk-focus" style="--track:${route.theme}">
@@ -59,9 +64,9 @@ export function talents(profile: Profile, selected: Talent, live: boolean) {
       <div class="overline micro">${route.title} &nbsp; / &nbsp; Tier ${ranks[index]}${index === 3 ? ' · Keystone' : ''}</div>
       <h1>${perk.name}</h1>
       <p>${perk.description}</p>
-      <div class="constraint">${owned ? icon('check') : blocked ? icon('lock') : icon('node')}<span class="micro">${status}</span><span class="spacer"></span><strong>${perk.cost} TP</strong></div>
-      <button class="action buy primary" data-action="buy" data-id="${perk.id}" ${canBuy(p, selected) ? '' : 'disabled'}>
-        ${icon(owned ? 'check' : 'plus')}${owned ? 'Equipped' : 'Unlock talent'}<kbd>Enter</kbd><span class="slashes"></span>
+      <div class="constraint">${active ? icon('check') : blocked ? icon('lock') : icon('node')}<span class="micro">${status}</span><span class="spacer"></span><strong>${owned ? (active ? '' : 'Free') : perk.cost + ' TP'}</strong></div>
+      <button class="action buy primary" data-action="buy" data-id="${perk.id}" ${(!active && owned) || canBuy(p, selected) ? '' : 'disabled'}>
+        ${icon(active ? 'check' : owned ? 'reload' : 'plus')}${active ? 'Equipped' : owned ? 'Equip talent' : 'Unlock & equip'}<kbd>Enter</kbd><span class="slashes"></span>
       </button>
     </div>
     <div class="routes">
@@ -72,12 +77,13 @@ export function talents(profile: Profile, selected: Talent, live: boolean) {
         ${branch.path
           .map((item, i) => {
             const has = p.talents.includes(item.id),
+              on = chosen[i] === item.id,
               can = canBuy(p, item.id)
-            return `<button class="perk ${has ? 'trained' : can ? 'available' : 'blocked'} ${i === 3 ? 'crown' : ''}"
-            data-action="perk" data-id="${item.id}" aria-label="${item.name} · ${has ? 'Equipped' : item.cost + ' TP'}"
+            return `<button class="perk ${on ? 'trained' : has ? 'standby' : can ? 'available' : 'blocked'} ${i === 3 ? 'crown' : ''}"
+            data-action="perk" data-id="${item.id}" aria-label="${item.name} · ${on ? 'Equipped' : has ? 'Unlocked' : item.cost + ' TP'}"
             aria-pressed="${item.id === selected}">
-            <span class="sigil">${glyph(item.id, i === 3)}
-              <span class="perktag">${has ? icon('check') : i > 0 && !p.talents.includes(branch.path[i - 1].id) ? icon('lock') : item.cost}</span>
+            <span class="sigil">${j === 0 ? '<i class="tier-number">' + ranks[i] + '</i>' : ''}${glyph(item.id, i === 3)}
+              <span class="perktag">${on ? icon('check') : has ? icon('reload') : i > 0 && !p.talents.includes(branch.path[i - 1].id) ? icon('lock') : item.cost}</span>
             </span>
             <span class="perk-name">${item.name}</span>
           </button>`

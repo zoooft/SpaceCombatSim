@@ -2,7 +2,7 @@ import type { Game } from './game'
 import { classes, clamp, type ShipClass, type Level } from '../game/data'
 import {
   defaults,
-  invest,
+  equip,
   tree,
   maxSaveSize,
   previewCampaign,
@@ -315,7 +315,7 @@ export class Deck {
   private train(id: Talent) {
     const g = this.g,
       b = g.battle
-    const success = b ? b.train(id) : invest(g.profile.progress, id)
+    const success = b ? b.train(id) : equip(g.profile.progress, id)
     if (!success) {
       g.audio.ui('deny')
       return
@@ -423,6 +423,7 @@ export class Deck {
       case 'reset':
         if (!g.battle) {
           p.progress.talents = []
+          delete p.progress.equipped
           g.persist()
           this.draw()
         }

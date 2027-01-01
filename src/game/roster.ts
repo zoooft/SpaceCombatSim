@@ -60,11 +60,11 @@ export class Roster {
     }
     this.check()
   }
-  attachEscort() {
-    this.withEscort = true
+  attachEscort(assigned = true) {
+    this.withEscort = assigned
     for (let i = 1; i <= 2; i++) {
       const wing = this.units[i]
-      wing.role = 'wingman'
+      wing.role = this.role(wing, wing.kind)
       wing.decision = 0
     }
   }

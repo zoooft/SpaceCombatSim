@@ -443,7 +443,7 @@ export class Director {
     if (p.hacked > 0) {
       const c = p.cap
       const t = c.find('battery') ?? c.find('engine') ?? c.find('bridge')
-      if (t) g.damageCapital(c, t, 92, g.player, 'turret', t.p)
+      if (t) g.damageCapital(c, t, 92, p, 'turret', t.p)
       g.bleed(c, 45)
       g.events.fx('beam', p.p, 2.5, 0, t?.p || c.p)
       p.timer = 0.71

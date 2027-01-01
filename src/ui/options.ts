@@ -101,7 +101,7 @@ const keyboard = [
     'G|Hold to return to bay',
     'V|Chase / nose view',
     'B|Hold to look back',
-    'Tab|Tactical display',
+    'Tab|Map · click to target',
     'Esc P|Pause',
     'M|Mute audio',
     'F8|Frame meter',
@@ -136,7 +136,7 @@ const controller = [
     '↓|Hold to return',
     '→|Chase / nose',
     'R3|Hold to look back',
-    'View|Tactical display',
+    'View|Map · RT selects',
     'Menu|Pause',
     'D-pad|Navigate menus',
     'X|Hangar briefing',
@@ -166,7 +166,7 @@ const touch = [
     'Charge|Overcharge',
     'Wing|Cycle wing orders',
   ],
-  ['Systems', 'Dock|Hold to return', 'View|Chase / nose', 'Map|Tactical display', 'Ⅱ|Pause'],
+  ['Systems', 'Dock|Hold to return', 'View|Chase / nose', 'Map|Hold and tap a target', 'Ⅱ|Pause'],
 ]
 export type Guide = 'keyboard' | 'controller' | 'touch'
 export function controls(profile: Profile, guide: Guide) {
@@ -192,8 +192,8 @@ export function controls(profile: Profile, guide: Guide) {
         .join('')}
     </div>
     <div class="tips">
-      <div>${icon('target')}<p>Aim for the green <b>lead pip</b>. Wait for a full ring to launch guided weapons. Hold boost without firing to cruise between objectives.</p></div>
-      <div>${icon('shield')}<p>Only allied siege hits break <b>gold seals</b>. Three kills or one Talon kill call a fleet salvo. Fly through Atlas’s blue gate to rearm.</p></div>
+      <div>${icon('target')}<p>Aim for the green <b>lead pip</b>. Wait for a full ring to launch guided weapons. Hold boost without firing to cruise.</p></div>
+      <div>${icon('shield')}<p>Only allied siege hits break <b>gold seals</b>. Three kills or one Talon kill call a fleet salvo. Select Atlas on the map to guard it.</p></div>
     </div>
     <footer class="actions">
       <div class="legends micro">${legend('Esc', 'Return')}</div>

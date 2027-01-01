@@ -11,7 +11,13 @@ const stick = process.env.STEERING === 'stick'
 const full = process.argv.includes('--campaign')
 const clamp = (v, max) => Math.max(-max, Math.min(max, v))
 const ships = ['', 'strike', 'gunship', 'bomber', 'bomber']
-const plannedBuild = ['cascade', 'swarm', 'link', 'skim', 'breach', 'drift', 'rail', 'reflect', 'revive']
+const plannedBuild = [
+  [],
+  ['cascade'],
+  ['cascade', 'swarm', 'breach', 'link'],
+  ['skim', 'drift', 'reflect', 'revive'],
+  ['cascade', 'swarm', 'breach', 'rail'],
+]
 const reports = []
 const checkpoint = 'artifacts/wall-checkpoint.json'
 
@@ -26,15 +32,14 @@ async function equip({ press, button, wait, snap }, level) {
   // Spend only talent points actually earned. A build is carried between
   // sectors, so this also tests the effects outside the fixed-step harness.
   await press('talents')
-  for (const id of plannedBuild) {
-    if (s.save.talents.includes(id)) continue
+  for (const id of plannedBuild[level]) {
     await press('perk', id)
-    if (await button('buy').isDisabled()) break
+    if (await button('buy').isDisabled()) continue
     await press('buy')
   }
   await press('back')
   await wait('hangar')
-  console.log('Launch', level, ships[level], (await snap()).save.talents.join(' '))
+  console.log('Launch', level, ships[level], (await snap()).loadout.join(' '))
 }
 
 async function fly(ctx, level) {
@@ -270,6 +275,7 @@ async function fly(ctx, level) {
     telemetry: result.battle.telemetry,
     cover: result.battle.cover,
     talents: result.save.talents,
+    loadout: result.loadout,
   }
   reports.push(report)
   writeFileSync('artifacts/wall-sector-' + level + '.json', JSON.stringify(report, null, 2))

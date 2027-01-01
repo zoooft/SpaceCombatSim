@@ -139,6 +139,7 @@ export interface Progress {
   earned: number
   cleared: boolean
   talents: Talent[]
+  equipped?: Talent[]
   ribbons: Level[]
   results: Partial<Record<Level, RecordCard>>
   ship: ShipClass
@@ -189,9 +190,40 @@ export function canBuy(save: Progress, id: Talent) {
   }
   return false
 }
+// Each horizontal row supplies one active ability. Keep every unlocked
+// node, including those in saves made before individual rows were selectable.
+const tiers = new Map<Talent, number>()
+for (const branch of tree) branch.path.forEach((perk, i) => tiers.set(perk.id, i))
+export function loadout(save: Progress) {
+  const slots: Talent[] = []
+  for (const id of save.talents) {
+    const rank = tiers.get(id)
+    if (rank !== undefined) slots[rank] = id
+  }
+  if (save.equipped)
+    for (const id of save.equipped) {
+      const rank = tiers.get(id)
+      if (rank !== undefined && save.talents.includes(id)) slots[rank] = id
+    }
+  return slots
+}
+export function equip(save: Progress, id: Talent) {
+  if (!save.talents.includes(id)) return invest(save, id)
+  const slots = loadout(save),
+    rank = tiers.get(id)
+  if (rank === undefined || slots[rank] === id) return false
+  slots[rank] = id
+  save.equipped = slots
+  return true
+}
 export function invest(save: Progress, id: Talent) {
   if (!canBuy(save, id)) return false
   save.talents.push(id)
+  if (save.equipped) {
+    const slots = loadout(save)
+    slots[tiers.get(id)!] = id
+    save.equipped = slots
+  }
   return true
 }
 export function complete(progress: Progress, level: Level, card: RecordCard) {
@@ -216,6 +248,14 @@ function readCampaign(raw: string | null): Progress {
   if (obj.cleared === true && p.unlocked === 4) p.cleared = true
   if (Number.isSafeInteger(obj.earned)) p.earned = clamp(obj.earned, 1, 1e6)
   if (Array.isArray(obj.talents)) for (const entry of obj.talents) invest(p, entry)
+  if (Array.isArray(obj.equipped)) {
+    const active = loadout(p)
+    if (
+      obj.equipped.length === active.length &&
+      obj.equipped.every((entry: Talent, i: number) => p.talents.includes(entry) && tiers.get(entry) === i)
+    )
+      p.equipped = obj.equipped.slice()
+  }
   // Old saves have no ribbons. Keep only validated, cleared records so
   // badges and the mission picker cannot inherit malformed storage values.
   const fields: (keyof RecordCard)[] = [
@@ -339,6 +379,7 @@ export function previewCampaign(data: string): Progress | null {
     )
       return null
     if (c.talents.length !== loaded.talents.length || c.ribbons.length !== loaded.ribbons.length) return null
+    if (c.equipped !== undefined && !loaded.equipped) return null
     if (Object.keys(loaded.results).length !== Object.keys(c.results).length) return null
     for (const id of levels) {
       if ((id < loaded.unlocked || loaded.cleared) && !loaded.results[id]) return null

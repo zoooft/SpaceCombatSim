@@ -72,6 +72,12 @@ test('Citadel ion wave crosses once, strips no hull and permits a timed dodge or
   assert.equal(p.shield, 52)
   assert.ok(e.sheltered)
   disable(g, 'defense')
+  assert.equal(c.live('battery'), 2)
+  assert.ok(!c.coreOpen)
+  e.tick(18)
+  assert.equal(e.radius, 0)
+  assert.equal(e.pulseETA, Infinity)
+  disable(g, 'battery')
   assert.ok(c.coreOpen)
   const points = g.record.points
   p.ammo = 0

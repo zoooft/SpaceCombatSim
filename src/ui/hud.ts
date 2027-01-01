@@ -102,7 +102,7 @@ export class HUD extends Scope {
     if (!b.controlsEnabled) return
     const pad = input.guide === 'controller'
     if (input.tactical) {
-      tactical(this, b, pad)
+      tactical(this, b, input.plot, pad)
       return
     }
     this.edges(b)

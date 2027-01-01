@@ -77,7 +77,7 @@ export function flightHint(b: Battle, controller: boolean, stick: boolean) {
   if (mount && p.focusAngle > 0.7 && dist < 242 && p.v.lengthSq() > 85 ** 2)
     return turn + '   Brake and turn for another pass'
   if (!p.boosting && dist > lockRange(p.kind) + 680 && idx !== 2 && (!heavy || age > 4))
-    return boost + '   Boost to close the gap. Hold fire for cruising speed'
+    return boost + '   Boost to close the gap. Stop firing to cruise'
   if (p.kind === 'bomber' && p.specialCd <= 0 && p.lock >= 1 && dist < 765)
     return skill + '   Cluster bombs   /   Target in range'
   if (mount && t.seals > 0 && age > 10 && idx === 0)

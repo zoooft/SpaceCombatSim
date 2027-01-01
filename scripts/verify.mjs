@@ -47,6 +47,24 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
     assert.deepEqual((await snap()).save.talents, [])
     await press('back')
   }
+  if (level === 2) {
+    await press('talents')
+    for (const id of ['cascade', 'swarm', 'link']) {
+      await press('perk', id)
+      await press('buy')
+    }
+    assert.equal(await page.locator('.trained').count(), 2)
+    assert.equal(await page.locator('.standby').count(), 1)
+    const balance = await page.locator('.balance strong').textContent()
+    await press('perk', 'cascade')
+    await frame('talent-loadout')
+    await press('buy')
+    assert.equal(await page.locator('.balance strong').textContent(), balance)
+    assert.deepEqual((await snap()).save.equipped, ['cascade', 'swarm'])
+    await press('reset')
+    assert.equal((await snap()).save.equipped, undefined)
+    await press('back')
+  }
   await press('launch')
   await wait('flight')
   state = await snap()

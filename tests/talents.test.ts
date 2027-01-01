@@ -2,7 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Vector3 } from 'three'
 import { Battle } from '../src/game/battle'
-import { newCampaign, invest, available, tree } from '../src/game/profile'
+import {
+  newCampaign,
+  invest,
+  equip,
+  loadout,
+  available,
+  tree,
+  Profile,
+  previewCampaign,
+} from '../src/game/profile'
 import { type ShipClass, STEP } from '../src/game/data'
 import type { Craft } from '../src/game/actors'
 
@@ -147,8 +156,11 @@ test('a heavy secondary can capture a damaged battery and redirect its fire, eve
   b.damageCapital(c, battery, battery.maxHp, p, 'torpedo', battery.p)
   assert.equal(battery.hacked, 12)
   assert.equal(battery.hp, 1)
+  const ownGuns = b.recorder.siege[0]
   for (let i = 0; i < 24; i++) b.tick()
   assert.ok(engine.hp < engine.maxHp)
+  assert.equal(b.recorder.siege[0], ownGuns)
+  assert.equal(b.recorder.siege[2], engine.maxHp - engine.hp)
   assert.equal(b.atlas.hull, b.atlas.maxHull)
   assert.equal(b.roster.slots(0), 20)
   b.damageCapital(c, battery, 72, p, 'laser', battery.p)
@@ -203,4 +215,58 @@ test('Gunship readout matches real repair range, including a carrier brought bac
     assert.ok(b.atlas.integrity > 0.5)
     assert.equal(b.record.saves, 2)
   }
+})
+
+test('a pilot can change one active talent per tier for free and keep every previous unlock', () => {
+  const profile = new Profile(),
+    s = profile.progress
+  s.earned = 60
+  for (const branch of tree) for (const perk of branch.path) assert.ok(invest(s, perk.id))
+  const legacy = profile.exportCampaign()!
+  assert.deepEqual(loadout(s), ['link', 'escort', 'hack', 'drones'])
+  assert.equal(available(s), 3)
+  assert.equal(s.talents.length, 12)
+  assert.ok(profile.restoreCampaign(legacy))
+  const saved = profile.progress
+  assert.ok(equip(saved, 'rail'))
+  assert.ok(equip(saved, 'swarm'))
+  assert.equal(equip(saved, 'swarm'), false)
+  assert.deepEqual(loadout(saved), ['link', 'swarm', 'hack', 'rail'])
+  assert.equal(saved.talents.length, 12)
+  assert.equal(available(saved), 3)
+  const backup = profile.exportCampaign()!
+  assert.deepEqual(previewCampaign(backup), saved)
+  for (const equipped of [
+    ['rail'],
+    ['link', 'link', 'hack', 'rail'],
+    ['link', 'swarm', 'hack', 'bogus'],
+    {},
+    null,
+  ]) {
+    const copy = JSON.parse(backup)
+    copy.progress.equipped = equipped
+    assert.ok(!profile.restoreCampaign(JSON.stringify(copy)))
+    assert.equal(profile.exportCampaign(), backup)
+  }
+  const b = new Battle(1, 'strike', saved)
+  assert.ok(b.has('swarm') && !b.has('escort'))
+  assert.equal(b.train('escort'), false)
+  assert.ok(b.dock())
+  assert.ok(b.train('escort'))
+  assert.ok(!b.has('swarm') && b.has('escort'))
+  assert.ok(b.units.slice(1, 3).every((u) => u.role === 'wingman'))
+  assert.ok(b.train('drift'))
+  assert.ok(!b.has('escort') && b.has('drift'))
+  assert.ok(b.units.slice(1, 3).every((u) => u.role !== 'wingman'))
+  assert.ok(b.launch('bomber'))
+  assert.equal(b.roster.slots(0), 20)
+  assert.equal(available(saved), 3)
+})
+test('a newly unlocked talent also equips itself after a manual choice', () => {
+  const p = newCampaign()
+  p.earned = 18
+  assert.ok(equip(p, 'skim') && equip(p, 'cascade') && equip(p, 'skim'))
+  assert.ok(equip(p, 'drift') && equip(p, 'swarm') && equip(p, 'breach'))
+  assert.deepEqual(loadout(p), ['skim', 'swarm', 'breach'])
+  assert.equal(available(p), 4)
 })

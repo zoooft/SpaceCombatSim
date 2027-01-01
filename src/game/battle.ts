@@ -18,7 +18,8 @@ import {
   type RecordCard,
   complete,
   defaults,
-  invest,
+  loadout,
+  equip,
   newCampaign,
 } from './profile'
 import { Roster } from './roster'
@@ -104,7 +105,7 @@ export class Battle {
     this.rng = random(seed)
     this.caps = sector(level)
     this.atlas = this.caps[0]
-    this.talents = new Set(progress.talents)
+    this.talents = new Set(loadout(progress))
     this.roster = new Roster(level, this.caps, this.rng, this.has('escort'))
     this.units = this.roster.units
     this.player = this.roster.player
@@ -124,9 +125,11 @@ export class Battle {
     return this.talents.has(id)
   }
   train(id: Talent) {
-    if (!this.inHangar || !invest(this.progress, id)) return false
-    this.talents.add(id)
-    if (id === 'escort') this.roster.attachEscort()
+    if (!this.inHangar || !equip(this.progress, id)) return false
+    const previous = this.has('escort')
+    this.talents.clear()
+    for (const talent of loadout(this.progress)) this.talents.add(talent)
+    if (previous !== this.has('escort')) this.roster.attachEscort(!previous)
     this.events.persist()
     return true
   }
@@ -333,7 +336,7 @@ export class Battle {
       const victim = cap.find('engine') ?? cap.find('defense') ?? cap.find('bridge')
       this.events.fx('beam', p.p, 6.3, 0, victim?.p ?? cap.p)
       this.events.cue('beam', p.p)
-      if (victim) this.damageCapital(cap, victim, 192, this.player, 'turret', victim.p)
+      if (victim) this.damageCapital(cap, victim, 192, p, 'turret', victim.p)
       this.bleed(cap, 83)
       return
     }
@@ -469,7 +472,11 @@ export class Battle {
         cap.shield > 0
           ? cap.live('shield') + ' shield pylons online'
           : !cap.coreOpen
-            ? cap.live('defense') + ' flak sectors  ·  Dodge the ion pulse'
+            ? cap.live('defense') +
+              ' flak  ·  ' +
+              cap.live('battery') +
+              ' batteries  ·  ' +
+              (cap.live('defense') ? 'Evade pulses' : 'Grid offline')
             : this.encounter.trenchRun
               ? 'Weapons ready  ·  Hit the reactor'
               : 'Fly through the lit trench to rearm'
@@ -603,7 +610,11 @@ export class Battle {
     chain = 0,
   ) {
     if (this.phase !== 'combat' || !c.active || c.warded) return
-    const player = source?.type === 'craft' && source.player
+    // Credit the pilot for a captured battery's kill while preserving the
+    // actual weapon platform in the flight recorder.
+    const player =
+      (source?.type === 'craft' && source.player) ||
+      (source?.type === 'system' && source.cap === c && source.hacked > 0)
     if (point && point.cap !== c) point = null
     const hitShield = c.shield > 0
     // Strike wings can dismantle the fleet without the pilot, but doing

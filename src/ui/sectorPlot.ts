@@ -1,4 +1,5 @@
 import type { Battle } from '../game/battle'
+import type { MapCursor } from './mapCursor'
 import type { Craft } from '../game/actors'
 import { clamp, PERIMETER } from '../game/data'
 import { scopeText, rangeText } from './telemetry'
@@ -57,7 +58,7 @@ function blip(d: Scope, u: Craft, px: number, py: number, locked: boolean, focus
 
 /** Project all contacts orthographically in sector space. Zoom follows the
  * active ships and objective so that a long chase never loses the pilot. */
-export function sectorPlot(d: Scope, b: Battle, x: number, y: number, w: number, h: number) {
+export function sectorPlot(d: Scope, b: Battle, x: number, y: number, w: number, h: number, plot: MapCursor) {
   const c = d.c,
     p = b.player,
     target = p.target
@@ -138,7 +139,22 @@ export function sectorPlot(d: Scope, b: Battle, x: number, y: number, w: number,
       left ? 'right' : 'left',
       true,
     )
+    const labelX = tx + (left ? -1 : 1) * (8 + 3.82 * cap.name.length)
+    if (cap.team && !cap.warded) {
+      const main = b.pickObjective(p.p, cap)
+      if (main) plot.pin(main, labelX, ty - 10, cap.name.length * 4.6 + 7, 12, true)
+      for (const pt of cap.points) {
+        if (!pt.vulnerable) continue
+        const sx = ox + pt.p.x * k,
+          sy = oy + pt.p.z * k
+        d.diamond(sx, sy, 4.3, '#061525', 3)
+        d.diamond(sx, sy, 3.9, pt.sealed ? elite : pt.required ? hot : bright, 1.5, pt.required)
+        plot.pin(pt, sx, sy, d.touch ? 24 : 15)
+      }
+    }
     if (cap === b.atlas) {
+      plot.pin('guard', labelX, ty - 10, cap.name.length * 4.6 + 7, 12, true)
+      plot.pin('guard', xx, yy, 22)
       const gx = ox + k * cap.bay.x,
         gy = oy + k * cap.bay.z
       d.diamond(gx, gy, 6.5, cool, 1.72)
@@ -156,10 +172,32 @@ export function sectorPlot(d: Scope, b: Battle, x: number, y: number, w: number,
       q = b.caps[2].bay
     d.line(ox + k * a.x, oy + k * a.z, ox + k * q.x, oy + k * q.z, '#ff769ddd', 2.54)
   }
+  if (b.ai.order !== 'auto') {
+    // Commanded wing paths are distinct from the pilot's orange track.
+    // Draw only live assigned ships. Do not invent marks for reserve slots.
+    const guard = b.ai.order === 'guard'
+    const flag = guard ? b.atlas : target?.alive ? target : b.objective
+    if (flag) {
+      const fx = ox + k * flag.p.x,
+        fy = oy + k * flag.p.z
+      c.setLineDash(dash)
+      c.lineDashOffset = -(b.time * 31) % 10
+      for (const wing of b.roster.teams[0]) {
+        if (!wing.alive || !b.ai.commanded(wing)) continue
+        const wx = ox + k * wing.p.x,
+          wy = oy + k * wing.p.z
+        d.line(wx, wy, fx, fy, '#70ffcd70', 1.24)
+      }
+      if (guard) d.arc(fx, fy, k * 917, '#6bf5c8a3', 1.64)
+      c.lineDashOffset = 0
+      c.setLineDash(empty)
+    }
+  }
   for (const u of b.units) {
     if (!u.alive || u.player) continue
     const xx = ox + u.p.x * k,
       yy = oy + u.p.z * k
+    if (u.team) plot.pin(u, xx, yy, d.touch ? 22 : u.elite ? 17 : 12)
     blip(d, u, xx, yy, u === target, !u.team && b.ai.commanded(u))
   }
   blip(d, p, px, py, false, false)

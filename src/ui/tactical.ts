@@ -1,3 +1,5 @@
+import type { MapCursor } from './mapCursor'
+import { talonName } from '../game/airCover'
 import type { Battle } from '../game/battle'
 import { orderNames } from '../game/director'
 import { type Capital, type System } from '../game/capital'
@@ -102,7 +104,16 @@ function HP(
   if (n > 0) d.rect(x, y + 12, (n / limit) * w, 4.5, color)
 }
 
-function column(d: Scope, b: Battle, c: Capital, x: number, y: number, w: number, h: number) {
+function column(
+  d: Scope,
+  b: Battle,
+  c: Capital,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  plot: MapCursor,
+) {
   const compact = w < 304 || h < 466
   const base = c.team ? red : cool
   const gap = compact ? 21 : 27
@@ -118,7 +129,12 @@ function column(d: Scope, b: Battle, c: Capital, x: number, y: number, w: number
   d.text(c.warded ? 'WARDED' : scaleLabel(c), right, y + 23, tag, steel, 'right')
   d.text(c.label.toUpperCase(), left, y + 47, sm, steel, 'left', false, w * 0.578)
   d.text(rangeText(c.p.distanceTo(b.player.p)), right, y + 47, tag, base, 'right')
-  mapHull(d, c, x + w * 0.5, y + 65 + size * 0.5, w - 2 * inset, size, b.player.target?.id ?? -1)
+  mapHull(d, c, x + w * 0.5, y + 65 + size * 0.5, w - 2 * inset, size, b.player.target?.id ?? -1, false, plot)
+  if (!c.team) plot.pin('guard', x + w * 0.5, y + 32.5 + size * 0.5, w * 0.5, 32.5 + size * 0.5, true)
+  else if (!c.warded) {
+    const first = b.pickObjective(b.player.p, c)
+    if (first) plot.pin(first, x + w * 0.5, y + 31, w * 0.5, 31, true)
+  }
   let row = y + 84 + size
   if (h > 388) {
     HP(d, left, row, right - left, 'SHIELD', c.shield, c.maxShield, base)
@@ -144,6 +160,19 @@ function column(d: Scope, b: Battle, c: Capital, x: number, y: number, w: number
       seals += p.seals
     }
     if (!total) continue
+    if (c.team && !c.warded && active) {
+      // Clicking a multi-mount row again walks the surviving emplacements.
+      let first = null,
+        after = null,
+        seen = false
+      for (const part of c.points) {
+        if (!part.vulnerable || part.system !== system) continue
+        if (!first) first = part
+        if (seen && !after) after = part
+        if (b.player.target === part) seen = true
+      }
+      if (first) plot.pin(after ?? first, x + w * 0.5, row, w * 0.493, gap * 0.5, true)
+    }
     if (selected) d.rect(x + 1, row - gap * 0.441, w - 2, gap * 0.904, '#f58c2723')
     if (
       active &&
@@ -248,7 +277,8 @@ function order(d: Scope, b: Battle, x: number, y: number, w: number, pad: boolea
     )
 }
 
-export function tactical(d: Scope, b: Battle, pad = false) {
+export function tactical(d: Scope, b: Battle, plot: MapCursor, pad = false) {
+  plot.begin(d.w, d.h)
   const width = Math.min(1540, d.w - 2 * d.edge),
     left = d.cx - width / 2,
     right = left + width
@@ -283,10 +313,10 @@ export function tactical(d: Scope, b: Battle, pad = false) {
   const remaining = portrait ? height - mapHeight - sep : height
   const showStats = remaining > 547
   const cellH = Math.max(334, remaining - (showStats ? 137 : 0))
-  sectorPlot(d, b, mapX, top, mapWidth, mapHeight)
-  column(d, b, b.atlas, left, y, columnWidth, cellH)
+  sectorPlot(d, b, mapX, top, mapWidth, mapHeight, plot)
+  column(d, b, b.atlas, left, y, columnWidth, cellH, plot)
   const second = right - columnWidth
-  column(d, b, enemy, second, y, columnWidth, cellH)
+  column(d, b, enemy, second, y, columnWidth, cellH, plot)
   if (showStats) {
     const base = footer - 112
     for (let i = 0; i < 2; i++) {
@@ -297,8 +327,12 @@ export function tactical(d: Scope, b: Battle, pad = false) {
     }
     order(d, b, left + 14, base + 76, columnWidth - 28, pad)
     if (other) {
-      if (other.active) capitalStatus(d, b, other, second, footer - 62, columnWidth)
-      else {
+      if (other.active) {
+        capitalStatus(d, b, other, second, footer - 62, columnWidth)
+        const first = b.pickObjective(b.player.p, other)
+        if (first && !other.warded)
+          plot.pin(first, second + columnWidth * 0.5, footer - 31, columnWidth * 0.5, 31, true)
+      } else {
         d.text(other.name.toUpperCase(), second + 14, base + 86, small, steel)
         d.text(other.jumped ? 'JUMPED' : 'DESTROYED', right - 13, base + 86, sm, steel, 'right')
       }
@@ -326,7 +360,7 @@ export function tactical(d: Scope, b: Battle, pad = false) {
     d.rect(left, footer + 22, 4, 10, hot)
     if (!d.touch)
       d.text(
-        pad ? '←  SYSTEM    VIEW + ↑  PRIORITY' : 'H  SYSTEM    X  PRIORITY',
+        pad ? 'RT  TARGET    LT  FOCUS WING' : 'LMB  TARGET    RMB  FOCUS WING',
         right,
         footer + 27,
         sm,
@@ -362,4 +396,85 @@ export function tactical(d: Scope, b: Battle, pad = false) {
       false,
       width,
     )
+  drawContact(d, b, plot, mapX, top, mapWidth, mapHeight, pad)
+}
+
+const pointer = new Path2D('M0 0L15 11L8 12L5 19Z')
+function drawContact(
+  d: Scope,
+  b: Battle,
+  plot: MapCursor,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  pad: boolean,
+) {
+  const picked = plot.feedback(b, d.touch)
+  const contact = picked ? null : plot.hover(),
+    t = picked ?? contact?.mark
+  const c = d.c
+  const touch = d.touch
+  const hint = touch ? 'TAP A CONTACT OR SYSTEM' : pad ? 'L STICK   MOVE CURSOR' : 'SELECT CONTACT OR SYSTEM'
+  const width = w - (w > 433 ? 229 : 22)
+  const baseline = y + (w > 433 ? 16 : 38)
+  if (t) {
+    const color = t === 'guard' ? cool : picked ? mint : gold
+    if (contact?.panel) {
+      c.strokeStyle = color
+      c.lineWidth = 1.63
+      c.strokeRect(
+        contact.x - contact.rx + 2,
+        contact.y - contact.ry + 1,
+        contact.rx * 2 - 4,
+        contact.ry * 2 - 2,
+      )
+    } else if (contact) {
+      d.arc(contact.x, contact.y, 14, '#050d18', 3.8)
+      d.arc(contact.x, contact.y, 14, color, 1.84)
+    }
+    const guard = b.ai.order === 'guard'
+    const selected = t !== 'guard' && t === b.player.target
+    const title =
+      t === 'guard'
+        ? guard
+          ? 'DEFENDING ATLAS'
+          : 'GUARD ATLAS'
+        : (selected ? (picked && b.ai.order === 'focus' ? 'WING  /  ' : '◆ ') : '') +
+          (t.type === 'system'
+            ? t.cap.name + ' / ' + t.name
+            : t.elite
+              ? talonName(t)
+              : t.spec.name
+          ).toUpperCase()
+    const details =
+      t === 'guard'
+        ? guard
+          ? 'GUARD ORDER ACTIVE'
+          : 'ASSIGN FOUR PILOTS'
+        : rangeText(t.p.distanceTo(b.player.p)) +
+          '   /   ' +
+          hullValue(t.hp) +
+          ' HP' +
+          (t.type === 'system' && t.seals ? '   /   ' + t.seals + (t.seals === 1 ? ' SEAL' : ' SEALS') : '')
+    const size = Math.min(w - 22, Math.max(275, width))
+    const mid = x + w * 0.5
+    const below = Math.abs(plot.y - y) < 69 && Math.abs(plot.x - mid) < size * 0.6
+    const yy = below ? y + h - 64 : y + 32
+    d.slant(mid - size * 0.5, yy - 5, size, 48, '#04101ef5', 9)
+    d.line(mid - size * 0.5, yy - 5, mid + size * 0.5 - 9, yy - 5, color, 1.42)
+    d.text(title, mid, yy + 9, small, color, 'center', false, size - 20)
+    d.text(details, mid, yy + 30, sm, bright, 'center', false, size - 22)
+  } else if (w >= 402 || h > 267) {
+    d.text(hint, x + w * 0.5, baseline, xs, steel, 'center', true, width)
+  }
+  if (!plot.visible || touch) return
+  c.save()
+  c.translate(plot.x, plot.y)
+  c.strokeStyle = '#031427'
+  c.lineWidth = 3.21
+  c.stroke(pointer)
+  c.fillStyle = t ? gold : bright
+  c.fill(pointer)
+  c.restore()
 }

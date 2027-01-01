@@ -44,8 +44,8 @@ const plans = {
       'The pylons are spread across the outer ring. Hold boost and stop firing to cruise between sectors.',
     ],
     [
-      'Silence the flak grid',
-      'Destroy the four inner defense mounts. Roll through the ion wave, brace, or shelter inside the trench.',
+      'Dismantle the rings',
+      'Break four flak mounts to stop ion waves. Silence both heavy batteries. Evade pulses, brace or shelter in the trench.',
     ],
     [
       'Enter the trench',

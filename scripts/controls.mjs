@@ -16,6 +16,29 @@ await run(
         }
       })
     const key = (code) => page.keyboard.press(code)
+    const contact = async (kind) =>
+      page.evaluate((kind) => {
+        const plot = game.input.plot
+        const rows = plot.points.slice(0, plot.count)
+        const pick = rows.find((a) =>
+          kind === 'guard'
+            ? a.mark === 'guard' && a.panel && a.ry > 35
+            : kind === 'target'
+              ? a.mark?.type === 'system' && a.panel && a.mark.system === 'shield' && a.ry < 20 && a.rx > 84
+              : kind === 'alternate'
+                ? a.mark?.type === 'system' && a.mark.cap.index === 2 && a.panel && a.ry > 20
+                : a.mark?.type === 'craft' && a.mark.team,
+        )
+        if (!pick) throw new Error('Missing tactical contact ' + kind)
+        return {
+          x: pick.x * game.hud.scale,
+          y: pick.y * game.hud.scale,
+          id: pick.mark?.id ?? -1,
+          currentX: plot.x * game.hud.scale,
+          currentY: plot.y * game.hud.scale,
+          locked: game.input.locked,
+        }
+      }, kind)
     // Hold an actual asynchronous dependency unfinished while choosing a ship
     // and committing launch. No weapon, actor or mission state is replaced.
     await page.evaluate(() => {
@@ -65,6 +88,31 @@ await run(
     await page.mouse.move(782, 325, { steps: 3 })
     const steer = await step()
     assert.ok(steer.yaw > 0 && steer.pitch > 0)
+    await page.keyboard.down('Tab')
+    await step()
+    await frame('cursor-map')
+    let mx = 782,
+      my = 325
+    const mark = async (kind, button) => {
+      const c = await contact(kind)
+      mx = c.locked ? mx + c.x - c.currentX : c.x
+      my = c.locked ? my + c.y - c.currentY : c.y
+      await page.mouse.move(mx, my, { steps: 5 })
+      await frame('cursor-' + kind)
+      await page.mouse.down({ button })
+      const state = await step()
+      await page.mouse.up({ button })
+      assert.ok(state.tactical && !state.fire && !state.secondary && !state.yaw && !state.pitch)
+      if (c.id !== -1) assert.equal((await snap()).battle.player.guidance?.id, c.id)
+      return state
+    }
+    assert.equal((await mark('target', 'right')).order, 'focus')
+    assert.equal((await mark('guard', 'left')).order, 'guard')
+    assert.equal((await mark('alternate', 'left')).order, 'guard')
+    await frame('cursor-warden')
+    await page.keyboard.up('Tab')
+    const releaseMap = await step()
+    assert.ok(!releaseMap.tactical && !releaseMap.fire && !releaseMap.secondary && !releaseMap.yaw)
     await key('KeyL')
     assert.equal(await page.evaluate(() => game.settings.autoLevel), false)
     await key('KeyL')
@@ -142,6 +190,31 @@ await run(
     })
     await step()
     await frame('input-pad')
+    await page.evaluate(() => {
+      pad.buttons[8].pressed = true
+      game.input.poll()
+    })
+    assert.ok((await step()).tactical)
+    await frame()
+    const atlas = await contact('guard')
+    await page.evaluate((a) => {
+      pad.axes[0] = -1
+      const n = Math.round((a.currentX - a.x) / ((1.86 * innerWidth) / 60))
+      for (let j = 0; j < n; j++) game.step()
+      pad.axes[0] = 0
+      pad.axes[1] = -1
+      const m = Math.round((a.currentY - a.y) / ((1.86 * innerWidth) / 60))
+      for (let j = 0; j < m; j++) game.step()
+      pad.axes[1] = 0
+    }, atlas)
+    await frame('pad-tactical')
+    await pad(7)
+    assert.equal((await step()).order, 'guard')
+    await page.evaluate(() => {
+      pad.buttons[8].pressed = false
+      game.input.poll()
+    })
+    assert.equal((await step()).tactical, false)
     await pad(9)
     await wait('pause')
     assert.equal(await page.evaluate(() => window.rumbles.at(-1)[0]), 'reset')
@@ -230,6 +303,18 @@ await run(
       assert.equal((await step()).tactical, true)
       await frame('touch-map-' + w)
       assert.ok(!(await page.locator('[data-hold="KeyJ"]').isVisible()))
+      const row = await contact('target')
+      await touch('touchStart', map, { id: 1, x: row.x, y: row.y })
+      const choice = await step()
+      assert.ok(choice.tactical && !choice.fire && !choice.secondary)
+      assert.equal((await snap()).battle.player.guidance?.id, row.id)
+      await frame('touch-target-' + w)
+      await touch('touchEnd')
+      await step()
+      await frame()
+      await touch('touchStart', await point('Tab', 0))
+      await step()
+      await frame()
       await touch('touchStart', map, await point('KeyC', 1))
       assert.equal((await step()).order, w === 390 ? 'focus' : 'guard')
       await touch('touchEnd')

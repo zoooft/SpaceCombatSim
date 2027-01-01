@@ -130,6 +130,7 @@ export class Encounter {
       }
       return
     }
+    if (!c.live('defense')) return
     this.pulseTime -= dt
     if (this.pulseTime <= 0) {
       this.pulseTime = 14.5
@@ -214,7 +215,12 @@ export class Encounter {
     if (g.level === 3 && p.system === 'defense' && !p.cap.live('defense')) {
       this.radius = 0
       this.pulseETA = Infinity
-      g.events.notice('Pulse grid offline  ·  Trench open', 'reward')
+      g.events.notice(
+        p.cap.live('battery')
+          ? 'Pulse grid offline  ·  Target the batteries'
+          : 'Pulse grid offline  ·  Trench open',
+        'reward',
+      )
     }
     if (g.level === 4 && p.system === 'bridge') {
       p.charge = 0

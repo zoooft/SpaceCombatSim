@@ -1,3 +1,4 @@
+import { loadout } from '../game/profile'
 import type { Game } from './game'
 import { Vector3 } from 'three'
 import { lead } from '../game/aim'
@@ -64,6 +65,7 @@ export function instruments(g: Game) {
       pointerLocked: g.input.locked,
       dev: g.profile.dev,
       save: structuredClone(g.profile.progress),
+      loadout: loadout(g.profile.progress),
       persistent: g.profile.persistent,
       audio: g.audio.info,
       device: g.device.info(),

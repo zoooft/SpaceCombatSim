@@ -3,6 +3,7 @@ import type { Battle } from './game/battle'
 import type { Settings } from './game/profile'
 import type { SoundCue } from './game/actors'
 import { Rumble } from './runtime/rumble'
+import { MapCursor } from './ui/mapCursor'
 import type { Guide } from './ui/options'
 
 const down = (pad: Gamepad, i: number) => !!pad.buttons[i]?.pressed
@@ -133,6 +134,7 @@ export class PilotInput {
   orbitDrag = false
   orbitX = 0
   orbitY = 0
+  readonly plot = new MapCursor()
   tactical = false
   rear = false
   stickOffsetX = 0
@@ -199,6 +201,12 @@ export class PilotInput {
     document.addEventListener('mousedown', (e) => {
       if (!this.active || e.target !== this.canvas) return
       this.guide = 'keyboard'
+      if (this.readingMap()) {
+        if (!this.locked) this.plot.move(e.clientX / innerWidth, e.clientY / innerHeight, false)
+        if (e.button === 0 || e.button === 2) this.plot.choose(this.active, e.button === 2)
+        e.preventDefault()
+        return
+      }
       if (e.button === 0) this.queueFire = this.left = true
       if (e.button === 2) this.queueSecondary = this.right = true
       if (e.button === 1) this.press('KeyQ')
@@ -267,6 +275,7 @@ export class PilotInput {
   clear() {
     this.rumble.stop()
     this.held.clear()
+    this.plot.close()
     this.contacts.clear()
     this.pressed.clear()
     this.px = this.py = 0
@@ -290,6 +299,10 @@ export class PilotInput {
     }
     if (code === 'KeyV' || code === 'KeyL' || code === 'KeyM' || code.startsWith('F')) {
       this.host.action(code)
+      return
+    }
+    if ((code === 'KeyJ' || code === 'KeyK') && this.readingMap()) {
+      this.plot.choose(g, code === 'KeyK')
       return
     }
     if (code === 'KeyJ') this.queueFire = true
@@ -329,6 +342,12 @@ export class PilotInput {
       return
     }
     if (e.pointerType === 'touch') {
+      if (this.readingMap()) {
+        this.plot.move(e.clientX / innerWidth, e.clientY / innerHeight, false)
+        this.plot.choose(this.active, false)
+        e.preventDefault()
+        return
+      }
       if (this.stick === undefined && e.clientX < innerWidth * 0.59) {
         this.stick = e.pointerId
         this.sx = e.clientX
@@ -365,6 +384,11 @@ export class PilotInput {
     this.mouseX = clamp((e.clientX / innerWidth - 0.5) * 2, -1, 1)
     this.mouseY = clamp((e.clientY / innerHeight - 0.5) * 2, -1, 1)
     if (!this.active || this.guide !== 'keyboard') return
+    if (this.readingMap()) {
+      if (this.locked) this.plot.move(e.movementX / innerWidth, e.movementY / innerHeight, true)
+      else this.plot.move(e.clientX / innerWidth, e.clientY / innerHeight, false)
+      return
+    }
     if (this.steering) {
       if (Math.abs(e.movementX) + Math.abs(e.movementY) > 0) {
         this.pointerReady = true
@@ -448,6 +472,9 @@ export class PilotInput {
   private has(key: string) {
     return this.held.has(key) || this.pressed.has(key)
   }
+  private readingMap() {
+    return this.has('Tab') || (!!this.pad && down(this.pad, 8))
+  }
   read(dt: number) {
     const game = this.active
     if (!game?.controlsEnabled) return
@@ -456,6 +483,19 @@ export class PilotInput {
     const pad = this.pad
     let yaw = 0,
       pitch = 0
+    const map = this.readingMap()
+    if (map !== this.tactical) {
+      this.tactical = map
+      this.px = this.py = this.stickOffsetX = this.stickOffsetY = 0
+      this.pointerReady = false
+      this.queueFire = this.queueSecondary = this.left = this.right = false
+      if (!map) this.plot.close()
+      else if (this.guide !== 'touch' && !this.plot.visible) {
+        if (this.guide === 'keyboard' && !this.locked)
+          this.plot.move(0.5 + this.mouseX * 0.5, 0.5 + this.mouseY * 0.5, false)
+        else this.plot.move(0.5, 0.5, false)
+      }
+    }
     this.strafe = this.throttle = 0
     if (pad) {
       yaw = axis(pad.axes[0] || 0)
@@ -498,8 +538,17 @@ export class PilotInput {
     pitch += this.axisTouchY
     const keyX = Number(this.has('ArrowRight')) - Number(this.has('ArrowLeft'))
     const keyY = Number(this.has('ArrowUp')) - Number(this.has('ArrowDown'))
-    i.yaw = keyX || clamp(yaw, -1, 1)
-    i.pitch = (keyY || clamp(pitch, -1, 1)) * (this.settings.invert ? -1 : 1)
+    if (map) {
+      // The map advances at 38% speed, the cursor still crosses a screen
+      // in about 1.3 seconds of wall time. Leave throttle and brake usable.
+      const dx = keyX || yaw,
+        dy = keyY || pitch
+      if (dx || dy) this.plot.move(dx * dt * 1.86, (-dy * dt * 1.86 * innerWidth) / innerHeight, true)
+      i.yaw = i.pitch = 0
+    } else {
+      i.yaw = keyX || clamp(yaw, -1, 1)
+      i.pitch = (keyY || clamp(pitch, -1, 1)) * (this.settings.invert ? -1 : 1)
+    }
     i.roll = Number(this.has('KeyD')) - Number(this.has('KeyA')) || this.strafe
     i.power = Number(this.has('KeyW')) - Number(this.has('KeyS')) || this.throttle
     i.recall = this.has('KeyG') || (!!pad && down(pad, 13))
@@ -507,6 +556,6 @@ export class PilotInput {
     i.secondary = this.queueSecondary || this.right || this.has('KeyK') || (!!pad && down(pad, 6))
     this.queueFire = this.queueSecondary = false
     this.rear = this.has('KeyB') || (!!pad && down(pad, 11))
-    this.tactical = this.has('Tab') || (!!pad && down(pad, 8))
+    if (map) i.fire = i.secondary = this.rear = false
   }
 }
