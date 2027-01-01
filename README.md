@@ -88,6 +88,8 @@ Normal progress saves in the browser's local storage. Moving between origins, ch
 npm test
 npm run test:attrition
 ENFORCE=1 npm run test:balance
+TALENT_PATHS=1 npm run test:balance
+npm run test:portable -- --assets-only
 npx playwright install chromium
 npm run test:browser
 npm run test:input

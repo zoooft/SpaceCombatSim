@@ -3,8 +3,9 @@ import test from 'node:test'
 import { Vector3 } from 'three'
 import { flightTime } from '../src/game/aim'
 import { Battle } from '../src/game/battle'
-import { BRACE_COOLDOWN, BRACE_DURATION, STEP, levels, ships } from '../src/game/data'
+import { BRACE_COOLDOWN, BRACE_DURATION, STEP, levels, ships, type ShipClass } from '../src/game/data'
 import { penetration } from '../src/game/arsenal'
+import { invest, newCampaign } from '../src/game/profile'
 import { impactDamage } from '../src/game/collisions'
 import { TALON_SLOTS } from '../src/game/airCover'
 import { breakMount } from './fixtures'
@@ -141,6 +142,48 @@ test('the air superiority frame barely scratches flagship armor and the multirol
     0,
   )
   assert.ok(maxVolley > 0 && maxVolley < start * 0.22)
+})
+
+test('a live attack pass preserves armor differences after collision and perk processing', () => {
+  // Start with a clean sightline and a completed lock. Use normal gun
+  // cadence, projectile flight, shield contact and damage attribution.
+  function attack(kind: ShipClass, target: 1 | 2, weapon: 'guns' | 'guided' | 'split') {
+    const save = newCampaign()
+    if (weapon === 'split') {
+      save.earned = 4
+      assert.ok(invest(save, 'cascade') && invest(save, 'swarm'))
+    }
+    const battle = new Battle(4, kind, save)
+    const generator = battle.caps[target].find('shield')!
+    const p = battle.player
+    p.p.copy(generator.p)
+    p.p.y += 580
+    p.p.z += 180
+    p.aimAt(generator.p.x, generator.p.y, generator.p.z)
+    p.v.set(0, 0, 0)
+    p.throttle = 0
+    battle.flight.target(generator)
+    p.lock = 1
+    for (let tick = 0; tick < 164; tick++) {
+      battle.inputs.fire = weapon === 'guns' && tick < 60
+      battle.inputs.secondary = weapon !== 'guns' && tick === 0
+      battle.tick()
+    }
+    const personal = battle.recorder.siege[0]
+    assert.equal(generator.seals, target === 1 ? 2 : 0)
+    assert.ok(personal > 0 && generator.maxHp - generator.hp >= personal - 0.001)
+    return personal / generator.maxHp
+  }
+  const light = attack('interceptor', 1, 'guns')
+  const heavy = attack('gunship', 1, 'guns')
+  assert.ok(light < 0.0003 && heavy > 50 * light && heavy < 0.025)
+  const fighter = attack('strike', 2, 'guns')
+  assert.ok(fighter > 0.015 && fighter < 0.04)
+  assert.ok(fighter > 4 * attack('strike', 1, 'guns'))
+  const torpedo = attack('bomber', 1, 'guided')
+  const split = attack('bomber', 1, 'split')
+  assert.ok(torpedo > 0.04 && torpedo < 0.06)
+  assert.ok(split > 1.5 * torpedo && split < 0.1)
 })
 
 test('only team siege hits can breach the Harbinger shield and reactor seals', () => {
