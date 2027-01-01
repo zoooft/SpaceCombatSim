@@ -9,6 +9,7 @@ export const radio = {
   trench: [23.59, 3.88, 'The trench is open! Get in there and hit that reactor!'],
   reckoning: [27.69, 4.58, 'There she is again. Take out her shields and cut those engines.'],
   pinned: [32.49, 3.48, 'Engines disabled. She’s not getting away this time.'],
+  exposed: [36.19, 1.69, 'The core is exposed.'],
   core: [36.19, 3.58, 'The core is exposed. Give it everything you’ve got!'],
   clear: [39.99, 3.08, 'Target destroyed. All flights, return to base.'],
   victory: [43.29, 5.48, 'The dreadnought is gone. The passage is clear. Bring them home, Riftwing.'],

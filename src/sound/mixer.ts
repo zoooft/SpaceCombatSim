@@ -15,8 +15,8 @@ type Playback={source:AudioBufferSourceNode,gain:GainNode}
 const path=(name:string)=>asset('audio/'+name+'.mp3')
 const center=new Vector3()
 
-const urgent=new Set<Callout>(['jump','corvette','victory','clear','lost','oneLeft','trench','core','breach','pinned'])
-const interrupt=new Set<Callout>(['jump','corvette','victory','clear','lost','oneLeft','trench','core'])
+const urgent=new Set<Callout>(['jump','corvette','victory','clear','lost','oneLeft','trench','exposed','core','breach','pinned'])
+const interrupt=new Set<Callout>(['jump','corvette','victory','clear','lost','oneLeft','trench','exposed','core'])
 const idle=new Set<Callout>(['rival','ace','bombers'])
 const UI=new Set<SoundCue>(['acquired','lock','alert','warning','hurt','shield','hit','fleet','repair','detonate','warp','deployed'])
 
@@ -46,7 +46,7 @@ export class Mixer {
   private active=0
   private playCount=0
   private lastLine?:Callout
-  private corePending=false
+  private corePending?:'exposed'|'core'
   private intercom=0
   private elapsed=0
   caption=''
@@ -192,8 +192,8 @@ export class Mixer {
       // The last drive can open the core on the very same hit. Preserve
       // the engine report and the tail of a mission briefing, then check
       // that the reactor still exists before issuing an attack order.
-      if(key==='core'&&(this.lastLine==='pinned'||this.seconds<=1.1)){
-        this.corePending=true
+      if((key==='core'||key==='exposed')&&(this.lastLine==='pinned'||this.seconds<=1.1)){
+        this.corePending=key
         return
       }
     }
@@ -214,7 +214,7 @@ export class Mixer {
     this.duck(this.settings.radio>0)
   }
   clearRadio(){
-    this.corePending=false
+    this.corePending=undefined
     this.fade(this.radio,.051)
     this.radio=undefined
     this.seconds=this.intercom=0
@@ -231,8 +231,9 @@ export class Mixer {
         this.caption=''
         if(this.currentlySpeaking)this.duck(false)
         if(this.corePending){
-          this.corePending=false
-          if(b?.phase==='combat'&&b.caps.some(c=>c.team&&c.active&&c.coreOpen))this.call('core')
+          const next=this.corePending
+          this.corePending=undefined
+          if(b?.phase==='combat'&&b.caps.some(c=>c.team&&c.active&&c.coreOpen))this.call(next)
         }
       }
     }

@@ -456,7 +456,10 @@ export class Battle {
     if(!c.coreOpen&&c.team&&c.remaining()===0){
       c.coreOpen=true
       c.shield=0
-      this.events.call(c.station?'trench':'core')
+      // An escort can be destroyed before the long attack order has
+      // finished. Use the short first sentence for secondary targets.
+      const secondary=this.level===2?this.caps[1].active&&this.caps[2].active:this.level===4&&c===this.caps[2]
+      this.events.call(c.station?'trench':secondary?'exposed':'core')
       const core=c.find('core')
       if(core)this.events.fx('shock',core.p,core.radius*3.4,1)
     }
