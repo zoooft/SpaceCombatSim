@@ -125,3 +125,50 @@ kbd.long {font-size:.95em;padding:.27em .65em}
   .ship-id{font-size:8px}
 }
 
+
+.touch-deck {
+  position:absolute;inset:0;touch-action:none;
+  --d:clamp(35px,min(9.56vw,9.78vh),69px);
+  --f:calc(var(--d)*.263);
+  font:600 var(--f)/1.1 var(--title);
+  text-transform:uppercase;pointer-events:none;letter-spacing:.062em
+}
+.touch-deck div {position:absolute;display:flex;gap:.46em}
+.touch-deck button {
+  touch-action:none;flex-direction:column;gap:.13em;
+  color:#eff9ff;height:var(--d);min-width:var(--d);padding:.5em;
+  border:1px solid #99ccedad;border-radius:.59em;background:#030c1b8f;
+  pointer-events:auto;-webkit-touch-callout:none
+}
+.touch-deck button>* {pointer-events:none}
+.touch-deck .touched {background:#076985d9;box-shadow:0 0 0 2px #8ce2ff}
+.touch-deck .ico {width:2.01em;height:2.01em}
+.touch-deck .icon-only span {display:none}
+#flight-pad {
+  top:61%;left:14%;transform:translate(-50%,-50%);box-sizing:content-box;
+  border:1px solid #acdfff78;box-shadow:0 0 0 .45em #a4e1ff1a,inset 0 0 32px #07172d8f;
+  width:calc(var(--d)*2.67);aspect-ratio:1;border-radius:50%;align-items:center;justify-content:center
+}
+#flight-pad i {width:var(--d);height:var(--d);background:#91d6fe36;border:1px solid #c2ebffe8;border-radius:50%}
+.touch-system {right:2.41vw;top:3vh}
+.touch-move {left:2.35vw;bottom:2.78vh}
+.touch-move button,.touch-ability button,.touch-lock button {min-width:calc(var(--d)*1.29)}
+.touch-power {left:2.35vw;bottom:19.67vh;flex-direction:column;font-size:1.6em}
+.touch-power button {height:calc(var(--d)*.92)}
+.touch-lock {right:2.4vw;top:29%}
+.touch-fire {right:2.41vw;bottom:24%;align-items:flex-end}
+.touch-fire button {border-radius:50%;border-color:#ffae7cf0;color:#ffdebc;background:#3614028a}
+.touch-fire button.touched {background:#b44b13e0}
+.touch-fire .main-gun {height:calc(var(--d)*2.11);width:calc(var(--d)*2.11);font-size:1.23em}
+.touch-fire .alt-gun {height:calc(var(--d)*1.63);width:calc(var(--d)*1.63)}
+.touch-ability {right:2.41vw;bottom:2.78vh}
+@media (max-aspect-ratio:109/100) {
+  .touch-deck {--d:clamp(31px,8.8vw,66px);--f:calc(var(--d)*.31)}
+  .touch-system {top:14.21vh}
+  .touch-fire {bottom:19%}
+  .touch-lock {top:auto;bottom:31%}
+  .touch-ability,.touch-move {bottom:10.75%}
+  .touch-power {bottom:17%}
+  #flight-pad {left:19%;top:66%}
+}
+
