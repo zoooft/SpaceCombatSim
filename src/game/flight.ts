@@ -1,6 +1,7 @@
 import { Euler, Quaternion, Vector3 } from 'three'
 import { FORWARD, RIGHT, UP, type Craft, type Target } from './actors'
 import { dotTarget, sphereCast, visible } from './aim'
+import { Approach } from './approach'
 import type { Battle } from './battle'
 import { clamp, smooth } from './data'
 
@@ -17,6 +18,7 @@ export const evadeCooldown = 5.8
 export const recallTime = 1.8
 
 export class Flight {
+  readonly approach = new Approach()
   private yawVelocity = 0
   private pitchVelocity = 0
   private rollVelocity = 0
@@ -51,6 +53,7 @@ export class Flight {
     this.target(this.game.objective)
   }
   clearLock() {
+    this.approach.reset()
     const p = this.game.player
     p.target = null
     p.lock = 0
@@ -164,7 +167,11 @@ export class Flight {
     const dist = t.p.distanceTo(p.p)
     const dot = dotTarget(p.p, p.dir, t.p)
     p.focusAngle = dot
-    this.obscured = dot > 0.6 && !visible(p.p, t, g.caps)
+    const route = t.type === 'system' && t.cap.shield <= 0 && g.settings.hints && !this.outOfBounds
+    const blocked = (dot > 0.6 || this.approach.active) && !visible(p.p, t, g.caps)
+    this.obscured = dot > 0.6 && blocked
+    if (route) this.approach.update(p, t, g.caps, blocked, dt)
+    else this.approach.reset()
     const cone = t.type === 'system' ? 0.895 : 0.927
     const range = p.kind === 'bomber' ? 1980 : 1650
     const on = dot > cone && dist < range && !this.obscured

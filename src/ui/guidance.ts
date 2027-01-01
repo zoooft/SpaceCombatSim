@@ -25,6 +25,7 @@ export function flightHint(b: Battle, controller: boolean, stick: boolean) {
   const turn = controller ? 'LB' : 'SPACE'
   const ability = controller ? 'X' : 'F'
   if (!t?.alive) return lock
+  if (b.flight.approach.active) return 'Fly toward the blue flank marker to clear your shot'
   if (p.focusAngle < 0.52 && p.ttl > 0.25) return turn + '   Brake and steer toward the target arrow'
   if (b.flight.obscured && p.focusAngle > 0.6) {
     if (t.type === 'system' && t.cap.shield > 0) return 'Fire into the red shield or flank the generator'

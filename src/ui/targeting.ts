@@ -31,6 +31,7 @@ const reticle = new Path2D(
 const fine = new Path2D('M-10 0h4m12 0h4M0-10v4m0 12v4')
 const marker = new Path2D('M-5-3 0 1 5-3')
 const friendly = new Path2D('M-4 2 0-1l4 3')
+const flank = new Path2D('M-13-5 0-13 13-5M-13 5 0 13 13 5M-5-1 0-4 5-1')
 const bracket = new Path2D('M-1-.55V-1h.45 M.55-1H1v.45 M1 .55V1H.55M-.55 1H-1V.55')
 const cue = new Path2D('M0 0 -14 8 -10 0 -14-8Z')
 const contact = new Path2D('M-13-13 -6-6M13-13 6-6M-13 13 -6 6M13 13 6 6')
@@ -99,11 +100,35 @@ export class Targeting {
     this.targetVisible = false
     if (!input.rear) {
       if (target?.alive) this.track(d, b, target, t)
+      if (b.flight.approach.active) this.flankMarker(d, b, t)
       if (!d.touch && input.steering && input.guide === 'keyboard') this.virtualStick(d, input)
       this.crosshair(d, b, hit, kill)
     } else {
       d.text('REAR VIEW', d.cx, d.cy * 0.44, md, bright, 'center', true)
     }
+  }
+  private flankMarker(d: Scope, b: Battle, time: number) {
+    const point = b.flight.approach.point
+    const dist = Math.round(b.player.p.distanceTo(point))
+    const on = d.project(point)
+    const x = d.x,
+      y = d.y
+    if (!on || x < 65 || x > d.w - 65 || y < 92 || y > d.h - 98) {
+      // Retain the target bearing as the only edge arrow when looking away.
+      if (this.targetVisible) this.arrow(d, cool, 'FLANK', dist)
+      return
+    }
+    if (this.targetVisible && Math.hypot(this.targetX - x, this.targetY - y) < 62) return
+    const above = y < this.sy
+    const labelY = y + (above ? -31 : 32)
+    const r = 1 + 0.08 * Math.sin(5.4 * time)
+    if (Math.hypot(this.sx - x, this.sy - y) > 35) path(d, flank, x, y, r, cool, 2, 2.5)
+    this.flankLabel(d, x, labelY, dist)
+  }
+  private flankLabel(d: Scope, x: number, y: number, dist: number) {
+    if (Math.abs(this.sx - x) < 80 && Math.abs(this.sy - y) < 48) return
+    d.slant(x - 61, y - 11, 122, 22, shade)
+    d.text('FLANK  /  ' + dist + ' M', x, y, sm, cool, 'center')
   }
   private virtualStick(d: Scope, input: PilotInput) {
     const x = d.cx + input.stickOffsetX / d.scale,
@@ -247,8 +272,16 @@ export class Targeting {
     const hasLead = d.project(point)
     const deltaX = d.x - x,
       deltaY = d.y - y
-    const side =
+    let side =
       (x > d.w - 222 || (close && x > d.cx + 48) || (!module && deltaX > 20 && x > 200)) && x > 224 ? -1 : 1
+    // A blocked target has no lead pip. Leave the approach side of the
+    // bracket free for the blue bearing and its range readout.
+    if (this.blocked && b.flight.approach.active && d.project(b.flight.approach.point)) {
+      if (Math.abs(d.y - y) < edge + 116 && Math.abs(d.x - x) < edge + 245) {
+        if (d.x > x && x > edge + 226) side = -1
+        if (d.x < x && x < d.w - edge - 226) side = 1
+      }
+    }
     let labelX = x + side * (edge + 27),
       labelY = y - edge - 19
     if (Math.abs(labelX - this.sx) < 51 && Math.abs(this.sy - labelY) < 88) labelX = this.sx + side * 69

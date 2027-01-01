@@ -6,6 +6,7 @@ import { classes, REBUILD, RESPAWN, SLOTS, type Side } from '../game/data'
 /** Read-only, serializable observations. No global mutable simulation in normal play. */
 export function instruments(g: Game) {
   const point = new Vector3()
+  const route = new Vector3()
   // Target direction in the pilot's local axes. Browser tests can follow
   // the same intercept solution as the HUD without touching world state.
   const guidance = () => {
@@ -14,10 +15,20 @@ export function instruments(g: Game) {
       t = p?.target
     if (!b || !p || !t?.alive || !b.controlsEnabled) return null
     lead(p.p, t, p.spec.shot, point).sub(p.p).normalize()
+    const approach = b.flight.approach
+    if (approach.active) route.subVectors(approach.point, p.p).normalize()
     return {
       id: t.id,
       range: p.p.distanceTo(t.p),
       blocked: b.flight.obscured,
+      flank: approach.active
+        ? {
+            right: route.dot(p.right),
+            up: route.dot(p.up),
+            forward: route.dot(p.dir),
+            range: p.p.distanceTo(approach.point),
+          }
+        : null,
       right: point.dot(p.right),
       up: point.dot(p.up),
       forward: point.dot(p.dir),
