@@ -12,6 +12,8 @@ export const PERIMETER = 10400
 export const ATLAS_Z = 3180
 export const BRACE_COOLDOWN = 12
 export const BRACE_DURATION = 2.6
+export const SHIELD_DELAY = 6.25
+export const DOCK_RADIUS = 51
 
 // x, y, z, scale and aft-facing flag for each independent gun mount.
 // Shared by the mesh, lead solution and muzzle flash.

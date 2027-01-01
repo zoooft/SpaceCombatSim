@@ -1,266 +1,365 @@
 import type { Battle } from '../game/battle'
 import { orderNames } from '../game/director'
-import { systemNames, type Capital, type HullType, type System } from '../game/capital'
-import { clamp, distinctions, missions } from '../game/data'
-import { cool, font, hot, bright, line, md, mint, mono, red, Scope, sm, steel, white, xs } from './scope'
+import { type Capital, type System } from '../game/capital'
+import { clamp, distinctions, missions, type Side } from '../game/data'
+import { mapHull, scaleLabel } from './schematics'
+import { sectorPlot } from './sectorPlot'
+import { clock } from './structure'
+import { hullValue, percent, rangeText, scopeText } from './telemetry'
+import {
+  cool,
+  font,
+  hot,
+  bright,
+  line,
+  md,
+  mint,
+  red,
+  Scope,
+  sm,
+  steel,
+  white,
+  xs,
+  orange,
+  body,
+} from './scope'
 
-const blueprints: Record<HullType, Path2D> = {
-  atlas: new Path2D(
-    'M-512 -39 -472 -69 -380 -81 -381 -123 -306 -169 311 -164 329 -178 486 -174 486 -48 521 -43 521 43 486 48 486 174 329 178 311 164 -306 169 -381 123 -380 81 -472 69 -512 39Z M-352 -63V63H-127V-63ZM202 -47H41V47H202Z',
-  ),
-  corvette: new Path2D(
-    'M-258 -21 -197 -48 -83 -54 -76 -66 121 -108 170 -116 251 -99 248 -31 264 -28 264 28 248 31 251 99 170 116 121 108 -76 66 -83 54 -197 48 -258 21Z M-158 -12H112V12H-158Z',
-  ),
-  carrier: new Path2D(
-    'M-461 -83 -464 -135 -394 -183 308 -186 344 -202 469 -188 467 -40 449 -37 449 37 467 40 469 188 344 202 308 186 -394 183 -464 135 -461 83 -275 59 -275 -59Z M-197 -46H181V46H-197Z',
-  ),
-  dreadnought: new Path2D(
-    'M-694 -36 -671 -77 -558 -88 -503 -163 -329 -196 -188 -164 -110 -204 122 -221 148 -257 307 -281 598 -224 643 -177 631 -50 658 -47 658 47 631 50 643 177 598 224 307 281 148 257 122 221 -110 204 -188 164 -329 196 -503 163 -558 88 -671 77 -694 36Z M-491 -37 295 -69 410 -26 410 26 295 69 -491 37Z',
-  ),
-  citadel: new Path2D(
-    'M-346 -202H344V-81H-346Z M-346 202H344V81H-346Z M-65 -201V-690H65V-201Z M-65 201V690H65V201Z',
-  ),
-}
-const extents: Record<HullType, number> = {
-  atlas: 1090,
-  carrier: 981,
-  corvette: 552,
-  dreadnought: 1426,
-  citadel: 1535,
-}
 const types: System[] = ['shield', 'defense', 'battery', 'hangar', 'engine', 'bridge', 'core']
 const captions: Record<System, string> = {
-  shield: 'Shields',
-  defense: 'Flak grid',
-  battery: 'Batteries',
-  hangar: 'Hangars',
-  engine: 'Drives',
-  bridge: 'Bridge',
-  core: 'Reactor',
+  shield: 'GENERATORS',
+  defense: 'FLAK GRID',
+  battery: 'BATTERIES',
+  hangar: 'HANGARS',
+  engine: 'ENGINES',
+  bridge: 'BRIDGE',
+  core: 'REACTOR',
 }
 const big = font(26),
-  small = font(17),
-  missionTitle = font(30),
-  tag = mono(13)
-const rings = [385, 647]
+  small = font(18),
+  entry = font(16),
+  missionTitle = font(30)
+const prompt = body(15)
+const dead = '#7893aa',
+  gold = '#ffc45b',
+  fill = '#030f1fde'
 
-/** Project real hardpoint offsets into a common z/x plan view. */
-export function mapHull(
+/** Read hull and screen independently. In particular, an intact keel with
+ * collapsing primary shields must never present as a single "100%" readout. */
+export function capitalStatus(d: Scope, b: Battle, c: Capital, x: number, y: number, w: number) {
+  const shield = c.shield / c.maxShield
+  const compact = d.touch || d.small || d.narrow
+  const color = c.team ? red : cool
+  const h = compact ? 53 : 63
+  const art = compact ? Math.min(74, w * 0.297) : 96
+  const bar = x + art + 12,
+    span = x + w - 12 - bar
+  const value = !c.team && shield < 0.25 ? hot : color
+  const tint = c.integrity < 0.32 ? red : white
+  d.slant(x, y, w, h, fill, 13, true)
+  d.rect(x + w - 2.4, y, 2.4, h, color)
+  d.line(x + 14, y, x + w - 4, y, '#638cb04f', 1.12)
+  d.line(x + art + 2, y + 8, x + art + 2, y + h - 8, '#6286a845')
+  mapHull(d, c, x + art * 0.5 + 3, y + 0.49 * h, art - 9, h - 12, b.player.target?.id ?? -1, true)
+  const header = y + (compact ? 11 : 13)
+  d.text(c.name.toUpperCase(), bar, header, compact ? entry : small, color, 'left', false, span * 0.61)
+  d.text(
+    c.warded ? 'WARDED' : percent(c.integrity),
+    bar + span,
+    header,
+    compact ? xs : sm,
+    c.warded ? steel : tint,
+    'right',
+  )
+  const baseY = y + (compact ? 27 : 32)
+  const offset = compact ? 31 : 34
+  const meter = span - offset
+  const ft = compact ? xs : sm
+  d.text('SHD', bar, baseY, ft, shield > 0 ? value : dead)
+  d.text('HUL', bar, baseY + (compact ? 14 : 17), ft, tint)
+  for (let i = 0; i < 2; i++) {
+    const yy = baseY + i * (compact ? 14 : 17) - 2.8
+    const length = i ? meter : meter - (compact ? 34 : 39)
+    const fill = i ? c.integrity : shield
+    d.rect(bar + offset, yy, length, 5.6, '#263f54')
+    if (fill > 0) d.rect(bar + offset, yy, length * fill, 5.6, i ? tint : value)
+    if (!i) d.text(fill ? percent(fill) : 'OFF', bar + span, yy + 2.9, ft, fill ? value : dead, 'right')
+  }
+}
+
+function HP(
   d: Scope,
-  c: Capital,
   x: number,
   y: number,
   w: number,
-  h: number,
-  focus: number,
-  mini = false,
+  caption: string,
+  n: number,
+  limit: number,
+  color: string,
 ) {
-  const pen = d.c,
-    base = c.team ? red : cool
-  const shape = blueprints[c.kind]
-  const k = Math.min(w / extents[c.kind], h / extents[c.kind] / (c.station ? 1 : 0.407))
-  pen.save()
-  pen.translate(x, y)
-  pen.scale(k, k)
-  pen.strokeStyle = c.team ? '#ff767ac2' : '#68deffd9'
-  pen.fillStyle = c.team ? '#cd38382f' : '#399bde40'
-  pen.lineWidth = (mini ? 0.85 : 1.42) / k
-  pen.fill(shape, 'evenodd')
-  pen.stroke(shape)
-  if (c.station) {
-    for (const radius of rings) {
-      d.arc(0, 0, radius, '#e5474939', 83)
-      d.arc(0, 0, radius - 41, base, 1 / k)
-      d.arc(0, 0, radius + 41, base, 1 / k)
-    }
-  }
-  pen.restore()
-  if (!mini) {
-    for (let j = -1; j <= 1; j += 2) {
-      d.line(x + j * w * 0.5, y - h * 0.5, x + j * (w * 0.5 - 12), y - h * 0.5, line)
-      d.line(x + j * w * 0.5, y + h * 0.5, x + j * (w * 0.5 - 12), y + h * 0.5, line)
-      d.line(x + j * w * 0.5, y + h * 0.5, x + j * w * 0.5, y + h * 0.5 - 12, line)
-      d.line(x + j * w * 0.5, y - h * 0.5, x + j * w * 0.5, y - h * 0.5 + 12, line)
-    }
-  }
-  for (const pt of c.points) {
-    const px = x + pt.local.z * k,
-      py = y + pt.local.x * k
-    const r = mini ? 1.42 : clamp(w * 0.0135, 3.6, 6.1)
-    if (!pt.alive) {
-      d.line(px - r, py - r, px + r, py + r, '#8192a5', mini ? 1 : 1.47)
-      d.line(px - r, py + r, px + r, py - r, '#8192a5', mini ? 1 : 1.47)
-      continue
-    }
-    const color =
-      pt.hacked > 0 ? mint : pt.id === focus ? white : pt.team && pt.vulnerable && pt.required ? hot : base
-    if (pt.id === focus) d.arc(px, py, r * 1.94, hot, mini ? 1 : 1.8)
-    if (pt.system === 'core') {
-      d.diamond(px, py, r * 1.12, pt.vulnerable ? white : steel, mini ? 0.86 : 1.66, pt.vulnerable)
-    } else if (pt.system === 'shield') d.diamond(px, py, r * 1.1, color, 1, true)
-    else if (pt.system === 'defense') d.dot(px, py, r * 0.77, color)
-    else d.rect(px - r * 0.77, py - r * 0.77, r * 1.54, r * 1.54, color)
-  }
+  d.text(caption, x, y, sm, color)
+  d.text(hullValue(n) + ' / ' + hullValue(limit), x + w, y, scopeText, bright, 'right')
+  d.rect(x, y + 12, w, 4.5, '#273d51')
+  if (n > 0) d.rect(x, y + 12, (n / limit) * w, 4.5, color)
 }
 
-export function capitalStatus(d: Scope, b: Battle, c: Capital, x: number, y: number, w: number) {
-  const color = c.team ? red : cool,
-    tint = c.integrity < 0.35 ? red : bright
-  d.slant(x, y, w, 49, '#020b17ba', 10, true)
-  d.rect(x + w - 2, y, 2, 49, color)
-  mapHull(d, c, x + 41, y + 24.5, 66, 39, b.player.target?.id ?? -1, true)
-  const barX = x + 86,
-    barW = w - 100
-  d.text(c.name.toUpperCase(), barX, y + 14, small, color)
-  d.text(Math.ceil(c.integrity * 100) + '%', x + w - 14, y + 14, sm, tint, 'right')
-  d.rect(barX, y + 28, barW, 4, '#2d4056')
-  if (c.shield > 0) d.rect(barX, y + 28, (c.shield / c.maxShield) * barW, 4, c.team ? '#ff9a65' : cool)
-  d.rect(barX, y + 36, barW, 4, '#2d4056')
-  d.rect(barX, y + 36, c.integrity * barW, 4, tint)
-}
-
-function column(d: Scope, b: Battle, c: Capital, x: number, y: number, w: number, h: number, short = false) {
+function column(d: Scope, b: Battle, c: Capital, x: number, y: number, w: number, h: number) {
+  const compact = w < 304 || h < 466
   const base = c.team ? red : cool
-  const compact = w < 326
-  const txt = compact ? xs : tag
-  const gap = short ? 26 : 31
-  const title = c.name.toUpperCase()
-  d.rect(x, y, w, h, '#061426d7')
-  d.rect(x, y, w, 2, c.active ? base : line)
-  d.text(title, x + 16, y + 23, big, c.active ? base : steel)
-  d.text(
-    c.active ? (c.warded ? 'WARDED' : c.team ? 'HOSTILE' : 'ALLIED') : c.jumped ? 'JUMPED' : 'DESTROYED',
-    x + w - 16,
-    y + 23,
-    txt,
-    steel,
-    'right',
-  )
-  d.text(c.label.toUpperCase(), x + 16, y + 48, sm, steel)
-  const pictureHeight = h - 7 * gap - 168
-  const size = Math.min(Math.max(38, pictureHeight), 206)
-  mapHull(d, c, x + w / 2, y + 68 + size * 0.5, w - 48, size, b.player.target?.id ?? -1)
-  let row = y + 79 + size
-  d.text('SHIELD', x + 16, row, txt, steel)
-  d.text(Math.ceil(c.shield) + ' / ' + c.maxShield, x + w - 16, row, txt, base, 'right')
-  row += 22
-  d.text('HULL', x + 16, row, txt, steel)
-  d.text(Math.ceil(c.hull) + ' / ' + c.maxHull, x + w - 16, row, txt, bright, 'right')
-  row += 22
-  d.line(x + 16, row, x + w - 16, row, line)
-  row += 17
+  const gap = compact ? 21 : 27
+  const room = h - 7 * gap - (compact ? 154 : 182)
+  const size = clamp(room, 35, c.station ? 216 : 177)
+  const inset = compact ? 12 : 17
+  const left = x + inset,
+    right = x + w - inset
+  const tag = compact ? xs : scopeText
+  d.slant(x, y, w, h, fill, 15, !!c.team)
+  d.line(x + (c.team ? 15 : 0), y, x + w - (c.team ? 0 : 15), y, base, 2.26)
+  d.text(c.name.toUpperCase(), left, y + 23, compact ? small : big, base)
+  d.text(c.warded ? 'WARDED' : scaleLabel(c), right, y + 23, tag, steel, 'right')
+  d.text(c.label.toUpperCase(), left, y + 47, sm, steel, 'left', false, w * 0.578)
+  d.text(rangeText(c.p.distanceTo(b.player.p)), right, y + 47, tag, base, 'right')
+  mapHull(d, c, x + w * 0.5, y + 65 + size * 0.5, w - 2 * inset, size, b.player.target?.id ?? -1)
+  let row = y + 84 + size
+  if (h > 388) {
+    HP(d, left, row, right - left, 'SHIELD', c.shield, c.maxShield, base)
+    HP(d, left, row + 32, right - left, 'HULL', c.hull, c.maxHull, c.integrity < 0.34 ? red : bright)
+    row += 66
+  } else {
+    d.text('SHD ' + percent(c.shield / c.maxShield), left, row, sm, base)
+    d.text('HULL ' + percent(c.integrity), right, row, sm, white, 'right')
+    row += 21
+  }
   for (const system of types) {
-    const n = c.live(system)
     let total = 0,
-      damaged = 0,
+      active = 0,
+      required = false,
       selected = false,
-      required = false
-    for (const p of c.points)
-      if (p.system === system) {
-        total++
-        if (p.hp > 0 && p.hp < p.maxHp * 0.5) damaged++
-        if (b.player.target === p) selected = true
-        if (p.required) required = true
-      }
+      seals = 0
+    for (const p of c.points) {
+      if (p.system !== system) continue
+      total++
+      if (p.alive) active++
+      if (b.player.target === p) selected = true
+      required ||= p.required
+      seals += p.seals
+    }
     if (!total) continue
-    const owned = c.active && n
-    d.text(
-      (compact ? captions[system] : systemNames[system]).toUpperCase(),
-      x + 16,
-      row,
-      txt,
-      owned ? (selected ? hot : bright) : steel,
+    if (selected) d.rect(x + 1, row - gap * 0.441, w - 2, gap * 0.904, '#f58c2723')
+    if (
+      active &&
+      required &&
+      c.team &&
+      !c.warded &&
+      (b.level !== 1 || c.kind !== 'dreadnought' || system === 'shield')
     )
-    const label = !owned
-      ? 'OFFLINE'
-      : c.team && c.warded
-        ? 'SEALED'
-        : system === 'core'
-          ? c.coreOpen
-            ? 'EXPOSED'
-            : 'ARMORED'
-          : n + ' / ' + total
-    d.text(label, x + w - 16, row, txt, !owned ? steel : damaged || selected ? hot : base, 'right')
-    if (owned && required && c.team) d.rect(x + 7, row - 3, 3, 6, hot)
+      d.rect(x + 5, row - 4.5, 3, 9, hot)
+    const tint = active ? (selected ? hot : bright) : dead
+    d.text(c.station && system === 'shield' ? 'PYLONS' : captions[system], left, row, tag, tint)
+    const start = left + (compact ? 76 : 103)
+    const width = clamp((right - start - (compact ? 57 : 84)) / total - 3, 3, 17)
+    if (right - start >= 84 && system !== 'core') {
+      let i = 0
+      for (const p of c.points) {
+        if (p.system !== system) continue
+        const u = start + i++ * (width + 3)
+        d.rect(u, row - 3.47, width, 6.94, '#233c56')
+        if (p.alive)
+          d.rect(
+            u,
+            row - 3.47,
+            width * p.ratio,
+            6.94,
+            p.hacked > 0 ? mint : p.sealed ? gold : p.ratio < 0.43 ? hot : base,
+          )
+        else d.line(u, row + 3, u + width, row - 3, steel)
+      }
+    }
+    let status = active ? active + ' / ' + total : 'OFFLINE'
+    if (active && c.warded) status = 'WARDED'
+    else if (active && system === 'core') status = c.coreOpen ? 'EXPOSED' : 'ARMORED'
+    if (active && seals && c.team && !c.warded && (system === 'shield' || c.coreOpen))
+      status = seals + (seals === 1 ? ' SEAL' : ' SEALS')
+    d.text(status, right, row, tag, !active ? dead : seals && status.includes('SEAL') ? gold : base, 'right')
     row += gap
   }
-  if (!short) {
+  if (y + h - row > 11) {
     const t = c.broadside
-    const bridgeOffline = !c.station && c.kind !== 'corvette' && !c.live('bridge')
-    const danger = t < 4 && c.active && !c.warded && !bridgeOffline
-    const note = c.active
-      ? bridgeOffline || !Number.isFinite(t)
-        ? 'BATTERY SILENT'
-        : c.warded
-          ? 'HOLDING POSITION'
-          : danger
-            ? 'BEAM CHARGING'
-            : 'BROADSIDE IN ' + Math.max(0, Math.ceil(t)) + 's'
-      : c.jumped
-        ? 'SIGNAL LOST'
-        : 'NO SIGNAL'
-    d.text(note, x + 16, y + h - 18, sm, danger ? red : steel)
+    const hazard = c.active && !c.warded && t < 4
+    const text = c.warded
+      ? 'HOLDING POSITION'
+      : !Number.isFinite(t)
+        ? 'BATTERIES SILENT'
+        : hazard
+          ? 'FIRING SOLUTION LOCKED'
+          : 'BROADSIDE IN ' + Math.ceil(t) + 's'
+    d.text(text, left, y + h - 17, sm, hazard ? red : steel, 'left', false, w - inset * 2)
   }
+}
+
+function strength(d: Scope, b: Battle, x: number, y: number, w: number, team: Side) {
+  let interceptors = 0,
+    bombers = 0,
+    heavies = 0,
+    fighters = 0
+  for (const u of b.roster.teams[team]) {
+    if (!u.alive) continue
+    if (u.kind === 'interceptor') interceptors++
+    else if (u.kind === 'bomber') bombers++
+    else if (u.kind === 'gunship') heavies++
+    else fighters++
+  }
+  const base = team ? red : cool
+  d.text((team ? 'HOSTILE' : 'ALLIED') + '    ' + b.roster.slots(team, false) + ' / 20', x, y, sm, base)
+  if (b.level >= 2 && b.roster.rebuild[team] > 0)
+    d.text('REFIT ' + Math.ceil(b.roster.rebuild[team]) + 's', x + w, y, sm, hot, 'right')
+  d.text(
+    'IX ' + interceptors + '   SF ' + fighters + '   TB ' + bombers + '   AG ' + heavies,
+    x,
+    y + 23,
+    sm,
+    bright,
+    'left',
+    false,
+    w,
+  )
+}
+
+function order(d: Scope, b: Battle, x: number, y: number, w: number, pad: boolean) {
+  let ready = 0
+  for (const u of b.roster.teams[0]) if (u.alive && b.ai.commanded(u)) ready++
+  const key = d.touch ? 'WING' : pad ? 'L3' : 'C'
+  d.text(key + '   ' + orderNames[b.ai.order].toUpperCase(), x, y, small, cool)
+  d.text(ready + ' / 4', x + w, y, sm, bright, 'right')
+  const cover = b.cover
+  const info = cover.awaitingWing
+    ? 'NO BOMBER IN RANGE'
+    : cover.ready
+      ? cover.source.toUpperCase() + ' IN ' + Math.ceil(cover.untilShot) + 's'
+      : cover.source.toUpperCase() + ' SALVO'
+  d.text(info, x, y + 27, sm, steel, 'left', false, w - 80)
+  for (let i = 0; i < 6; i++)
+    d.diamond(
+      x + w - 66 + i * 11 + (i >= 3 ? 6 : 0),
+      y + 27,
+      4.14,
+      i < cover.charge ? mint : '#365169',
+      1.1,
+      true,
+    )
 }
 
 export function tactical(d: Scope, b: Battle, pad = false) {
-  const small = d.h < 696 || d.narrow
-  const list = b.caps
-  const w = Math.min(d.w - d.edge * 2, 1303)
-  const left = d.cx - w * 0.5
-  const count = list.length
-  const gap = small ? 13 : 24
-  const stacked = d.w < 858 && count > 2
-  const columns = stacked ? 2 : count
-  const width = (w - gap * (columns - 1)) / columns
-  const h = clamp((d.h - (small ? 178 : 247) - (stacked ? gap : 0)) / (stacked ? 2 : 1), 356, 618)
-  const top = d.cy - h * (stacked ? 1 : 0.5) + 4
-  d.rect(0, 0, d.w, d.h, '#020a16ee')
-  d.text('TACTICAL DISPLAY', left, top - 65, missionTitle, bright)
-  d.text(missions[b.level].name.toUpperCase(), left, top - 34, md, hot)
-  d.text('FLEET SLOTS', left + w, top - 70, sm, steel, 'right')
-  d.text(
-    b.roster.slots(0, false) + ' / 20    •    ' + b.roster.slots(1, false) + ' / 20',
-    left + w,
-    top - 36,
-    big,
-    white,
-    'right',
-  )
-  for (let i = 0; i < count; i++) {
-    const cap = list[i]
-    const row = stacked && i > 1 ? 1 : 0
-    column(d, b, cap, left + (width + gap) * (i % columns), top + (h + gap) * row, width, h, small)
+  const width = Math.min(1540, d.w - 2 * d.edge),
+    left = d.cx - width / 2,
+    right = left + width
+  const held = b.player.target,
+    enemy = held?.type === 'system' && held.team && held.alive ? held.cap : b.enemy
+  const other = b.caps.length < 3 ? null : b.caps[1] === enemy ? b.caps[2] : b.caps[1]
+  const thin = d.h < 700,
+    portrait = d.w < 938 || d.narrow
+  const compact = thin || portrait,
+    sep = compact ? 11 : 21
+  const limit = portrait ? Math.min(1240, width + 692) : 680
+  const clearance = portrait && d.touch ? 126 : thin ? 66 : 83
+  const top = Math.max(82, (d.h - limit) * 0.5),
+    height = Math.min(limit, d.h - top - clearance)
+  const columnWidth = portrait ? (width - sep) * 0.5 : clamp(width * 0.25, 240, 371)
+  const footer = top + height
+  const mapHeight = portrait ? clamp(height * 0.49, 138, height - 384) : height
+  d.rect(0, 0, d.w, d.h, '#020814ed')
+  const mission = missions[b.level]
+  d.rect(left, top - 58, 3, 41, orange)
+  d.text('TACTICAL DISPLAY', left + 13, top - 42, compact ? big : missionTitle, white)
+  d.text('0' + b.level + '   /   ' + mission.name.toUpperCase(), left + 14, top - 16, sm, hot)
+  d.text(mission.place.toUpperCase(), right, top - 43, big, steel, 'right')
+  d.text(clock(b.time) + '   /   LIVE', right, top - 16, sm, mint, 'right')
+  if (!portrait && width > 960) {
+    d.text(b.primary.toUpperCase(), d.cx, top - 44, small, bright, 'center', false, width * 0.35)
+    d.text(b.detail, d.cx, top - 18, prompt, steel, 'center', false, width * 0.39)
   }
-  const bottom = top + h * (stacked ? 2 : 1) + (stacked ? gap : 0)
-  let responding = 0
-  for (const unit of b.roster.teams[0]) if (unit.alive && b.ai.commanded(unit)) responding++
-  const key = d.touch ? 'WING' : pad ? 'L3' : 'C'
-  if (!stacked) {
-    d.text('WING   ' + responding + ' / 4', d.cx, top - 70, sm, cool, 'center')
-    d.text(key + '   ' + orderNames[b.ai.order].toUpperCase(), d.cx, top - 36, big, bright, 'center')
+  const mapX = portrait ? left : left + columnWidth + sep
+  const mapWidth = portrait ? width : width - 2 * (columnWidth + sep)
+  const y = portrait ? top + mapHeight + sep : top
+  const remaining = portrait ? height - mapHeight - sep : height
+  const showStats = remaining > 547
+  const cellH = Math.max(334, remaining - (showStats ? 137 : 0))
+  sectorPlot(d, b, mapX, top, mapWidth, mapHeight)
+  column(d, b, b.atlas, left, y, columnWidth, cellH)
+  const second = right - columnWidth
+  column(d, b, enemy, second, y, columnWidth, cellH)
+  if (showStats) {
+    const base = footer - 112
+    for (let i = 0; i < 2; i++) {
+      const xx = i ? second : left
+      d.rect(xx, base - 9, columnWidth, 57, fill)
+      strength(d, b, xx + 14, base + 6, columnWidth - 28, i as Side)
+      d.line(xx, base + 56, xx + columnWidth, base + 56, line)
+    }
+    order(d, b, left + 14, base + 76, columnWidth - 28, pad)
+    if (other) {
+      if (other.active) capitalStatus(d, b, other, second, footer - 62, columnWidth)
+      else {
+        d.text(other.name.toUpperCase(), second + 14, base + 86, small, steel)
+        d.text(other.jumped ? 'JUMPED' : 'DESTROYED', right - 13, base + 86, sm, steel, 'right')
+      }
+    } else {
+      d.text(
+        'TRENCH  /  ' + (enemy.coreOpen ? 'OPEN' : 'SEALED'),
+        second + 14,
+        base + 77,
+        small,
+        enemy.coreOpen ? mint : hot,
+      )
+      d.text('APPROACH FROM EITHER POLE', second + 14, base + 101, xs, steel)
+    }
   }
-  d.text('Required systems', left + 13, bottom + 31, md, steel)
-  d.rect(left, bottom + 27, 5, 9, hot)
-  if (!d.touch)
-    d.text(pad ? '←   Cycle hardpoints' : 'H   Cycle hardpoints', left + w, bottom + 31, md, steel, 'right')
-  const prize = distinctions[b.level]
-  const earned = b.progress.ribbons.includes(b.level)
-  const instruction = earned
-    ? prize.name + '  /  Earned'
+  const ribbon = distinctions[b.level],
+    earned = b.progress.ribbons.includes(b.level)
+  const bonus = earned
+    ? ribbon.name + '   /   Earned'
     : b.bonus
-      ? prize.name + '  /  Win for +2 TP'
-      : 'Bonus  /  ' + prize.objective + '   +2 TP'
-  if (!stacked)
-    d.text(instruction, d.cx, bottom + 31, md, b.bonus || earned ? mint : hot, 'center', false, w * 0.42)
-  if (stacked) {
-    const x = left + width + gap,
-      y = top + h + gap
-    d.text('OBJECTIVE', x + 8, y + 23, sm, hot)
-    d.text(instruction, x + 8, y + 256, sm, b.bonus || earned ? mint : hot, 'left', false, width - 16)
-    d.text('WING   ' + responding + ' / 4', x + 8, y + 148, sm, cool)
-    d.text(key + '   ' + orderNames[b.ai.order].toUpperCase(), x + 8, y + 179, big, bright)
-    d.text(b.primary, x + 8, y + 58, small ? md : big, white, 'left', false, width - 15)
-    d.text(b.detail, x + 8, y + 89, sm, steel, 'left', false, width - 15)
+      ? ribbon.name + '   /   Win for +2 TP'
+      : 'Bonus   /   ' + ribbon.objective + '   +2 TP'
+  if (!portrait && height > 420) {
+    d.text(bonus, d.cx, footer + 27, prompt, b.bonus || earned ? mint : hot, 'center', false, width * 0.413)
+    d.text('REQUIRED SYSTEMS', left + 12, footer + 27, sm, steel)
+    d.rect(left, footer + 22, 4, 10, hot)
+    if (!d.touch)
+      d.text(
+        pad ? '←  SYSTEM    VIEW + ↑  PRIORITY' : 'H  SYSTEM    X  PRIORITY',
+        right,
+        footer + 27,
+        sm,
+        steel,
+        'right',
+      )
   }
+  if (!showStats) {
+    d.text(
+      'SLOTS    ' + b.roster.slots(0, false) + ' / 20    ' + b.roster.slots(1, false) + ' / 20',
+      left,
+      footer + (portrait ? 20 : 53),
+      sm,
+      steel,
+    )
+    d.text(
+      (d.touch ? 'WING' : pad ? 'L3' : 'C') + '   ' + orderNames[b.ai.order].toUpperCase(),
+      right - (d.touch && !portrait ? 234 : 0),
+      footer + (portrait ? 20 : 53),
+      sm,
+      cool,
+      'right',
+    )
+  }
+  if (portrait)
+    d.text(
+      bonus,
+      d.cx,
+      footer + (showStats ? 24 : 48),
+      md,
+      b.bonus || earned ? mint : hot,
+      'center',
+      false,
+      width,
+    )
 }

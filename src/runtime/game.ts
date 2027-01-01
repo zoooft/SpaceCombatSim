@@ -179,8 +179,8 @@ export class Game implements Signals, InputHost {
     if (this.effects) this.effects.shake = Math.max(this.effects.shake, intensity * 0.94)
     if (this.battle) this.hud.hurt(intensity, from, shield, this.battle.player.p)
   }
-  confirm(_amount: number, kill: boolean, system: boolean) {
-    this.hud.confirm(kill)
+  confirm(amount: number, kill: boolean, system: boolean) {
+    this.hud.confirm(kill, amount, system)
     this.cue(kill && !system ? 'ace' : 'hit')
   }
   action(code: string) {

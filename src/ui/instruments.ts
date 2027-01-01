@@ -1,6 +1,6 @@
 import type { Battle } from '../game/battle'
 import { orderNames } from '../game/director'
-import { clamp, missions } from '../game/data'
+import { BRACE_COOLDOWN, BRACE_DURATION, SHIELD_DELAY, clamp, missions } from '../game/data'
 import { supportRecharge, overchargeRecharge } from '../game/combat'
 import { SIEGE, LINK_PERIOD, LANCE_TIME } from '../game/encounter'
 import { evadeCooldown } from '../game/flight'
@@ -20,12 +20,14 @@ import {
   xs,
   mint,
   white,
-  ink,
   orange,
   body,
 } from './scope'
 import { capitalStatus } from './tactical'
 import { clock, number } from './structure'
+import { meter, skills, symbol, tape } from './dials'
+import { rangeText, percent } from './telemetry'
+import { lockRange } from '../game/arsenal'
 
 const large = font(36),
   medium = font(23),
@@ -33,7 +35,10 @@ const large = font(36),
   key = mono(13),
   descriptor = body(14),
   title = font(25)
-const strip = '#05101fd6'
+const strip = '#061221df'
+const plate = '#030b16d4'
+const amber = '#ffc85c'
+const thin = mono(12)
 const speedLimit = '#90ffeb'
 const slots = '#ff8073'
 const actionName = { interceptor: 'SURGE', strike: 'SALVO', bomber: 'CLUSTER', gunship: 'REPAIR' }
@@ -51,7 +56,7 @@ export function objectives(d: Scope, b: Battle, pad = false) {
     x = d.edge
   const stage = missions[b.level]
   const move = d.narrow
-  const textWidth = move ? d.w * 0.56 : Math.min(d.w * 0.314, 502)
+  const textWidth = move ? d.w * 0.525 : Math.min(d.w * 0.314, 502)
   d.rect(x, y, 3, move ? 59 : 71, orange)
   d.text(
     '0' + b.level + '   /   ' + stage.name.toUpperCase(),
@@ -100,16 +105,16 @@ export function objectives(d: Scope, b: Battle, pad = false) {
   }
 
   const compact = d.narrow || d.small
-  const capWidth = move ? Math.min(d.w * 0.35, 265) : compact ? 239 : 276
+  const capWidth = move ? Math.min(d.w * 0.38, 265) : compact ? 239 : 294
   const capX = d.w - x - capWidth
   const top = d.touch && !move ? y + 66 : y
   if (!(d.touch && !move && d.h < 651)) {
     capitalStatus(d, b, b.enemy, capX, top, capWidth)
-    capitalStatus(d, b, b.atlas, capX, top + 54, capWidth)
+    capitalStatus(d, b, b.atlas, capX, top + (compact || d.touch ? 59 : 69), capWidth)
   } else {
-    d.text('ATLAS  ' + Math.ceil(b.atlas.integrity * 100) + '%', d.w - x, top + 9, md, cool, 'right', true)
+    d.text('ATLAS  ' + percent(b.atlas.integrity), d.w - x, top + 9, md, cool, 'right', true)
     d.text(
-      b.enemy.name.toUpperCase() + '  ' + Math.ceil(b.enemy.integrity * 100) + '%',
+      b.enemy.name.toUpperCase() + '  ' + percent(b.enemy.integrity),
       d.w - x,
       top + 32,
       md,
@@ -122,45 +127,58 @@ export function objectives(d: Scope, b: Battle, pad = false) {
     foes = b.roster.slots(1, false)
   const mid = d.cx
   const span = d.small ? 72 : clamp(d.w * 0.081, 80, 135)
-  const ty = move ? y + 124 : y + 5
+  const ty = move ? y + 134 : y + 6
   if (move && d.touch) {
     d.text('ALLIED ' + allies + '  /  20', x + 12, y + 97, key, cool, 'left', true)
     d.text('ENEMY ' + foes + '  /  20', x + 12, y + 118, key, red, 'left', true)
     return
+  }
+  if (!d.touch) {
+    const nw = span + 92
+    d.slant(mid - nw, ty - 16, nw * 2, 38, plate, 10)
+    d.line(mid - nw, ty + 22, mid + nw, ty + 22, line)
+    d.rect(mid - 36, ty - 16, 72, 3, steel)
   }
   d.text(clock(b.time), mid, ty + 4, md, bright, 'center', true)
   d.ticks(mid - 45 - span, ty, span, 9, allies, 20, cool, 1.62)
   d.ticks(mid + 45, ty, span, 9, foes, 20, slots, 1.62)
   d.text(number(allies), mid - 53 - span, ty + 3, medium, cool, 'right', true)
   d.text(number(foes), mid + 53 + span, ty + 3, medium, slots, 'left', true)
-  const width = clamp(span * 2 + 120, 235, 396)
-  if (b.level >= 2 && b.roster.rebuild[0] > 0)
-    d.text('GUNSHIP REBUILD   ' + Math.ceil(b.roster.rebuild[0]) + 's', mid, ty + 30, sm, hot, 'center', true)
-  else if (!d.touch) {
-    const key = pad ? '[VIEW]  TACTICAL     [L3]  ' : '[TAB]  TACTICAL     [C]  '
+  const width = clamp(span * 2 + 136, 241, 419)
+  const cover = b.cover
+  if (!d.touch) {
     const order = b.ai.order
-    d.text(
-      key + (order === 'auto' ? 'WING' : orderNames[order].toUpperCase()),
-      mid,
-      ty + 28,
-      xs,
-      order === 'auto' ? steel : mint,
-      'center',
-      true,
-      width,
-    )
+    const method = pad ? 'VIEW   MAP     L3   ' : 'TAB   MAP     C   '
+    const orders = method + (order === 'auto' ? 'WING ORDERS' : orderNames[order].toUpperCase())
+    const refill = b.level >= 2 && b.roster.rebuild[0] > 0
+    const info = refill ? 'GUNSHIP REBUILD   ' + Math.ceil(b.roster.rebuild[0]) + 's' : orders
+    d.text(info, mid, ty + 37, sm, refill ? hot : order === 'auto' ? steel : mint, 'center', true, width)
+    if (!compact || cover.charge || cover.strength) {
+      const y1 = ty + 61
+      const ready = cover.ready
+      const readyColor = cover.awaitingWing ? hot : ready ? mint : steel
+      const elite = cover.strength
+      const a = mid - (elite ? 154 : 99)
+      const label = cover.awaitingWing
+        ? 'ESCORT BOMBERS'
+        : cover.source.toUpperCase() + ' SALVO' + (ready ? '  ' + Math.ceil(cover.untilShot) + 's' : '')
+      d.slant(a, y1 - 11, elite ? 308 : 198, 23, plate, 7, true)
+      for (let i = 0; i < 6; i++) {
+        const full = i < cover.charge
+        d.diamond(a + 15 + i * 11.5 + (i >= 3 ? 5 : 0), y1, 4.1, full ? mint : '#587590', 1.12, full)
+      }
+      d.text(label, a + 89, y1, xs, readyColor, 'left', false, 102)
+      if (elite) {
+        d.line(a + 196, y1 - 7, a + 196, y1 + 7, line)
+        d.text((pad ? 'VIEW + ↑' : 'X') + '  TALON  ' + elite, a + 251, y1, sm, amber, 'center', false, 99)
+      }
+    }
   }
-  if (!compact && b.level === 2 && b.caps[1].active && b.caps[2].active) {
+  if (!compact && !d.touch && b.level === 2 && b.caps[1].active && b.caps[2].active) {
     const other = b.enemy === b.caps[1] ? b.caps[2] : b.caps[1]
-    d.text(
-      other.name.toUpperCase() + '  ' + Math.ceil(other.integrity * 100) + '%',
-      d.w - x,
-      top + 124,
-      sm,
-      slots,
-      'right',
-      true,
-    )
+    const rate =
+      other.shield > 0 ? 'SHD ' + percent(other.shield / other.maxShield) : 'HULL ' + percent(other.integrity)
+    d.text(other.name.toUpperCase() + '  /  ' + rate, d.w - x, top + 149, sm, slots, 'right', true)
   }
 }
 
@@ -202,11 +220,13 @@ function radar(d: Scope, b: Battle, x: number, y: number, r: number) {
     const px = x + relative[0] * k,
       py = y + relative[1] * k
     if (locked) d.arc(px, py, 5, white, 1.34)
+    if (u.elite) d.arc(px, py, 6.7, amber, 1.46)
     if (support && !u.team && u.ratio < 0.38) {
       const color = dist <= support * support ? mint : hot
       d.line(px - 3.5, py, px + 3.5, py, color, 2.2)
       d.line(px, py - 3.5, px, py + 3.5, color, 2.2)
-    } else if (u.ace || u.kind === 'gunship') d.diamond(px, py, 3.4, u.team ? hot : cool, 1, true)
+    } else if (u.ace || u.kind === 'gunship')
+      d.diamond(px, py, 3.4, u.team ? (u.elite ? amber : hot) : cool, 1, true)
     else d.dot(px, py, u.target === p ? 2.71 : 1.91, u.team ? red : cool)
   }
   const home = b.atlas.bay
@@ -263,33 +283,87 @@ export function flight(d: Scope, b: Battle) {
     d.rect(x1, y1, w * p.boost, 3, hot)
     return
   }
-  const w = d.narrow ? 252 : 284
-  frontPanel(d, x, y - 111, w, 111)
-  d.rect(x, y - 111, 3, 111, low ? red : cool)
-  d.text(String(velocity), x + 17, y - 80, large, speedColor)
-  d.text('M/S', x + 17 + String(velocity).length * 17.8, y - 75, xs, steel)
-  d.text(s.frame.toUpperCase(), x + w - 17, y - 82, tight, bright, 'right')
-  const barX = x + 63,
-    barW = w - 128
-  const hullValue = Math.ceil(p.hp)
-  d.text('SHD', x + 17, y - 48, sm, cool)
-  d.text('HULL', x + 17, y - 23, sm, low ? red : bright)
-  d.text(String(Math.ceil(p.shield)), x + w - 16, y - 48, md, cool, 'right')
-  d.text(String(hullValue), x + w - 16, y - 23, md, low ? red : bright, 'right')
-  d.ticks(barX, y - 53, barW, 8, Math.ceil((12 * p.shield) / p.maxShield), 12, cool)
-  d.ticks(barX, y - 28, barW, 8, Math.ceil(12 * p.ratio), 12, low ? red : bright)
-  const boostX = x + 78,
-    bw = w - 96
-  d.text(b.inputs.brake ? 'DRIFT' : 'BOOST', x + 16, y - 134, sm, b.inputs.brake ? hot : steel, 'left', true)
-  d.rect(boostX, y - 137, bw, 6, ink)
-  d.rect(boostX, y - 137, bw * p.boost, 5, p.boost < 0.22 ? orange : cool)
-  if (d.w > 1275 && d.h > 716) radar(d, b, x + w + 84, y - 57, 56)
+  const w = d.narrow ? Math.min(262, d.w * 0.444) : 300
+  const shield = p.shield / p.maxShield
+  const guard = p.brace > 0
+  const regen = SHIELD_DELAY - (b.time - p.lastDamage)
+  const recovering = shield < 0.998
+  const hit = low || (!p.shield && p.ratio < 0.67)
+  const alert = hit ? red : guard ? mint : cool
+  const hullTint = low ? red : p.ratio < 0.5 ? hot : bright
+  const shieldTint = guard ? mint : !p.shield ? red : shield < 0.25 ? hot : cool
+  frontPanel(d, x, y - 124, w, 124)
+  d.rect(x, y - 124, 3, 124, alert)
+  const cap = guard
+    ? 'BRACED'
+    : p.stagger > 0
+      ? 'IMPACT'
+      : p.cruise > 0.44
+        ? 'CRUISE'
+        : p.boosting
+          ? 'BOOST'
+          : b.inputs.brake
+            ? 'DRIFT'
+            : s.frame.toUpperCase()
+  d.text(String(velocity), x + 18, y - 94, large, speedColor)
+  d.text('M/S', x + 80, y - 88, xs, steel)
+  const right = x + w - 16
+  tape(d, x + 121, y - 88, w - 229, p.throttle, p.boosting ? mint : bright)
+  d.text(cap, right, y - 94, tight, guard ? mint : p.stagger > 0 ? red : speedColor, 'right', false, 72)
+  const bx = x + 91,
+    bw = w - 156
+  const info = x + 40
+  const sy = y - 53,
+    hy = y - 25
+  d.line(x + 16, y - 73, right, y - 73, line)
+  symbol(d, 'shield', x + 24, sy, shieldTint, 0.85)
+  symbol(d, 'hull', x + 24, hy, hullTint, 0.85)
+  d.text('SHD', info, sy, thin, shieldTint)
+  d.text('HULL', info, hy, thin, hullTint)
+  d.text(String(Math.ceil(p.shield)), right, sy, md, shieldTint, 'right')
+  d.text(String(Math.ceil(p.hp)), right, hy, md, hullTint, 'right')
+  meter(d, bx, sy - 4, bw, 8, shield, shieldTint, 12, p.shieldFlash)
+  meter(d, bx, hy - 4, bw, 8, p.ratio, hullTint, 12, !p.shield ? p.flash : 0)
+  const boostTint = p.boost < 0.2 ? hot : p.cruise > 0.44 ? mint : cool
+  const top = y - 146
+  d.slant(x, top - 15, w, 31, plate, 11)
+  symbol(d, 'throttle', x + 19, top, boostTint, 0.77)
+  d.text('BOOST', x + 35, top, sm, boostTint)
+  d.rect(bx, top - 2.5, bw, 5, '#223950')
+  d.rect(bx, top - 2.5, bw * p.boost, 5, boostTint)
+  d.text(percent(p.boost), right, top, sm, boostTint, 'right')
+  if (recovering && !d.narrow) {
+    const title = guard
+      ? 'BRACE  ' + p.brace.toFixed(1) + 's'
+      : regen > 0
+        ? 'REGEN IN  ' + regen.toFixed(1) + 's'
+        : 'RECHARGING'
+    const emphasis = guard || regen <= 0 ? mint : shieldTint
+    const x1 = x + 1
+    d.slant(x1, top - 46, 149, 26, plate, 8)
+    d.text(title, x1 + 14, top - 33, sm, emphasis)
+    if (guard || regen > 0)
+      d.rect(
+        x1,
+        top - 21,
+        144 * clamp(guard ? p.brace / BRACE_DURATION : 1 - regen / SHIELD_DELAY),
+        2,
+        emphasis,
+      )
+  }
+  if (d.w > 1275 && d.h > 716) {
+    const lx = x + w + 83,
+      ly = y - 66
+    radar(d, b, lx, ly, 59)
+    d.text('1.5 KM', lx, ly - 78, xs, steel, 'center', true)
+  }
 }
 
 function ability(
   d: Scope,
   keycode: string,
   label: string,
+  icon: Parameters<typeof symbol>[1],
   x: number,
   y: number,
   w: number,
@@ -299,15 +373,17 @@ function ability(
 ) {
   const shade = cooldown > 0 ? steel : accent ? mint : bright
   const fill = cooldown > 0 ? cool : accent ? mint : bright
-  d.rect(x, y, w, 35, '#061322c9')
-  d.rect(x, y + 33, w, 2, '#485b70')
-  d.rect(x, y + 33, w * clamp(1 - cooldown / span), 2, fill)
-  if (!d.touch) {
-    d.rect(x + 6, y + 7, 19, 19, '#193149')
-    d.text(keycode, x + 15.5, y + 16.5, key, cool, 'center')
-  }
-  const shift = d.touch ? 0 : 12
-  d.text(cooldown > 0 ? Math.ceil(cooldown) + 's' : label, x + w * 0.5 + shift, y + 17, sm, shade, 'center')
+  d.slant(x, y, w, 37, plate, 8, true)
+  d.rect(x, y + 35, w, 2, '#364a60')
+  d.rect(x, y + 35, w * clamp(1 - cooldown / span), 2, fill)
+  d.rect(x + 7, y + 8, 19, 19, cool + '28')
+  d.text(keycode, x + 16.5, y + 17.5, key, cool, 'center')
+  const drawIcon = w >= 99
+  if (drawIcon) symbol(d, icon, x + 40, y + 17, shade, 0.85)
+  const start = x + (drawIcon ? 51 : 28)
+  const text = cooldown > 0 ? cooldown.toFixed(1) + 's' : label
+  const spanText = x + w - start - 5
+  d.text(text, start + spanText * 0.5, y + 18, sm, shade, 'center', false, spanText)
 }
 
 function supportLine(d: Scope, b: Battle, x: number, y: number, w: number) {
@@ -360,7 +436,7 @@ export function armament(d: Scope, b: Battle, pad = false) {
     if (gun) supportLine(d, b, x, y1 - 64, w)
     if (!d.narrow)
       d.text(
-        p.evadeCd > 0 ? 'EVADE ' + Math.ceil(p.evadeCd) + 's' : 'EVADE OK',
+        (gun ? 'BRACE ' : 'EVADE ') + (p.evadeCd > 0 ? Math.ceil(p.evadeCd) + 's' : 'OK'),
         x + w,
         y1 - 36,
         sm,
@@ -370,35 +446,70 @@ export function armament(d: Scope, b: Battle, pad = false) {
       )
     return
   }
-  const w = d.narrow ? 252 : 304
+  const w = d.narrow ? Math.min(261, d.w * 0.444) : gun ? 322 : 300
   const x = d.w - d.edge - w
-  frontPanel(d, x, y - 111, w, 111, true)
-  d.rect(x + w - 3, y - 111, 3, 111, p.overheat > 0 ? red : hot)
-  d.text(p.spec.secondary.toUpperCase(), x + 17, y - 82, medium, bright)
-  d.text(String(p.ammo), x + w - 17, y - 82, large, color, 'right')
-  const span = w - 36
-  d.ticks(x + 17, y - 60, span, 8, p.ammo, p.spec.payload, color, 4)
+  frontPanel(d, x, y - 124, w, 124, true)
+  d.rect(x + w - 3, y - 124, 3, 124, p.overheat > 0 ? red : hot)
+  const left = x + 17,
+    right = x + w - 18
+  const size = w - 35
+  symbol(d, p.kind, left + 11, y - 95, color, 1.11)
+  d.text(p.spec.secondary.toUpperCase(), left + 35, y - 96, medium, bright, 'left', false, w - 126)
+  d.text(String(p.ammo), right, y - 94, large, color, 'right')
+  d.ticks(left, y - 70, size, 8, p.ammo, p.spec.payload, color, 4)
   if (p.ammo < p.spec.payload) {
-    const slot = (span + 4) / p.spec.payload
-    d.rect(x + 17 + slot * p.ammo, y - 60, (slot - 4) * clamp(p.reload / p.spec.reload), 8, '#829bb5')
+    const slot = (size + 4) / p.spec.payload
+    d.rect(left + slot * p.ammo, y - 70, (slot - 4) * clamp(p.reload / p.spec.reload), 8, steel)
   }
+  const guide = p.lock >= 1 && !b.flight.obscured
+  const tag = guide ? 'LOCKED' : p.lock > 0 && !b.flight.obscured ? 'TRACKING' : 'LOCK RANGE'
+  const range = rangeText(lockRange(p.kind))
+  const loading = p.ammo < p.spec.payload
+  d.text(tag + '   ' + range, left, y - 46, xs, guide ? mint : steel)
+  const more = loading
+    ? '+' + Math.max(0, p.spec.reload - p.reload).toFixed(1) + 's'
+    : (pad ? 'LT' : 'RMB') + '   FIRE'
+  d.text(more, right, y - 46, xs, loading ? hot : steel, 'right')
   const heat = p.overheat > 0 ? 'COOLING' : p.overdrive > 0 ? 'OVERDRIVE' : 'HEAT'
-  d.text(heat, x + 17, y - 25, sm, p.overdrive > 0 ? mint : p.overheat > 0 ? red : steel)
-  const offset = x + 17 + (heat.length > 4 ? 96 : 58)
-  d.rect(offset, y - 28, x + w - 20 - offset, 6, '#273d53')
-  if (p.overdrive > 0) d.rect(offset, y - 28, (x + w - 20 - offset) * clamp(p.overdrive / 8), 6, mint)
-  else d.rect(offset, y - 28, (x + w - 20 - offset) * p.heat, 6, p.heat > 0.72 ? red : orange)
-  if (gun) supportLine(d, b, x, y - 175, w)
-  const space = gun ? (w - 14) / 3 : (w - 7) / 2
-  ability(d, pad ? 'A' : 'E', 'EVADE', x, y - 157, space, p.evadeCd, evadeCooldown)
-  ability(d, pad ? 'X' : 'F', name, x + space + 7, y - 157, space, p.specialCd, charge[p.kind], gun)
+  const tint = p.overheat > 0 ? red : p.overdrive > 0 ? mint : p.heat > 0.71 ? hot : steel
+  symbol(d, 'heat', left + 6, y - 21, tint, 0.76)
+  d.text(heat, left + 23, y - 21, sm, tint)
+  const at = left + (heat === 'HEAT' ? 72 : 105)
+  meter(d, at, y - 24, right - at, 6, p.heat, p.heat > 0.72 ? red : orange, 10)
+  if (gun) supportLine(d, b, x, y - 190, w)
+  const space = gun ? (w - 14) / 3 : (w - 7) / 2,
+    base = y - 167
+  ability(
+    d,
+    pad ? 'A' : 'E',
+    gun ? 'BRACE' : 'EVADE',
+    gun ? 'brace' : 'evade',
+    x,
+    base,
+    space,
+    p.evadeCd,
+    gun ? BRACE_COOLDOWN : evadeCooldown,
+  )
+  ability(
+    d,
+    pad ? 'X' : 'F',
+    name,
+    skills[p.kind],
+    x + space + 7,
+    base,
+    space,
+    p.specialCd,
+    charge[p.kind],
+    gun,
+  )
   if (gun)
     ability(
       d,
       pad ? 'B' : 'R',
       'CHARGE',
+      'charge',
       x + 2 * space + 14,
-      y - 157,
+      base,
       space,
       p.pulseCd,
       overchargeRecharge,

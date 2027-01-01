@@ -21,6 +21,7 @@ import type { Airframe } from './fighters'
 import { Foundry, lit, metal } from './foundry'
 import type { Airframes } from './library'
 import type { Lights } from './light'
+import { Cockpit } from './cockpit'
 import { barrierShader } from './materials'
 
 const at = new Vector3(),
@@ -106,6 +107,7 @@ export class Squadrons {
   private wings: Record<ShipClass, Squadron>[] = []
   private drones: Batch
   private hero = new Mesh()
+  private cockpit: Cockpit
   private flagship = new Mesh(shieldBall, barrierShader())
   private frames = {} as Partial<Record<ShipClass, Mesh>>
   private ribbons = Array.from({ length: 40 }, () => new Ribbon())
@@ -115,6 +117,7 @@ export class Squadrons {
     readonly library: Airframes,
     readonly scene: Scene,
   ) {
+    this.cockpit = new Cockpit(scene, library.paint)
     for (let i = 0; i < 2; i++) {
       const fleet = {} as Record<ShipClass, Squadron>
       for (const kind of classes) {
@@ -141,6 +144,7 @@ export class Squadrons {
     scene.add(this.hero, this.flagship)
   }
   async prepare(kind: ShipClass) {
+    this.cockpit.prepare(kind)
     const high = (this.frames[kind] = await this.library.hero(kind))
     this.library.tail(high.geometry, kind)
     this.library.tail(this.library.get(kind, 0, 1).mesh, kind)
@@ -156,6 +160,7 @@ export class Squadrons {
     lite: boolean,
     height: number,
   ) {
+    this.cockpit.frame(game, cam, chase.nose && !chase.rear)
     this.focalLength = height * 0.5 * cam.projectionMatrix.elements[5]
     for (const b of this.list) b.begin()
     this.visible = 0
@@ -386,6 +391,7 @@ export class Squadrons {
   }
   dispose() {
     for (const batch of this.list) batch.dispose()
+    this.cockpit.dispose()
     this.flagship.material.dispose()
     this.hero.removeFromParent()
     this.flagship.removeFromParent()

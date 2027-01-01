@@ -1,7 +1,10 @@
 import { Vector3 } from 'three'
 import type { BattleView } from '../art/battleview'
 import type { Battle } from '../game/battle'
-import { lead } from '../game/aim'
+import { flightTime } from '../game/aim'
+import { gunLife, lockRange, penetration } from '../game/arsenal'
+import { talonName } from '../game/airCover'
+import { hullValue, rangeText } from './telemetry'
 import { clamp } from '../game/data'
 import type { Craft, Target } from '../game/actors'
 import {
@@ -67,6 +70,7 @@ function path(
 }
 
 function craftLabel(u: Craft) {
+  if (u.elite) return talonName(u).toUpperCase() + '  /  ELITE'
   if (u.kind === 'gunship') return 'HEAVY GUNSHIP'
   if (u.ace) return 'ACE  /  ' + u.spec.name.toUpperCase()
   return u.spec.name.toUpperCase()
@@ -80,10 +84,13 @@ export class Targeting {
   targetY = 0
   targetVisible = false
   private label = ''
+  private elite = false
+  private owner: Target | null = null
   private id = -1
   private generation = -1
   private blocked = false
   private aimDistance = 0
+  inGunRange = false
 
   draw(d: Scope, v: BattleView, input: PilotInput, t: number, hit: number, kill: number) {
     const b = v.battle,
@@ -98,6 +105,7 @@ export class Targeting {
     this.contacts(d, b, t)
     this.guideX = this.guideY = -1
     this.targetVisible = false
+    this.inGunRange = false
     if (!input.rear) {
       if (target?.alive) this.track(d, b, target, t)
       if (b.flight.approach.active) this.flankMarker(d, b, t)
@@ -128,7 +136,7 @@ export class Targeting {
   private flankLabel(d: Scope, x: number, y: number, dist: number) {
     if (Math.abs(this.sx - x) < 80 && Math.abs(this.sy - y) < 48) return
     d.slant(x - 61, y - 11, 122, 22, shade)
-    d.text('FLANK  /  ' + dist + ' M', x, y, sm, cool, 'center')
+    d.text('FLANK  /  ' + rangeText(dist), x, y, sm, cool, 'center')
   }
   private virtualStick(d: Scope, input: PilotInput) {
     const x = d.cx + input.stickOffsetX / d.scale,
@@ -162,8 +170,16 @@ export class Targeting {
       if (important || focus) {
         d.diamond(x, y - 4, important ? 5 : 4, shade, 4)
         d.diamond(x, y - 4, important ? 5 : 4, hostile ? (important ? amber : red) : mint, 1.6)
-        if (important && dist < 820 * 820)
-          d.text(e.ace ? 'ACE' : 'HEAVY', x, y - 21, xs, amber, 'center', true)
+        if (important && dist < (e.elite ? 1520 : 820) ** 2)
+          d.text(
+            e.elite ? 'TALON' : e.ace ? 'ACE' : 'HEAVY',
+            x,
+            y - 21,
+            xs,
+            hostile ? amber : mint,
+            'center',
+            true,
+          )
       }
       if (!hostile && p.kind === 'gunship' && e.ratio < 0.38) {
         const ready = dist <= b.combat.radius ** 2
@@ -230,7 +246,10 @@ export class Targeting {
     const p = b.player
     const module = t.type === 'system'
     const gen = t.type === 'craft' ? t.gen : 0
-    if (this.id !== t.id || this.generation !== gen) {
+    const elite = !module && t.elite
+    if (this.id !== t.id || this.generation !== gen || this.elite !== elite || this.owner !== t) {
+      this.elite = elite
+      this.owner = t
       this.id = t.id
       this.generation = gen
       this.label = module ? t.name.toUpperCase() : craftLabel(t)
@@ -241,7 +260,7 @@ export class Targeting {
     const inBounds = on && x > 40 && x < d.w - 40 && y > 57 && y < d.h - 54
     const dist = Math.round(this.aimDistance)
     const flipped = module && t.hacked > 0
-    const color = flipped ? mint : module ? hot : red
+    const color = flipped ? mint : module ? hot : elite ? amber : red
     this.blocked = b.flight.obscured
     const cueColor = this.blocked ? steel : color
     if (!inBounds) {
@@ -268,8 +287,12 @@ export class Targeting {
     }
     const close = Math.abs(x - this.sx) < 200 && Math.abs(y - this.sy) < 100
     // Keep the label on the side opposite a fast-moving lead solution.
-    lead(p.p, t, p.spec.shot, point)
+    const solution = flightTime(p.p, t.p, t.v, p.spec.shot)
+    this.inGunRange = solution <= gunLife(p.kind)
+    point.copy(t.p).addScaledVector(t.v, Number.isFinite(solution) ? solution : 0)
     const hasLead = d.project(point)
+    const leadX = d.x,
+      leadY = d.y
     const deltaX = d.x - x,
       deltaY = d.y - y
     let side =
@@ -282,47 +305,127 @@ export class Targeting {
         if (d.x < x && x < d.w - edge - 226) side = 1
       }
     }
-    let labelX = x + side * (edge + 27),
-      labelY = y - edge - 19
-    if (Math.abs(labelX - this.sx) < 51 && Math.abs(this.sy - labelY) < 88) labelX = this.sx + side * 69
-    if (labelY < 112) labelY = y + edge + 19
-    if (labelY > d.h - 121) labelY = y - edge - 56
-    const align = side === 1 ? 'left' : 'right'
-    d.line(x + side * edge, y + (labelY < y ? -1 : 1) * edge, labelX - side * 8, labelY, cueColor, 1.3)
-    d.text(
-      flipped ? 'CAPTURED   ' + Math.ceil(t.hacked) + 's' : this.label,
-      labelX,
-      labelY,
-      title,
-      flipped ? mint : white,
-      align,
-      true,
+    // Select the free side first. Moving the plate vertically keeps the
+    // reticle clear during a crossing, even with the target near a corner.
+    const compact = d.narrow || d.touch
+    const width = compact ? 148 : 178
+    if (x + edge + width + 42 > d.w) side = -1
+    if (x - edge - width - 42 < 0) side = 1
+    const gap = compact ? 17 : 27
+    const labelX = clamp(
+      x + side * (edge + gap),
+      side > 0 ? 13 : width + 13,
+      d.w - (side > 0 ? width + 13 : 13),
     )
-    const r = t.maxHp
+    const left = labelX - (side === 1 ? 0 : width)
+    let labelY = y - edge - 54
+    const roof = compact ? 121 : 163
+    if (labelY < roof) labelY = y + edge + 23
+    if (labelY > d.h - 170) labelY = y - edge - 65
+    if (
+      this.sx > left - 52 &&
+      this.sx < left + width + 52 &&
+      this.sy > labelY - 47 &&
+      this.sy < labelY + 100
+    ) {
+      labelY = this.sy - 120
+    }
+    const center = left < d.cx + 164 && left + width > d.cx - 164
+    const roofline = center ? 0.304 : 0.212
+    labelY = clamp(
+      labelY,
+      Math.min(d.h * roofline, compact ? 94 : center ? 254 : 169),
+      d.h - (compact ? 134 : 214),
+    )
+    const hookX = x + side * edge,
+      hookY = y + (labelY < y ? -1 : 1) * edge
+    d.line(hookX, hookY, labelX - side * 6, labelY + 5, shade, 3.8)
+    d.line(hookX, hookY, labelX - side * 6, labelY + 5, cueColor, 1.54)
+    const right = left + width
+    const bar = left + 10,
+      span = width - 20
     const weight = module ? 0 : t.shield
-    const maximum = module ? r : r + t.maxShield
-    const fraction = clamp((t.hp + weight) / maximum)
-    const w = 85
-    d.rect(labelX - (side === 1 ? 0 : w), labelY + 13, w, 5, '#010916d9')
-    d.rect(labelX - (side === 1 ? 0 : w), labelY + 14, w * fraction, 3, cueColor)
-    d.text(dist + ' M', labelX, labelY + 31, sm, bright, align, true)
-    if (this.blocked || lock > 0.05) {
-      const banner = this.blocked ? 'BLOCKED' : complete ? 'LOCKED' : 'TRACK'
+    const maximum = module ? t.maxHp : t.maxHp + t.maxShield
+    const shell = module ? penetration(p.kind, t.cap.kind, t, 'laser') : 1
+    const penetrates = shell < 0.01 ? (shell * 100).toFixed(1) : String(Math.round(shell * 100))
+    const guideRange = dist <= lockRange(p.kind)
+    const frozen = module && t.sealed
+    const state = this.blocked
+      ? 'BLOCKED'
+      : frozen
+        ? 'SEALED'
+        : complete
+          ? 'LOCKED'
+          : lock > 0.05
+            ? 'TRACKING'
+            : this.inGunRange
+              ? 'GUN RANGE'
+              : guideRange
+                ? 'CAN LOCK'
+                : 'CLOSE IN'
+    const colorState = this.blocked
+      ? steel
+      : frozen
+        ? amber
+        : complete
+          ? green
+          : lock > 0.05
+            ? amber
+            : this.inGunRange
+              ? green
+              : steel
+    const flash = module ? t.breachFlash > 0 : t.disrupted > 0
+    const aux = module || flash
+    const lineY = labelY + 15
+    const h = aux ? 84 : 65
+    d.slant(left, labelY - 13, width, h, '#061220c4', 9, side === -1)
+    d.rect(labelX - (side === 1 ? 0 : 2), labelY - 13, 2, h, cueColor)
+    d.text(
+      flipped ? 'CAPTURED  ' + Math.ceil(t.hacked) + 's' : this.label,
+      bar,
+      labelY + 2,
+      title,
+      flipped ? mint : elite ? amber : white,
+      'left',
+      false,
+      span,
+    )
+    d.rect(bar, lineY, span, 5, '#354a63')
+    d.rect(bar, lineY, (span * t.hp) / maximum, 5, cueColor)
+    if (weight > 0) d.rect(bar + (span * t.hp) / maximum, lineY, (span * weight) / maximum, 5, '#8fd7ff')
+    if (module && t.seals) {
+      for (let i = 0; i < t.seals; i++) d.rect(bar + i * 0.17 * span, lineY, 0.17 * span - 2, 5, '#ffdc74')
+    }
+    d.text(hullValue(t.hp) + ' HP', bar, labelY + 33, sm, bright)
+    if (weight > 0) d.text(hullValue(weight) + ' SHD', right - 10, labelY + 33, sm, cool, 'right')
+    if (module && t.seals)
+      d.text(t.seals + (t.seals === 1 ? ' SEAL' : ' SEALS'), right - 10, labelY + 33, xs, amber, 'right')
+    d.text(rangeText(dist), bar, labelY + 50, sm, white)
+    d.text(state, right - 10, labelY + 50, xs, colorState, 'right')
+    if (aux) {
+      const note = flash
+        ? module
+          ? 'SEAL BREACHED'
+          : 'ION DISRUPTION'
+        : frozen
+          ? 'ESCORT OUR BOMBERS'
+          : shell < 0.15
+            ? 'GLANCING  /  ' + penetrates + '%'
+            : 'GUN PEN.    ' + penetrates + '%'
       d.text(
-        banner,
-        labelX + side * 76,
-        labelY + 31,
+        note,
+        bar,
+        labelY + 65,
         xs,
-        this.blocked ? steel : complete ? green : amber,
-        align,
-        true,
+        flash ? mint : shell < 0.15 || frozen ? amber : steel,
+        'left',
+        false,
+        span,
       )
     }
-    if (hasLead && !this.blocked && p.focusAngle > 0.36 && this.aimDistance <= p.spec.shot * 1.96) {
-      this.guideX = d.x
-      this.guideY = d.y
-      const lx = d.x,
-        ly = d.y
+    if (hasLead && !this.blocked && p.focusAngle > 0.36 && this.inGunRange) {
+      const lx = (this.guideX = leadX),
+        ly = (this.guideY = leadY)
       const delta = Math.sqrt(deltaX * deltaX + deltaY * deltaY)
       if (delta > edge + 17) {
         const a = (edge + 7) / delta,
@@ -368,7 +471,7 @@ export class Targeting {
     const tx = x - 23 * lean,
       ty = y - 26 * lift
     d.text(label, tx, ty, title, color, align, true)
-    d.text(dist + ' M', tx, ty + 19, sm, bright, align, true)
+    d.text(rangeText(dist), tx, ty + 19, sm, bright, align, true)
   }
   private crosshair(d: Scope, b: Battle, hit: number, kill: number) {
     const p = b.player

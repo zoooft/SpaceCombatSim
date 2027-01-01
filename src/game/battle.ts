@@ -10,7 +10,7 @@ import {
   type Weapon,
 } from './actors'
 import { Capital, Hardpoint, sector, type System } from './capital'
-import { clamp, distinctions, type Level, type ShipClass, random, STEP } from './data'
+import { clamp, distinctions, type Level, type ShipClass, random, SHIELD_DELAY, STEP } from './data'
 import {
   type Settings,
   type Progress,
@@ -205,7 +205,7 @@ export class Battle {
       u.brace = Math.max(0, u.brace - dt)
       u.disrupted = Math.max(0, u.disrupted - dt)
       u.overdrive = Math.max(0, u.overdrive - dt)
-      if (this.time - u.lastDamage > 6.25 && u.shield < u.maxShield) {
+      if (this.time - u.lastDamage > SHIELD_DELAY && u.shield < u.maxShield) {
         u.shield = Math.min(u.maxShield, u.shield + dt * Math.min(23, u.maxShield * 0.065 + 2.2))
       }
       if (u.ammo < u.spec.payload) {

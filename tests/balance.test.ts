@@ -212,6 +212,7 @@ test('a straight approach through the illuminated return lane clears the forward
     p.invuln = 0
     p.ttl = 15
     for (let j = 0; j < 270 && p.alive; j++) {
+      assert.equal(b.collisions.terrain(p), Infinity)
       b.flight.tick(STEP)
       assert.equal(p.collisionCd, 0)
     }
@@ -253,4 +254,102 @@ test('all five turret nests lead fast crossing fighters from the actual barrel e
         const crossing = e.p.clone().addScaledVector(e.v, t)
         assert.ok(shot.p.clone().addScaledVector(shot.v, t).distanceTo(crossing) < 1e-5)
       }
+})
+
+test('a full salvo reserve can buy range, never a phantom bomber or a solo breach', () => {
+  const g = new Battle(4, 'interceptor')
+  const t = g.caps[1].find('shield')!
+  g.flight.target(t)
+  g.atlas.find('battery')!.hp = 0
+  const bombers = g.roster.teams[0].filter((u) => u.alive && u.kind === 'bomber')
+  for (const u of bombers) u.p.copy(t.p).addScalar(10000)
+  const old = t.hp
+  for (let i = 0; i < 6; i++) g.cover.save()
+  g.time = 3
+  g.cover.tick()
+  assert.equal(g.cover.charge, 6)
+  assert.equal(g.cover.awaitingWing, true)
+  assert.equal(t.hp, old)
+  const shooter = bombers[0]
+  shooter.p.copy(t.p).addScaledVector(g.player.right, 3610)
+  g.time = 4
+  g.cover.tick()
+  assert.equal(g.cover.charge, 0)
+  assert.equal(g.cover.relays, 1)
+  assert.equal(t.seals, 1)
+  assert.ok(t.hp < old)
+  for (let i = 0; i < 3; i++) g.cover.save()
+  g.time = 28
+  g.cover.tick()
+  assert.equal(g.cover.charge, 3)
+  assert.equal(t.seals, 1)
+  shooter.p.copy(t.p).addScaledVector(g.player.right, 2700)
+  g.time = 29
+  g.cover.tick()
+  assert.equal(g.cover.charge, 0)
+  assert.equal(g.cover.volleys, 2)
+  assert.equal(t.seals, 0)
+})
+
+test('approach warning respects sloped bow panels, open trench and an off-axis run', () => {
+  for (const s of [-1, 1]) {
+    const b = new Battle(4, 'strike'),
+      c = b.caps[1],
+      p = b.player
+    p.invuln = 0
+    c.toWorld(new Vector3(s * 752, 13, -1550), p.p)
+    c.toWorld(new Vector3(-s * 167, 0, 0), p.v).sub(c.p)
+    const eta = b.collisions.terrain(p)
+    assert.ok(eta > 0.48 && eta < 1.9, 'bow eta ' + eta)
+    const before = p.v.clone()
+    let elapsed = 0
+    while (p.collisionCd <= 0 && elapsed < 2.2) {
+      b.collisions.move(p, STEP)
+      elapsed += STEP
+    }
+    assert.ok(Math.abs(elapsed - eta) < 0.045, 'predicted ' + eta + ' actual ' + elapsed)
+    assert.ok(p.v.dot(before) < 0 && p.hp < p.maxHp)
+    const v = c.toWorld(new Vector3(0, 0, 1), new Vector3()).sub(c.p)
+    assert.ok(Math.abs(p.v.dot(v)) > 6, 'glance along the angled outer panel')
+  }
+  for (const kind of ['gunship', 'interceptor', 'bomber', 'strike'] as const) {
+    const b = new Battle(3, kind),
+      c = b.enemy,
+      p = b.player
+    c.coreOpen = true
+    p.invuln = 0
+    c.toWorld(new Vector3(0, 143, 500), p.p)
+    c.toWorld(new Vector3(0, 0, -p.spec.boost), p.v).sub(c.p)
+    for (let i = 0; i < Math.ceil(1150 / p.spec.boost / STEP); i++) {
+      assert.equal(b.collisions.terrain(p), Infinity, kind + ' clear at ' + i)
+      b.collisions.move(p, STEP)
+    }
+    assert.equal(p.hp, p.maxHp)
+    c.toWorld(new Vector3(0, 143, 242), p.p)
+    c.toWorld(new Vector3(90, 0, 0), p.v).sub(c.p)
+    const eta = b.collisions.terrain(p)
+    assert.ok(eta > 1 && eta < 1.2, kind + ' wall at ' + eta)
+  }
+})
+
+test('bracing the gunship catches the station pulse without draining boost', () => {
+  const g = new Battle(3, 'gunship')
+  const c = g.enemy,
+    p = g.player
+  for (const pt of c.points) if (pt.system === 'shield') breakMount(g, pt)
+  c.toWorld(new Vector3(0, 306, 522), p.p)
+  p.ttl = 12
+  p.invuln = 0
+  g.inputs.evade = true
+  g.flight.tick(STEP)
+  assert.equal(p.brace, BRACE_DURATION)
+  const e = g.encounter
+  e.pulseTime = 0.1
+  for (let frame = 0; frame < 90; frame++) {
+    e.tick(STEP)
+    p.brace -= STEP
+  }
+  assert.ok(e.radius > p.p.distanceTo(c.p))
+  assert.equal(p.shield, p.maxShield)
+  assert.equal(p.boost, 1)
 })

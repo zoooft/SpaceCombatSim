@@ -12,8 +12,8 @@ export function touchPanel(kind: ShipClass) {
     <div class="touch-system">${key('KeyP', 'Pause', 'pause', 'icon-only')}${key('Tab', 'Map')}${key('KeyC', 'Wing')}${key('KeyV', 'View')}${key('KeyG', 'Dock')}</div>
     <div id="flight-pad"><i></i></div>
     <div class="touch-power">${key('KeyW', '+')}${key('KeyS', '−')}</div>
-    <div class="touch-move">${key('ShiftLeft', 'Boost')}${key('Space', 'Brake')}${key('KeyE', 'Evade')}</div>
-    <div class="touch-lock">${key('KeyH', 'System')}${key('KeyT', 'Threat')}${key('KeyQ', 'Target')}</div>
+    <div class="touch-move">${key('ShiftLeft', 'Boost')}${key('Space', 'Brake')}${key('KeyE', kind === 'gunship' ? 'Brace' : 'Evade')}</div>
+    <div class="touch-lock">${key('KeyX', 'Priority')}${key('KeyH', 'System')}${key('KeyT', 'Threat')}${key('KeyQ', 'Target')}</div>
     <div class="touch-fire">${key('KeyK', ordnance[kind], 'secondary', 'alt-gun')}${key('KeyJ', 'Fire', 'target', 'main-gun')}</div>
     <div class="touch-ability">${key('KeyF', actionName[kind])}${kind === 'gunship' ? key('KeyR', 'Charge') : ''}</div>
   </section>`
@@ -31,7 +31,7 @@ export function updateTouch(root: Element, p: Craft) {
     label.textContent = text
     label.parentElement?.classList.toggle('recharging', !!hi)
   }
-  ability('KeyE', p.evadeCd, 'Evade')
+  ability('KeyE', p.evadeCd, p.kind === 'gunship' ? 'Brace' : 'Evade')
   ability('KeyF', p.specialCd, actionName[p.kind])
   if (p.kind === 'gunship') ability('KeyR', p.pulseCd, 'Charge')
 }

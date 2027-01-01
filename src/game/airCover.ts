@@ -3,6 +3,8 @@ import type { Battle } from './battle'
 import type { Hardpoint } from './capital'
 
 export const COVER_COST = 3
+export const BOMBER_REACH = 2950
+export const RELAY_REACH = 4530
 export const TALON_SLOTS = [7, 10, 14] as const
 export function talonName(u: Craft) {
   return u.slot === 7 ? 'Talon One' : u.slot === 10 ? 'Talon Two' : 'Talon Three'
@@ -26,6 +28,14 @@ export class AirCover {
   losses = 0
   downed = 0
   lastShot = -15
+  relays = 0
+  awaitingWing = false
+  get nextWave() {
+    return Math.max(0, this.sortieAt - this.b.time)
+  }
+  get untilShot() {
+    return Math.max(this.cooldown, this.nextStrike - this.b.time, 0)
+  }
   constructor(private readonly b: Battle) {
     this.sortieAt = b.level === 1 ? 32 : b.level === 4 ? 18 : 24
   }
@@ -135,19 +145,26 @@ export class AirCover {
     const t = this.target()
     if (!t) return
     let support: Craft | Hardpoint | null = g.atlas.find('battery')
+    // A full reserve buys a long-range launch against Harbinger. Pilots
+    // still need a living bomber within reach, even with six charges.
+    let relay = false
     if (!support) {
-      let best = 2950 ** 2
+      const extended = this.charge >= 2 * COVER_COST && t.cap.kind === 'dreadnought'
+      let best = (extended ? RELAY_REACH : BOMBER_REACH) ** 2
       for (const u of g.roster.teams[0]) {
         if (!u.alive || u.player || u.kind !== 'bomber') continue
         const d = u.p.distanceToSquared(t.p)
         if (d < best) {
           best = d
           support = u
+          relay = d > BOMBER_REACH ** 2
         }
       }
     }
+    this.awaitingWing = !support
     if (!support) return
-    this.charge -= COVER_COST
+    this.charge -= relay ? 2 * COVER_COST : COVER_COST
+    if (relay) this.relays++
     this.volleys++
     this.lastVolley = this.lastShot = g.time
     const capital = support.type === 'system'
@@ -155,7 +172,7 @@ export class AirCover {
     // Once the flagship shield is down, bombers can use shorter attack
     // runs on the naked deck. Killing threats keeps these salvos coming.
     this.refit = heavy ? 14 : 23
-    g.events.notice((capital ? 'Atlas' : 'Bomber') + ' salvo  ·  ' + t.name, 'reward')
+    g.events.notice((capital ? 'Atlas' : relay ? 'Long-range' : 'Bomber') + ' salvo  ·  ' + t.name, 'reward')
     if (this.volleys % 2) g.events.call(capital && this.volleys % 4 === 1 ? 'volley' : 'salvo')
     g.events.cue('salvo')
     g.events.fx('beam', support.p, capital ? 17 : 9, 0, t.p)

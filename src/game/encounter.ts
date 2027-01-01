@@ -146,8 +146,8 @@ export class Encounter {
         this.hitWave[u.slot] = this.wave
         c.toLocal(u.p, local)
         if (Math.abs(local.x) < 108 && Math.abs(local.z) < 631 && local.y > -22 && local.y < 215) continue
-        if (u.invuln > 0 || u.evadeTime > 0.08) {
-          if (u.player) g.events.notice('Pulse evaded', 'reward')
+        if (u.invuln > 0 || u.evadeTime > 0.08 || u.brace > 0) {
+          if (u.player) g.events.notice(u.brace > 0 ? 'Brace absorbed ion pulse' : 'Pulse evaded', 'reward')
           continue
         }
         if (u.shield > 0) g.hurtUnit(u, Math.min(42, u.shield), c.find('defense'), c.p, 'turret')

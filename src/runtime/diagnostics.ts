@@ -33,6 +33,8 @@ export function instruments(g: Game) {
       up: point.dot(p.up),
       forward: point.dot(p.dir),
       onscreen: g.hud.sight.targetVisible,
+      inGunRange: g.hud.sight.inGunRange,
+      pip: g.hud.sight.guideX < 0 ? null : [g.hud.sight.guideX, g.hud.sight.guideY],
     }
   }
   const snapshot = () => {
@@ -93,6 +95,9 @@ export function instruments(g: Game) {
                 .map((u) => ({ id: u.id, kind: u.kind, target: u.target?.id ?? null })),
               cover: {
                 charge: b.cover.charge,
+                relays: b.cover.relays,
+                awaitingWing: b.cover.awaitingWing,
+                nextWave: b.cover.nextWave,
                 salvos: b.cover.volleys,
                 cooldown: b.cover.cooldown,
                 power: b.cover.source,

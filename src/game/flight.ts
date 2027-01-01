@@ -3,7 +3,7 @@ import { FORWARD, RIGHT, UP, type Craft, type Target } from './actors'
 import { dotTarget, flightTime, visible } from './aim'
 import { Approach } from './approach'
 import type { Battle } from './battle'
-import { clamp, smooth, PERIMETER, BRACE_COOLDOWN, BRACE_DURATION } from './data'
+import { clamp, smooth, PERIMETER, DOCK_RADIUS, BRACE_COOLDOWN, BRACE_DURATION } from './data'
 import { lockRange } from './arsenal'
 
 const stepRotation = new Quaternion()
@@ -34,6 +34,7 @@ export class Flight {
   nearBay = false
   recall = 0
   focus = 0
+  readonly threatPos = new Vector3()
   incoming = 0
   tailing = 0
   warning = 0
@@ -325,7 +326,7 @@ export class Flight {
     const bay = g.atlas.bay
     const d = p.p.distanceTo(bay)
     this.nearBay = d < 270
-    if (d < 51 && p.ttl > 3) {
+    if (d < DOCK_RADIUS && p.ttl > 3) {
       g.dock()
       return
     }
@@ -359,8 +360,12 @@ export class Flight {
       if (m.target !== p || !m.tracking || m.team === p.team || m.life <= 0 || m.targetGen !== p.gen) continue
       this.incoming++
       const eta = flightTime(m.p, p.p, p.v, m.speed)
-      this.eta = Math.min(this.eta, Number.isFinite(eta) ? eta : m.p.distanceTo(p.p) / m.speed)
-      if (m.owner?.type === 'craft' && m.owner.gen === m.ownerGen) this.attacker = m.owner
+      const left = Number.isFinite(eta) ? eta : m.p.distanceTo(p.p) / m.speed
+      if (left < this.eta) {
+        this.eta = left
+        this.threatPos.copy(m.p)
+        this.attacker = m.owner?.type === 'craft' && m.owner.gen === m.ownerGen ? m.owner : null
+      }
     }
     let threat = 0
     this.tailing = 0
@@ -369,7 +374,10 @@ export class Flight {
         this.tailing++
         if (u.seeking > threat) {
           threat = u.seeking
-          if (!this.incoming) this.attacker = u
+          if (!this.incoming) {
+            this.attacker = u
+            this.threatPos.copy(u.p)
+          }
         }
       }
     this.warning = threat

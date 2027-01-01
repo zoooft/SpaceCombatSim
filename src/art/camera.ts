@@ -27,6 +27,7 @@ export class Chase {
   readonly up = new Vector3()
   readonly lagged = new Quaternion()
   private bank = 0
+  private axialRoll = 0
   private distance = 1
   private generation = -1
   private resetNeeded = true
@@ -74,7 +75,7 @@ export class Chase {
     this.bank =
       reset || steady ? 0 : lerp(this.bank, p.bank * (this.hidePilot ? 0.19 : 0.285), smooth(6.4, dt))
     cam.quaternion.copy(this.lagged)
-    cam.rotateZ(this.bank)
+    cam.rotateZ(this.bank + (this.hidePilot && !steady ? this.axialRoll : 0))
     if (this.rear) cam.rotateY(Math.PI)
     const boost = p.boosting ? 0.096 : 0.032
     const k = this.effects.shake
@@ -122,6 +123,7 @@ export class Chase {
       p.lastRoll === 0 && p.roll === 0
         ? 0
         : p.lastRoll + Math.atan2(Math.sin(p.roll - p.lastRoll), Math.cos(p.roll - p.lastRoll)) * a
+    this.axialRoll = roll
     this.ship.copy(this.facing).multiply(tiny.setFromAxisAngle(axis, lerp(p.lastBank, p.bank, a) + roll))
   }
   private cinematic(b: Battle, t: number) {

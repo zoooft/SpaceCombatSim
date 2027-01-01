@@ -71,6 +71,19 @@ export class BattleView {
     this.scene.add(effects.gas.mesh, effects.lights.mesh)
   }
   async init() {
+    // Portrait wingspans could leave both carriers outside a phone screen
+    // on launch. Choose a bearing once and leave steering to the pilot.
+    const b = this.battle,
+      p = b.player,
+      t = p.target
+    const aim = Math.min(0.84, Math.max(0, (1.17 - this.camera.aspect) * 1.43))
+    if (aim && t?.alive && b.time === 0) {
+      const along = p.p.clone().addScaledVector(p.dir, t.p.distanceTo(p.p)).lerp(t.p, aim)
+      const speed = p.v.length()
+      p.aimAt(along.x, along.y, along.z)
+      p.v.copy(p.dir).multiplyScalar(speed)
+      p.snapshot()
+    }
     await Promise.all([
       this.fleet.init(this.battle.caps),
       this.squadrons.prepare(this.battle.player.kind),

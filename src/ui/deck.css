@@ -546,7 +546,7 @@ kbd.long {
 }
 .touch-lock {
   right: 2.4vw;
-  top: 29%;
+  top: 34%;
 }
 .touch-fire {
   right: 2.41vw;
@@ -589,9 +589,11 @@ kbd.long {
   .touch-fire {
     bottom: 19%;
   }
-  .touch-lock {
+  .touch-deck .touch-lock {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
     top: auto;
-    bottom: 31%;
+    bottom: 35.3%;
   }
   .touch-ability,
   .touch-move {

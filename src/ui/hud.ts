@@ -10,6 +10,7 @@ import { Targeting } from './targeting'
 import { armament, flight, objectives } from './instruments'
 import { flightHint } from './guidance'
 import { tactical } from './tactical'
+import { navigation } from './navigation'
 
 const radio = body(16),
   tip = body(14),
@@ -26,6 +27,8 @@ const direction = new Vector3()
  * keep hit confirmation and warnings in sync with the physics timeline. */
 export class HUD extends Scope {
   private notices: Flash[] = Array.from({ length: 3 }, () => ({ msg: '', tone: 'normal', life: 0 }))
+  private salvo = 0
+  private striking = 0
   private hit = 0
   private kill = 0
   private injury = 0
@@ -39,7 +42,15 @@ export class HUD extends Scope {
   private help = ''
   readonly sight = new Targeting()
   reset() {
-    this.hit = this.kill = this.injury = this.critical = this.clock = this.lastHelp = 0
+    this.salvo =
+      this.striking =
+      this.hit =
+      this.kill =
+      this.injury =
+      this.critical =
+      this.clock =
+      this.lastHelp =
+        0
     this.lastLine = this.help = ''
     for (const f of this.notices) f.life = 0
   }
@@ -55,7 +66,12 @@ export class HUD extends Scope {
     last.msg = msg
     last.tone = tone
   }
-  confirm(kill: boolean) {
+  confirm(kill: boolean, amount: number, system: boolean) {
+    if (system) {
+      if (this.striking <= 0) this.salvo = 0
+      this.salvo += amount
+      this.striking = 0.56
+    }
     this.hit = 1
     if (kill) this.kill = 1
   }
@@ -66,6 +82,7 @@ export class HUD extends Scope {
   }
   tick(b: Battle, dt: number) {
     this.clock += dt
+    this.striking -= dt
     this.hit = Math.max(0, this.hit - dt * 6.51)
     this.kill = Math.max(0, this.kill - dt * 3.13)
     this.injury = Math.max(0, this.injury - dt * 2.51)
@@ -89,8 +106,16 @@ export class HUD extends Scope {
       return
     }
     this.edges(b)
-    if (view.chase.nose && !input.rear) this.canopy()
+    if (view.chase.nose && !input.rear) navigation(this, b)
     this.sight.draw(this, view, input, this.clock, this.hit, this.kill)
+    if (!input.rear && this.striking > 0 && b.player.overheat <= 0 && b.flight.terrainETA > 1.87) {
+      const amount = this.salvo
+      const label = amount < 0.1 ? '< 0.1' : amount < 10 ? amount.toFixed(1) : String(Math.round(amount))
+      const sy = this.sight.sy + 50
+      this.c.globalAlpha = clamp(this.striking * 5)
+      this.text(label + ' DMG', this.sight.sx, sy, sm, amount < 1 ? hot : bright, 'center', true)
+      this.c.globalAlpha = 1
+    }
     objectives(this, b, pad)
     flight(this, b)
     armament(this, b, pad)
@@ -98,35 +123,6 @@ export class HUD extends Scope {
     this.warnings(b, pad)
     this.tips(b, input)
     this.radio(audio, b)
-  }
-  private canopy() {
-    const y = this.h,
-      c = this.c
-    for (let i = 0; i < 2; i++) {
-      c.save()
-      if (i) {
-        c.translate(this.w, 0)
-        c.scale(-1, 1)
-      }
-      c.beginPath()
-      c.moveTo(0, y * 0.34)
-      c.lineTo(this.w * 0.037, y * 0.72)
-      c.lineTo(this.w * 0.18, y * 0.847)
-      c.lineTo(this.w * 0.263, y * 0.917)
-      c.lineTo(this.w * 0.33, y * 0.938)
-      c.lineTo(this.w * 0.37, y)
-      c.lineTo(0, y)
-      c.closePath()
-      c.fillStyle = '#040b14de'
-      c.fill()
-      c.strokeStyle = '#416278'
-      c.lineWidth = 3.4
-      c.stroke()
-      this.line(this.w * 0.063, y * 0.762, this.w * 0.19, y * 0.88, '#0b263f', 12)
-      this.line(this.w * 0.063, y * 0.762, this.w * 0.17, y * 0.861, '#3688a9', 1.85)
-      this.line(this.w * 0.34, y * 0.975, this.w * 0.44, y * 0.975, line, 2)
-      c.restore()
-    }
   }
   private edges(b: Battle) {
     const k = this.injury,
@@ -158,18 +154,36 @@ export class HUD extends Scope {
       hue = red,
       detail = ''
     const minimal = this.touch || this.small
-    const evade = this.touch ? 'EVADE' : pad ? 'A   EVADE' : 'E   EVADE'
+    const heavy = p.kind === 'gunship'
+    const evade = (this.touch ? '' : pad ? 'A   ' : 'E   ') + (heavy ? 'BRACE' : 'EVADE')
+    const etaHit = f.terrainETA
+    if (etaHit <= 1.87 && !f.outOfBounds) {
+      const danger = etaHit < 1.12
+      const color = danger ? (this.clock % 0.304 < 0.22 ? red : '#ffa984') : hot
+      const x = this.sight.sx,
+        y = this.sight.sy + 67
+      const msg = (danger ? 'PULL UP' : 'HULL AHEAD') + '   ' + etaHit.toFixed(1) + 's'
+      this.slant(x - 84, y - 13, 168, 26, dark, 7)
+      this.text(msg, x, y, md, color, 'center')
+      for (let sign = -1; sign < 2; sign += 2) {
+        for (let i = 0; i < (danger ? 2 : 1); i++) {
+          const u = x + (93 + i * 10) * sign
+          this.line(u, y - 6, u + 7 * sign, y, color, 2.4)
+          this.line(u + 7 * sign, y, u, y + 6, color, 2.4)
+        }
+      }
+    }
     if (f.outOfBounds) {
       title = 'RETURNING TO COMBAT'
     } else if (f.recall > 0) {
       title = 'RETURN TO ATLAS'
       hue = cool
     } else if (f.incoming > 0) {
-      title = 'MISSILE INBOUND'
+      title = f.incoming > 1 ? f.incoming + ' MISSILES INBOUND' : 'MISSILE INBOUND'
       detail =
         (Math.ceil(f.eta * 10) * 0.1).toFixed(1) +
         's   /   ' +
-        (p.evadeCd > 0 ? 'BREAK LINE OF SIGHT' : evade)
+        (p.brace > f.eta ? 'BRACED' : p.evadeCd > 0 ? 'BREAK LINE OF SIGHT' : evade)
     } else if (f.warning > 0.07) {
       title = 'ENEMY LOCK'
       hue = hot
@@ -177,7 +191,16 @@ export class HUD extends Scope {
       const eta = Math.max(0, b.encounter.pulseETA)
       title = 'ION PULSE   ' + eta.toFixed(1) + 's'
       hue = eta < 0.72 ? hot : '#dbafff'
-      detail = p.evadeCd > eta ? 'SHELTER IN THE TRENCH' : eta < 0.72 ? evade + ' NOW' : 'TIME YOUR EVADE'
+      detail =
+        p.brace > eta
+          ? 'BRACED'
+          : p.evadeCd > eta
+            ? 'SHELTER IN THE TRENCH'
+            : eta < (heavy ? 1.6 : 0.72)
+              ? evade + ' NOW'
+              : heavy
+                ? 'TIME YOUR BRACE'
+                : 'TIME YOUR EVADE'
     } else if (b.encounter.charging && b.encounter.lanceTime < 4.5) {
       title = 'LANCE CHARGING'
       detail = 'DISABLE THE BRIDGE'
@@ -196,12 +219,34 @@ export class HUD extends Scope {
       hue = mint
     }
     if (!title) return
-    const y = this.cy - (minimal ? this.h * 0.244 : this.h * 0.226)
+    const threat = title === 'ENEMY LOCK' || (f.incoming > 0 && title.endsWith('INBOUND'))
+    if (threat) {
+      direction.subVectors(f.threatPos, p.p).normalize()
+      const right = direction.dot(p.right),
+        up = direction.dot(p.up),
+        forward = direction.dot(p.dir)
+      const a =
+        right * right + up * up < 0.007 ? Math.PI * (forward < 0 ? 0.5 : -0.5) : Math.atan2(-up, right)
+      const x = this.sight.sx,
+        y = this.sight.sy
+      const r = forward < -0.35 ? 143 : 125
+      const tone = f.incoming ? red : hot
+      this.arc(x, y, r, dark, 6.25, a - 0.21, a + 0.21)
+      this.arc(x, y, r, tone, 3.5, a - 0.21, a + 0.21)
+      const px = x + (r + 13) * Math.cos(a),
+        py = y + (r + 13) * Math.sin(a)
+      this.line(px, py, x + r * Math.cos(a - 0.064), y + r * Math.sin(a - 0.064), tone, 3.35)
+      this.line(px, py, x + r * Math.cos(a + 0.064), y + r * Math.sin(a + 0.064), tone, 3.35)
+      if (!minimal && forward < -0.58) {
+        this.text('AFT', px + 21 * Math.cos(a), py + 15 * Math.sin(a), sm, tone, 'center', true)
+      }
+    }
+    const y = this.cy - (minimal ? this.h * 0.237 : this.h * 0.226)
     const width = Math.max(179, title.length * 11 + 28, detail.length * 7.8)
     this.slant(this.cx - width / 2, y - 16, width, detail || f.recall || f.warning ? 54 : 34, area)
     this.text(title, this.cx, y + 2, warning, hue, 'center')
     if (detail) this.text(detail, this.cx, y + 24, sm, bright, 'center')
-    if (f.recall || (f.warning > 0.07 && !f.incoming)) {
+    if (f.recall || (title === 'ENEMY LOCK' && f.warning > 0.07 && !f.incoming)) {
       this.rect(this.cx - width * 0.41, y + 24, width * 0.82, 4, line)
       this.rect(
         this.cx - width * 0.41,
@@ -211,7 +256,7 @@ export class HUD extends Scope {
         hue,
       )
     }
-    if (f.incoming) {
+    if (threat && f.incoming) {
       const color = this.clock % 0.37 < 0.22 ? red : '#ffbaa4'
       this.line(this.cx - width * 0.5, y - 12, this.cx - width * 0.5, y + 31, color, 3)
       this.line(this.cx + width * 0.5, y - 12, this.cx + width * 0.5, y + 31, color, 3)
@@ -237,7 +282,15 @@ export class HUD extends Scope {
     }
     this.c.globalAlpha = 1
     if (!this.touch && b.highAlert > 0) {
-      this.text('DEFEND ATLAS', this.w - this.edge, 172, md, red, 'right', true)
+      this.text(
+        'DEFEND ATLAS',
+        this.w - this.edge,
+        this.small ? 155 : b.level === 2 ? 211 : 188,
+        md,
+        red,
+        'right',
+        true,
+      )
     }
   }
   private tips(b: Battle, input: PilotInput) {
@@ -264,7 +317,7 @@ export class HUD extends Scope {
     const space =
       this.narrow || this.touch
         ? this.w - 56
-        : Math.min(701, this.w - (this.w > 1275 && this.h > 716 ? 926 : 735))
+        : Math.min(701, this.w - (this.w > 1275 && this.h > 716 ? 919 : 735))
     const allowed = yTarget ? this.w * 0.83 : Math.max(320, space)
     const width = Math.min(allowed, this.lineWidth + 46)
     const y =
@@ -274,7 +327,8 @@ export class HUD extends Scope {
         : this.narrow
           ? this.h - 205
           : this.h - (this.small ? 74 : 97))
-    const x = this.cx
+    const radar = !yTarget && !this.touch && this.w > 1275 && this.h > 716
+    const x = radar ? Math.max(this.cx, this.edge + 454 + width * 0.5) : this.cx
     const wrap = this.lineWidth + 29 > allowed && this.narrow
     this.slant(x - width * 0.5, y - 28, width, wrap ? 81 : 59, area, 12)
     this.text(audio.speaker, x, y - 12, sm, cool, 'center')

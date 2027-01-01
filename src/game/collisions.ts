@@ -3,7 +3,7 @@ import { sphereCast } from './aim'
 import type { Craft } from './actors'
 import type { Battle } from './battle'
 import type { Capital } from './capital'
-import { clamp, type ShipClass } from './data'
+import { clamp, DOCK_RADIUS, type ShipClass } from './data'
 
 const mass: Record<ShipClass, number> = { interceptor: 0.68, strike: 1, bomber: 2.1, gunship: 5.4 }
 const n = new Vector3(),
@@ -57,6 +57,16 @@ export class Collisions {
       if (!c.active || u.p.distanceToSquared(c.p) > (c.bound + speed * horizon + 60) ** 2) continue
       step.subVectors(u.v, this.velocity(c, u.p)).multiplyScalar(horizon)
       const f = this.contact(c, u.p, step, u.radius * 0.86)
+      // An aligned landing reaches the blue gate before the hangar wall.
+      // A missed approach still gets the same collision alert as any hull.
+      if (
+        f <= 1 &&
+        c === this.b.atlas &&
+        u.player &&
+        u.ttl > 3 &&
+        sphereCast(u.p, step, c.bay, DOCK_RADIUS) < f
+      )
+        continue
       if (f <= 1 && -step.dot(n) > horizon * 21) eta = Math.min(eta, f * horizon)
     }
     return eta
