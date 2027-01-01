@@ -133,16 +133,16 @@ export class Roster {
     u.home=cap
     const rand=this.rng
     if(u.player) {
-      if(opening)u.p.set(0,115,893)
+      if(opening)u.p.set(0,this.level===3?267:this.level===4?195:199,893)
       else u.p.set(cap.p.x,cap.p.y+101,cap.p.z-455)
-      u.aimAt(0,this.level===2?75:77,-540)
+      u.aimAt(0,this.level===3?27:40,-540)
     }else if(opening){
       // Both sides are already on sortie when the player leaves the deck.
       const row=Math.floor((i+2)/4)
       const lane=((i%4)-1.5)
       if(ally) {
         u.p.set(lane*(row?161:96)+(rand()-.5)*60,86+rand()*164-71,832-row*141-rand()*94)
-        if(i===1||i===2)u.p.set(i===1?-45:53,116+i*5,831-i*8)
+        if(i===1||i===2)u.p.set(i===1?-61:68,this.player.p.y+15+i*8,843-i*8)
         u.aimAt((rand()-.5)*590,50+rand()*116,-692)
       }else{
         u.p.set(lane*244+(rand()-.5)*146,99+rand()*299-85,-298+row*83+rand()*91)
@@ -168,6 +168,7 @@ export class Roster {
         u.aimAt(rand()*590-295,141+rand()*191,865)
       }
     }
+    u.snapshot()
     u.v.copy(u.dir).multiplyScalar(u.spec.speed*(u.player?.72:.74+rand()*.15))
     u.decision=rand()*.35
     u.fireCd=rand()*.77

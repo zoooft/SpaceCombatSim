@@ -1,0 +1,251 @@
+import {
+  Color, Frustum, Mesh, Object3D, Quaternion, type Scene, ShaderMaterial, Sphere,
+  SphereGeometry, Vector3, type PerspectiveCamera,
+} from 'three'
+import type { Battle } from '../game/battle'
+import type { Craft } from '../game/actors'
+import { classes, clamp, lerp, type ShipClass } from '../game/data'
+import { Batch } from './batches'
+import type { Chase } from './camera'
+import type { Airframe } from './fighters'
+import { Foundry, lit, metal } from './foundry'
+import type { Airframes } from './library'
+import type { Lights } from './light'
+import { barrierShader } from './materials'
+
+const at=new Vector3(),q=new Quaternion(),end=new Vector3()
+const tint=new Color(),obj=new Object3D(),temp=new Sphere()
+const shieldBall=new SphereGeometry(1,24,16)
+
+function droneFrame(){
+  const f=new Foundry(2)
+  f.loft([[-1.82,0,0,.69,.66],[-.39,0,0,1.05,.87],[1.07,0,0,.76,.66]],0xdce2ed,metal(0x293040),metal(0x141d2d))
+  f.mirror(()=>{
+    f.deck(.851,0,.45,1.23,.217,.62,0xed6210,0x47515f)
+    f.lathe(1.22,.014,[[-.64,.14],[.24,.35],[1.16,.27]],[0xa8bdd6,metal(0x354456),lit(0x79ffe4)],7)
+  })
+  f.deck(0,.43,-.48,.76,.085,.65,lit(0x3fffe4))
+  return f.compile()
+}
+
+interface Squadron {
+  near:Batch
+  far:Batch
+  close:Airframe
+  distant:Airframe
+}
+const droneGeo=droneFrame()
+
+/** A ribbon records a small number of recent world-space samples. A respawn
+ * invalidates its generation so trails can never bridge destroyed craft. */
+class Ribbon {
+  private generation=0
+  private history=Array.from({length:8},()=>new Vector3())
+  private idx=0
+  private at=0
+  sample(p:Craft,time:number) {
+    if(p.gen!==this.generation||time-this.at>.19){
+      this.generation=p.gen
+      this.idx=0
+      for(let i=0;i<8;i++)this.history[i].copy(p.p).addScaledVector(p.v,-.061*i)
+      this.at=time
+    }
+    if(time-this.at<.058)return
+    this.idx=(this.idx+7)&7
+    this.history[this.idx].copy(p.p)
+    this.at=time
+  }
+  draw(start:Vector3,l:Lights,color:number,r:number,power:number) {
+    let prev=start
+    for(let j=1;j<8;j++){
+      const next=this.history[(this.idx+j)&7]
+      const k=(8-j)*.125
+      l.draw(8,prev,next,r*(.65+k),r*(.50+k),color,power*k*k)
+      prev=next
+    }
+  }
+}
+
+export class Squadrons {
+  private list:Batch[]=[]
+  private wings:Record<ShipClass,Squadron>[]=[]
+  private drones:Batch
+  private hero=new Mesh()
+  private flagship=new Mesh(shieldBall,barrierShader())
+  private frames={} as Partial<Record<ShipClass,Mesh>>
+  private ribbons=Array.from({length:40},()=>new Ribbon())
+  visible=0
+  constructor(readonly library:Airframes,readonly scene:Scene){
+    for(let i=0;i<2;i++){
+      const fleet={} as Record<ShipClass,Squadron>
+      for(const kind of classes){
+        const close=library.get(kind,i===0?0:1,1)
+        const distant=library.get(kind,i===0?0:1,0)
+        const near=new Batch(scene,close.mesh,library.paint.hull,20,true)
+        const far=new Batch(scene,distant.mesh,library.paint.hull,20,true)
+        this.list.push(near,far)
+        fleet[kind]={near,far,close,distant}
+      }
+      this.wings.push(fleet)
+    }
+    this.drones=new Batch(scene,droneGeo,library.paint.hull,2)
+    this.list.push(this.drones)
+    this.flagship.renderOrder=2
+    this.hero.visible=this.flagship.visible=false
+    scene.add(this.hero,this.flagship)
+  }
+  async prepare(kind:ShipClass){
+    this.frames[kind]=await this.library.hero(kind)
+  }
+  frame(game:Battle,cam:PerspectiveCamera,chase:Chase,f:Frustum,l:Lights,t:number,alpha:number,lite:boolean){
+    for(const b of this.list)b.begin()
+    this.visible=0
+    this.hero.visible=this.flagship.visible=false
+    if(game.controlsEnabled){
+      for(const u of game.units){
+        if(!u.alive)continue
+        if(u.player){
+          this.pilot(game,chase,l,t,lite)
+          continue
+        }
+        temp.center.lerpVectors(u.previous,u.p,alpha)
+        temp.radius=3*u.radius
+        const ribbon=this.ribbons[u.id]
+        if(!lite)ribbon.sample(u,game.time)
+        if(!f.intersectsSphere(temp))continue
+        this.visible++
+        this.aircraft(u,temp.center.distanceToSquared(cam.position),l,t,ribbon,alpha,lite)
+      }
+      this.bolts(game,f,l,alpha,lite)
+    }
+    for(const b of this.list)b.end()
+  }
+  private pilot(g:Battle,chase:Chase,l:Lights,t:number,lite:boolean) {
+    const p=g.player
+    const hero=this.hero
+    const {kind}=p
+    const high=this.frames[kind]
+    const active=p.overdrive>0||g.flight.skim
+    if(!chase.hidePilot){
+      hero.visible=true
+      const frame=this.library.get(kind,0,high&&!lite?2:1)
+      hero.geometry=frame.mesh
+      hero.material=high&&!lite?high.material:this.library.paint.hull
+      if(high&&!lite) {
+        const paint=hero.material as ShaderMaterial
+        paint.uniforms.power.value=active?1.9:p.boosting?1.5:1.08
+        paint.uniforms.damage.value=p.flash*.49
+      }
+      hero.position.copy(chase.origin)
+      hero.quaternion.copy(chase.ship)
+      hero.updateMatrixWorld()
+      const power=clamp(p.v.length()/p.spec.speed,.26,1.8)
+      l.engines(frame,hero,t,power,p.team===1,true,p.boosting?10:0)
+      if(active||p.fired)for(const gun of frame.guns){
+        at.set(...gun).applyMatrix4(hero.matrixWorld)
+        l.glow(at,active?2.01:1.12,active?0x26ffcb:0x10b7ff,active?.78:.53)
+      }
+      if(g.flight.skim) {
+        l.glow(p.p,p.radius*1.57,0x6cedff,.28)
+        l.flare(p.p,p.radius*2.45,0x72f7ff,.49)
+      }
+      const ball=this.flagship
+      ball.visible=p.shieldFlash>.014||p.invuln>0&&p.ttl>.21||p.fieldCd>1
+      if(ball.visible){
+        ball.position.copy(chase.origin)
+        ball.scale.set(1.36,.77,1.52).multiplyScalar(p.radius)
+        ball.quaternion.copy(chase.ship)
+        const uniforms=ball.material.uniforms
+        uniforms.time.value=t
+        uniforms.pulse.value=p.shieldFlash
+        uniforms.impact.value.copy(p.lastHitDir).applyQuaternion(q.copy(chase.ship).invert())
+        uniforms.strength.value=p.shieldFlash>.01?.92:p.fieldCd>1?.52:.31
+        uniforms.tint.value.set(.09,p.fieldCd>1?1:.66,1)
+      }
+    }
+    if(g.has('drones'))for(let i=0;i<2;i++){
+      const a=t*1.31+Math.PI*i
+      const r=p.radius*1.83
+      obj.position.set(Math.cos(a)*r,Math.sin(a)*r*.39+1.6,Math.sin(a)*r*.78)
+        .applyQuaternion(chase.ship).add(chase.origin)
+      obj.quaternion.copy(chase.ship)
+      obj.rotateZ(.32*Math.sin(a))
+      obj.updateMatrixWorld()
+      this.drones.push(obj.matrixWorld)
+      for(let side=-1;side<=1;side+=2){
+        at.set(1.22*side,.01,1.14).applyMatrix4(obj.matrixWorld)
+        end.set(1.22*side,.01,4.43).applyMatrix4(obj.matrixWorld)
+        l.glow(at,1.21,0x13ffc7,.84)
+        l.draw(3,at,end,.42,.13,0x19ffd8,1.4)
+      }
+    }
+  }
+  private aircraft(u:Craft,d2:number,l:Lights,t:number,ribbon:Ribbon,alpha:number,lite:boolean){
+    const detail=d2<(lite?95:206)**2*(u.kind==='gunship'?2.89:1)
+    const wing=this.wings[u.team][u.kind]
+    const batch=detail?wing.near:wing.far
+    const frame=detail?wing.close:wing.distant
+    const color=u.team?0xff1d32:0x18c2ff
+    obj.position.copy(temp.center)
+    obj.quaternion.slerpQuaternions(u.previousQ,u.q,alpha)
+    obj.rotateZ(lerp(u.lastBank,u.bank,alpha)+u.roll)
+    obj.updateMatrixWorld()
+    const brightness=1+u.flash*1.61+(u.overdrive>0?.37:0)
+    tint.setRGB(brightness,brightness,brightness)
+    if(u.ace)tint.setRGB(brightness*1.44,brightness*.91,brightness*.82)
+    batch.push(obj.matrixWorld,tint)
+    if(d2<930*930) {
+      l.engines(frame,obj,t,u.throttle,!!u.team,detail,detail?16:0)
+    }
+    const fwd=u.kind==='gunship'?11:6
+    at.set(0,0,fwd).applyMatrix4(obj.matrixWorld)
+    if(!lite&&d2<940**2)ribbon.draw(at,l,color,u.radius*.131,u.boosting?.78:.51)
+    else {
+      end.copy(at).addScaledVector(u.v,-.31)
+      l.draw(4,at,end,u.radius*.38,u.radius*.18,color,.67)
+    }
+    l.glow(at,u.radius*(d2>760**2?2.2:.93),color,.67)
+    if(u.shieldFlash>0){
+      l.ring(obj.position,u.radius*(1.98-.65*u.shieldFlash),color,u.shieldFlash*.64)
+      l.glow(obj.position,u.radius*2.45,color,.71*u.shieldFlash)
+    }
+    if(u.overdrive>0||u.fieldCd>1)l.glow(obj.position,u.radius*2.54,u.team?0xff5a34:0x4fffc8,.38)
+    if(u.fired){
+      at.set(0,.1,-fwd).applyMatrix4(obj.matrixWorld)
+      l.hot(at,u.radius*.74,color,.98)
+    }
+  }
+  private bolts(b:Battle,f:Frustum,l:Lights,alpha:number,lite:boolean) {
+    for(const m of b.ordnance.active){
+      if(!m.active)continue
+      const mode=m.mode
+      const laser=mode==='laser'||mode==='turret'||mode==='lance'||mode==='ion'
+      temp.center.lerpVectors(m.prev,m.p,alpha)
+      temp.radius=laser?51:84
+      if(!f.intersectsSphere(temp))continue
+      const origin=temp.center
+      const w=m.size
+      const color=m.team?(laser?0xff2939:0xff7041):(mode==='ion'?0x4effdd:laser?0x24caff:0x94e7ff)
+      if(laser){
+        const time=m.player?.029:.038
+        end.copy(origin).addScaledVector(m.v,-Math.min(time,m.age))
+        l.draw(2,origin,end,w,w*.8,color,1.22)
+        if(!lite||m.player)l.draw(2,origin,end,w*3.21,w*2.73,color,.25)
+        if(mode==='lance')l.hot(origin,8.7,0xffffff,1.3)
+      }else{
+        const flak=mode==='flak'
+        end.copy(origin).addScaledVector(m.v,-Math.min(flak?.071:.17,m.age))
+        l.draw(4,origin,end,w*2.12,w*.88,color,1.18)
+        l.hot(origin,w*1.87,color,1.36)
+        l.glow(origin,w*4.8,color,flak?.52:.73)
+        if(!lite&&!flak)l.flare(origin,w*6.56,color,.81)
+      }
+    }
+  }
+  dispose(){
+    for(const batch of this.list)batch.dispose()
+    this.flagship.material.dispose()
+    this.hero.removeFromParent()
+    this.flagship.removeFromParent()
+  }
+}

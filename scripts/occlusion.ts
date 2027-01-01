@@ -7,12 +7,16 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { BufferGeometry, Vector3 } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { Shipyard } from '../src/art/shipyard'
+import { sector } from '../src/game/capital'
 import { makeCraft } from '../src/art/fighters'
-import { classes, type ShipClass } from '../src/game/data'
+import { classes } from '../src/game/data'
 
-const size=1024
+const capital=process.argv.includes('fleet')
+const size=capital?1536:1024
 const N=size*size
-const depthSize=1024
+const depthSize=capital?2048:1024
 const file='public/textures/'
 mkdirSync(file,{recursive:true})
 mkdirSync('.cache',{recursive:true})
@@ -58,13 +62,15 @@ function layout(mesh:BufferGeometry,scale:number) {
   return result
 }
 
-function bake(kind:ShipClass) {
-  const mesh=makeCraft(kind,0,2).mesh
+function bake(kind:string,mesh:BufferGeometry) {
   const p=mesh.getAttribute('position')
   const norm=mesh.getAttribute('normal')
-  let scale=42
+  let scale=capital?1.04:42
   let uv=layout(mesh,scale)
-  while(!uv&&scale>2)uv=layout(mesh,--scale)
+  while(!uv&&scale>.1) {
+    scale-=capital?.02:1
+    uv=layout(mesh,scale)
+  }
   if(!uv)throw Error('Atlas overflow')
   console.log(kind,scale,'texels / m',p.count/3,'triangles')
   writeFileSync(file+kind+'.uv',Buffer.from(uv.buffer))
@@ -114,7 +120,8 @@ function bake(kind:ShipClass) {
   const blocked=new Float32Array(N),weights=new Float32Array(N)
   const half=depthSize/2
   const density=half/(mesh.boundingSphere!.radius*1.13)
-  const steps=144
+  const steps=capital?112:144
+  const radius=capital?mesh.boundingSphere!.radius/11:1
   raster(Float32Array.from(uv,k=>k*size/65535),2,size,'atlas')
   console.log(indices.length,'visible texels')
   for(let k=0;k<steps;k++){
@@ -138,7 +145,7 @@ function bake(kind:ShipClass) {
       const sx=(half+x*u.x+y*u.y+z*u.z)|0,sy=(half+x*v.x+y*v.y+z*v.z)|0
       const d=depth[sx+sy*depthSize]-(x*ray.x+y*ray.y+z*ray.z)
       weights[i]+=w
-      if(d>.012+.016/w)blocked[i]+=w/(1+.11*d)
+      if(d>radius*(.012+.016/w))blocked[i]+=w/(1+.11*d/radius)
     }
   }
   const pixels=new Uint8Array(N)
@@ -161,5 +168,17 @@ function bake(kind:ShipClass) {
   writeFileSync(pgm,Buffer.concat([Buffer.from('P5\n'+size+' '+size+'\n255\n'),pixels]))
   execFileSync('convert',[pgm,'-quality','91',file+kind+'-ao.webp'])
 }
-for(const kind of classes) if(process.argv.length<3 || process.argv.includes(kind)) bake(kind)
+if(capital) {
+  const yard=new Shipyard()
+  for(const cap of [...sector(1), sector(2)[1],sector(3)[1]]){
+    if(process.argv.length>3&&!process.argv.includes(cap.kind))continue
+    const halves=yard.hull(cap)
+    const mesh=mergeGeometries(halves)
+    mesh.userData.polygons=halves.flatMap(half=>half.userData.polygons)
+    mesh.computeBoundingSphere()
+    bake(cap.kind,mesh)
+  }
+} else {
+  for(const kind of classes) if(process.argv.length<3 || process.argv.includes(kind)) bake(kind,makeCraft(kind,0,2).mesh)
+}
 

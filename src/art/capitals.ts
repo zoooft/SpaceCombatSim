@@ -1,0 +1,209 @@
+import {
+  type BufferGeometry, Color, Frustum, Group, Matrix4, Mesh, Scene, ShaderMaterial, Sphere, SphereGeometry,
+  Vector3,
+} from 'three'
+import type { Capital, Hardpoint, HullType } from '../game/capital'
+import { clamp } from '../game/data'
+import { Batch } from './batches'
+import { coating } from './library'
+import { barrierShader, type PaintShop } from './materials'
+import { Shipyard, type Part } from './shipyard'
+import type { Lights } from './light'
+
+const at=new Vector3(), tip=new Vector3(),center=new Vector3()
+const socket=new Matrix4(),mat=new Matrix4()
+const temp=new Sphere()
+const color=new Color()
+const sphere=new SphereGeometry(1,44,26)
+const kinds:Part[]=['shield','engine','core','armor','bridge','battery','defense','hangar','wreck']
+type Racks=Record<Part,Batch>
+interface Display {
+  c:Capital
+  group:Group
+  halves:Mesh<BufferGeometry,ShaderMaterial>[]
+  skin:ShaderMaterial
+  bubble:Mesh<SphereGeometry,ShaderMaterial>
+}
+
+/** Long-lived plated hulls. Two identical fleet carriers share one atlas. */
+export class Capitals {
+  private surfaces=new Map<HullType,Promise<ShaderMaterial>>()
+  readonly yard=new Shipyard()
+  constructor(readonly paint:PaintShop){}
+  plated(c:Capital){
+    let result=this.surfaces.get(c.kind)
+    if(!result){
+      result=coating(this.paint,c.kind,this.yard.hull(c))
+      this.surfaces.set(c.kind,result)
+    }
+    return result
+  }
+}
+
+export class Formation {
+  readonly displays:Display[]=[]
+  private racks:Racks[]=[]
+  private batches:Batch[]=[]
+  constructor(readonly library:Capitals,readonly scene:Scene) {}
+  async init(fleet:Capital[]){
+    const caps=this.library
+    for(let team=0;team<2;team++) {
+      const racks={} as Racks
+      for(const kind of kinds) {
+        const geo=caps.yard.part(kind,team?1:0)
+        racks[kind]=new Batch(this.scene,geo,caps.paint.hull,36,true)
+        this.batches.push(racks[kind])
+      }
+      this.racks[team]=racks
+    }
+    for(const c of fleet){
+      const group=new Group()
+      const halves=caps.yard.hull(c).map(geo=>new Mesh(geo,caps.paint.hull))
+      const bubble=new Mesh(sphere,barrierShader())
+      bubble.renderOrder=1
+      bubble.scale.copy(c.shieldSize)
+      bubble.material.uniforms.tint.value.set(c.team?1:.085,c.team?.15:.64,c.team?.21:1)
+      group.add(...halves,bubble)
+      this.displays.push({c,group,halves,bubble,skin:caps.paint.hull})
+      this.scene.add(group)
+    }
+    await Promise.all(this.displays.map(async d=>{
+      const skin=await caps.plated(d.c)
+      d.skin=skin
+    }))
+  }
+  frame(t:number,frustum:Frustum,lights:Lights,lite=false){
+    for(const b of this.batches)b.begin()
+    for(const d of this.displays){
+      const {group,c,bubble,halves}=d
+      temp.center.copy(c.p)
+      temp.radius=c.bound
+      group.visible=c.visible&&(!!c.jump||!!c.sinking||frustum.intersectsSphere(temp))
+      if(!group.visible)continue
+      group.position.copy(c.p)
+      group.rotation.y=c.yaw
+      if(c.jump)this.warp(c,group,lights)
+      if(c.sinking){
+        const s=c.sinking
+        const crack=.017*s+.17*clamp((s-2.3)/3)
+        for(let i=0;i<2;i++){
+          const sign=i*2-1
+          halves[i].position.set(crack*c.bound*.58*sign,-s*s*(i?9:5),sign*crack*c.bound)
+          halves[i].rotation.set(-sign*crack*.93,sign*crack*.79,crack*(i?1.69:-1.42))
+          halves[i].scale.setScalar(1-.64*clamp((s-3.11)/3)**2)
+        }
+      }
+      for(const h of halves)h.material=lite?this.library.paint.hull:d.skin
+      group.updateMatrixWorld()
+      const flux=bubble.material.uniforms
+      bubble.visible=(c.shield>0||c.warded)&&!c.sinking&&!c.jump
+      if(bubble.visible){
+        flux.time.value=t
+        flux.strength.value=(c.warded?.53:.75+.25*c.shield/c.maxShield)*(lite?.64:1)
+        flux.pulse.value=c.shieldFlash
+        flux.impact.value.copy(c.impact)
+      }
+      for(const p of c.points){
+        temp.center.copy(p.p)
+        temp.radius=p.radius*2
+        if(c.sinking>3.01||!(c.sinking||c.jump)&&!frustum.intersectsSphere(temp))continue
+        this.part(p,d,t,lights)
+      }
+    }
+    for(const b of this.batches)b.end()
+  }
+  private part(p:Hardpoint,d:Display,t:number,lights:Lights) {
+    const c=p.cap,x=p.local
+    const type:Part=p.hp<=0?'wreck':p.system==='core'&&!c.coreOpen?'armor':p.system
+    const r=p.radius
+    const friendly=!p.team||p.hacked>0
+    const beam=friendly?0x00cdff:0xff311c
+    const flare=friendly?0x59fcff:0xff7133
+    const half=d.halves[x.x>0||x.x===0&&x.z>0?1:0]
+    let yaw=p.bearing
+    if(type==='battery')yaw=Math.atan2(p.p.x,p.p.z-1390)-c.yaw+(p.team?0:Math.PI)
+    if(type==='hangar')yaw=c.station?Math.PI:c.kind==='corvette'||c.kind==='dreadnought'?Math.PI/2:0
+    socket.makeRotationY(yaw).scale(at.setScalar(r)).setPosition(x)
+    mat.multiplyMatrices(half.matrixWorld,socket)
+    const tint=1+p.flash*.78
+    color.setRGB(tint,tint,tint)
+    if(p.hacked>0)color.setRGB(.51,1.79,1.84)
+    this.racks[c.team][type].push(mat,color)
+    if(c.sinking)return
+    switch(type){
+      case 'shield': {
+        center.set(0,.54,0).applyMatrix4(mat)
+        lights.glow(center,r*2.22,beam,.78+.16*Math.sin(t*6.5+p.id))
+        lights.flare(center,r*3.06,flare,.74)
+        if(c.shieldFlash>.02&&p.flash>0)lights.ring(center,r*(2-p.flash),flare,p.flash)
+        break
+      }
+      case 'engine':{
+        const jump=clamp(c.jump*.4)
+        for(let j=-1;j<=1;j+=2) {
+          at.set(j*.68,.46,.37).applyMatrix4(mat)
+          tip.set(j*.68,.46,2.86+jump*12).applyMatrix4(mat)
+          lights.glow(at,r*(2.17+jump),jump>.2?0x71aaff:beam,1.3)
+          lights.hot(at,r*1.04,flare,1.37)
+          lights.draw(3,at,tip,r*.79,r*.23,jump>.2?0x8ddaff:beam,1+jump)
+          at.set(j*.68,-.46,.32).applyMatrix4(mat)
+          tip.set(j*.68,-.46,1.47+jump*9).applyMatrix4(mat)
+          lights.glow(at,r*1.6,beam,1)
+          lights.draw(3,at,tip,r*.54,r*.16,beam,1.31)
+        }
+        break
+      }
+      case 'core':{
+        at.set(0,.87,0).applyMatrix4(mat)
+        lights.glow(at,r*2.74,0xff6024,1.11+.29*Math.sin(t*13))
+        lights.flare(at,r*5.4,0xffbe54,1.27)
+        lights.hot(at,r*.81,0xffefae,1.4)
+        break
+      }
+      case 'battery':
+        if(p.charge>0){
+          at.set(0,.47,-1.41).applyMatrix4(mat)
+          lights.glow(at,r*2.7,beam,2*p.charge)
+          lights.hot(at,r*.96,flare,p.charge)
+          lights.ring(at,r*(2-p.charge*1.29),flare,p.charge)
+        }
+        break
+      case 'wreck': {
+        const k=t*8.9+p.id
+        at.set(.17*Math.cos(k),.02,0).applyMatrix4(mat)
+        lights.glow(at,r*1.34,0xff4209,.44+.16*Math.sin(k*2))
+        lights.hot(at,r*.37,0xff6f1e,.5+.21*Math.cos(k))
+        break
+      }
+      case 'hangar':
+        at.set(0,.68,-.62).applyMatrix4(mat)
+        lights.flare(at,r*2.4,flare,.81)
+        lights.glow(at,r*1.77,beam,.41)
+        break
+    }
+    if(p.flash>0)lights.glow(p.p,r*2,0xffb163,p.flash)
+    if(p.hacked)lights.ring(p.p,r*1.82,0x5dffe5,.7)
+  }
+  private warp(c:Capital,group:Group,lights:Lights){
+    const t=c.jump, k=clamp(t*.33), warp=clamp((t-3.33)/.31)**3
+    group.position.addScaledVector(at.set(-c.s,0,-c.c),warp*3370)
+    group.scale.set(1-warp*.76,1-warp*.76,1+warp*4.8)
+    for(let i=0;i<3;i++){
+      const phase=(t*.84+i/3)%1
+      at.copy(c.p).addScaledVector(tip.set(c.s,0,c.c),(phase-.5)*1410)
+      lights.ring(at,k*(463+366*phase),0x52aaff,Math.sin(phase*Math.PI)*.49*k)
+      lights.glow(at,k*797,0x1359ff,k*.47)
+    }
+    lights.flare(c.p,2860*k,0x80dbff,k*k*1.75)
+    lights.glow(c.p,1750,0x266aff,k*k*.74)
+  }
+  dispose(){
+    for(const b of this.batches)b.dispose()
+    for(const d of this.displays) {
+      d.group.removeFromParent()
+      d.bubble.material.dispose()
+    }
+  }
+}
+
+

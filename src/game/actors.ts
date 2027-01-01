@@ -49,6 +49,11 @@ export class Craft {
   readonly type='craft'
   readonly p=new Vector3()
   readonly v=new Vector3()
+  // The presentation layer samples between the last two fixed steps.
+  readonly previous=new Vector3()
+  readonly previousQ=new Quaternion()
+  lastBank=0
+  lastRoll=0
   readonly dir=new Vector3(0,0,-1)
   readonly q=new Quaternion()
   readonly up=new Vector3(0,1,0)
@@ -154,6 +159,12 @@ export class Craft {
     this.up.set(0,1,0)
     this.right.set(1,0,0)
     this.waypoint.set(0,0,0)
+  }
+  snapshot(){
+    this.previous.copy(this.p)
+    this.previousQ.copy(this.q)
+    this.lastBank=this.bank
+    this.lastRoll=this.roll
   }
   aimAt(x:number,y:number,z:number) {
     this.dir.set(x,y,z).sub(this.p).normalize()

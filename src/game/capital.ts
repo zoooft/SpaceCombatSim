@@ -345,12 +345,12 @@ export function sector(level:Level){
   switch(level) {
     case 1:
       fleet.push(new Capital(1,'dreadnought','Harbinger',-86,-62,-771,1.97,level))
-      fleet.push(new Capital(2,'corvette','Sable',671,54,-237,1.19,level))
+      fleet.push(new Capital(2,'corvette','Sable',1072,292,-821,1.13,level))
       fleet[2].warded=true
       break
     case 2:
-      fleet.push(new Capital(1,'carrier','Scylla',-494,2,-528,.67,level))
-      fleet.push(new Capital(2,'carrier','Charybdis',494,-90,-626,-.66,level))
+      fleet.push(new Capital(1,'carrier','Scylla',-541,5,-548,2.19,level))
+      fleet.push(new Capital(2,'carrier','Charybdis',526,-113,-693,-2.43,level))
       break
     case 3:
       fleet.push(new Capital(1,'citadel','The Spindle',0,-56,-489,0,level))

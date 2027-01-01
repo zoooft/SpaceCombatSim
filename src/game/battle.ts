@@ -114,6 +114,7 @@ export class Battle {
     this.directWaves(dt)
     for(const u of this.units){
       if(!u.alive)continue
+      u.snapshot()
       u.ttl+=dt
       u.fired=false
       u.invuln=Math.max(0,u.invuln-dt)

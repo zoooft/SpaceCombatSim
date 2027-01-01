@@ -191,6 +191,14 @@ const fragmentHull = /* glsl */`
     if(mode==3.||mode==5.) {
       float k=mode==3.?power*(1.26+.075*sin(13.*time)):1.;
       color=albedo*k;
+      if(mode==5.){
+        vec2 cell=vUv*vec2(18.,27.);
+        vec2 f=fract(cell);
+        float row=step(.2,f.x)*step(.11,f.y);
+        float mask=fract(123.456*fract(dot(floor(cell),vec2(.6721,.12361))));
+        float fade=smoothstep(.54,1.18,max(fwidth(cell.x),fwidth(cell.y)));
+        color*=mix(.07+row*step(.28,mask),.49,fade);
+      }
     }
     color=mix(color*exposure,vec3(.98,.39,.17),damage*.68);
     float haze=smoothstep(175.,4200.,vDistance)*.78;
@@ -260,7 +268,7 @@ export function barrierShader() {
         float ripple=exp(-abs(d-(1.-pulse)*1.42)*17.)*pulse;
         float scan=.5+.5*cos(local.y*93.+time*3.);
         float glow=.017+.20*pow(edge,2.5)+.048*grid+.014*scan;
-        gl_FragColor=vec4(tint,strength*glow+.69*ripple+pulse*(.28+.53*grid)*exp(-3.*d));
+        gl_FragColor=vec4(tint,strength*glow+.56*ripple+pulse*(.28+.46*grid)*exp(-4.1*d));
       }`,
   })
 }

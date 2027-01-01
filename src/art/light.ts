@@ -21,7 +21,7 @@ const vertex=/* glsl */`
     float h=optics.y;
     float strength=optics.w;
     vec3 p=a;
-    if(kind==2.||kind==3.||kind==4.||kind==7.){
+    if(kind==2.||kind==3.||kind==4.||kind>=7.){
       vec3 b=(viewMatrix*vec4(last,1.)).xyz;
       // Clip a straddling streak at the near plane before constructing
       // its screen-facing normal to avoid full-screen beam flashes.
@@ -67,7 +67,7 @@ const fragment=/* glsl */`
       a=(exp(-y*4.)*.2+exp(-y*28.)*.8)*pow(sat(1.-abs(x)),2.3);
     }else if(style==2.){ // coherent beam
       a=(exp(-y*y*5.)*.41+exp(-y*y*32.)*.81)*smoothstep(0.,.12,x)*smoothstep(0.,.09,1.-x);
-      k+=vec3(.44*exp(-y*y*66.));
+      k+=vec3(min(.39,.37*max(color.r,color.b))*exp(-y*y*66.));
     }else if(style==3.){ // exhaust plume
       a=(.42*exp(-y*y*6.)+.74*exp(-y*y*18.))*pow(1.-x,.92);
       k+=vec3(.76*exp(-x*6.)*exp(-y*y*9.));
@@ -79,6 +79,8 @@ const fragment=/* glsl */`
     }else if(style==6.){ // hot core
       a=exp(-d*6.);
       k+=vec3(.9*exp(-d*17.));
+    }else if(style==8.){ // curved engine ribbon
+      a=exp(-y*y*5.8);
     }else { // sparks
       a=sin(x*3.14159)*sat((1.-y)*2.);
     }
@@ -121,6 +123,7 @@ export class Lights {
     this.geo.instanceCount=0
   }
   begin(){this.count=0}
+  dispose(){this.mesh.removeFromParent();this.geo.dispose();this.material.dispose()}
   endFrame(height:number) {
     this.geo.instanceCount=this.count
     this.material.uniforms.units.value=1.6/height
