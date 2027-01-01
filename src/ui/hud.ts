@@ -90,11 +90,12 @@ export class HUD extends Scope {
     this.edges(b)
     if(view.chase.nose&&!input.rear)this.canopy()
     this.sight.draw(this,view,input,this.clock,this.hit,this.kill)
-    objectives(this,b)
+    const pad=input.guide==='controller'
+    objectives(this,b,pad)
     flight(this,b)
-    armament(this,b)
+    armament(this,b,pad)
     this.messages(b)
-    this.warnings(b)
+    this.warnings(b,pad)
     this.tips(b,input)
     this.radio(audio,b)
     if(input.tactical)tactical(this,b)
@@ -137,10 +138,11 @@ export class HUD extends Scope {
       this.c.globalAlpha=1
     }
   }
-  private warnings(b:Battle) {
+  private warnings(b:Battle,pad:boolean) {
     const f=b.flight,p=b.player
     let title='',hue=red,detail=''
     const minimal=this.touch||this.small
+    const evade=this.touch?'EVADE':pad?'A   EVADE':'E   EVADE'
     if(f.outOfBounds){
       title='RETURNING TO COMBAT'
     }else if(f.recall>0){
@@ -148,17 +150,28 @@ export class HUD extends Scope {
       hue=cool
     }else if(f.incoming>0){
       title='MISSILE INBOUND'
-      detail=(Math.ceil(f.eta*10)*.1).toFixed(1)+'s   /   '+(p.evadeCd>0?'BREAK LINE OF SIGHT':this.touch?'EVADE':'E   EVADE')
+      detail=(Math.ceil(f.eta*10)*.1).toFixed(1)+'s   /   '+(p.evadeCd>0?'BREAK LINE OF SIGHT':evade)
     }else if(f.warning>.07) {
       title='ENEMY LOCK'
       hue=hot
+    }else if(b.encounter.pulseETA<=3.4){
+      const eta=Math.max(0,b.encounter.pulseETA)
+      title='ION PULSE   '+eta.toFixed(1)+'s'
+      hue=eta<.72?hot:'#dbafff'
+      detail=p.evadeCd>eta?'SHELTER IN THE TRENCH':eta<.72?evade+' NOW':'TIME YOUR EVADE'
+    }else if(b.encounter.charging&&b.encounter.lanceTime<4.5) {
+      title='LANCE CHARGING'
+      detail='DISABLE THE BRIDGE'
     }else if(this.critical>.36&&this.clock%5<1.98) {
       title='HULL CRITICAL'
-      detail=this.touch?'HOLD DOCK':'HOLD G TO RETURN'
+      detail=this.touch?'HOLD DOCK':pad?'HOLD ↓ TO RETURN':'HOLD G TO RETURN'
     }else if(f.nearBay&&p.ttl>3) {
       title='ATLAS  /  REARM BAY'
       detail='FLY THROUGH THE BLUE GATE'
       hue=cool
+    }else if(b.encounter.sheltered&&!b.enemy.coreOpen){
+      title='SHELTERED'
+      hue=mint
     }else if(f.skim||p.overdrive>0) {
       title=f.skim?'HULL SKIMMER':'OVERDRIVE  ·  '+Math.ceil(p.overdrive)+'s'
       hue=mint
@@ -169,7 +182,7 @@ export class HUD extends Scope {
     this.slant(this.cx-width/2,y-16,width,detail||f.recall||f.warning?54:34,area)
     this.text(title,this.cx,y+2,warning,hue,'center')
     if(detail)this.text(detail,this.cx,y+24,sm,bright,'center')
-    if(f.recall||f.warning){
+    if(f.recall||f.warning>.07&&!f.incoming){
       this.rect(this.cx-width*.41,y+24,width*.82,4,line)
       this.rect(this.cx-width*.41,y+24,width*.82*(f.recall?clamp(f.recall/recallTime):f.warning),4,hue)
     }
@@ -182,7 +195,7 @@ export class HUD extends Scope {
 
 
   private messages(b:Battle) {
-    let y=this.narrow?this.h*.248:this.touch?this.h*.283:137
+    let y=this.narrow?this.h*.248:this.touch?this.h*.283:b.encounter.charging||b.encounter.linked?154:137
     let i=0
     for(const n of this.notices) {
       if(n.life<=0)continue

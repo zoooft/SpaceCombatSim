@@ -3,6 +3,7 @@ import {
   Vector3,
 } from 'three'
 import type { Capital, Hardpoint, HullType } from '../game/capital'
+import { PULSE_LIMIT } from '../game/encounter'
 import { clamp } from '../game/data'
 import { Batch } from './batches'
 import { coating } from './library'
@@ -77,12 +78,13 @@ export class Formation {
       d.skin=skin
     }))
   }
-  frame(t:number,frustum:Frustum,lights:Lights,lite=false,eye?:Vector3){
+  frame(t:number,frustum:Frustum,lights:Lights,lite=false,eye?:Vector3,radius=0){
     for(const b of this.batches)b.begin()
     for(const d of this.displays){
       const {group,c,bubble,halves}=d
       temp.center.copy(c.p)
-      temp.radius=c.bound
+      const front=c.station&&radius>0&&!c.sinking
+      temp.radius=front?Math.max(radius,c.bound):c.bound
       group.visible=c.visible&&(!!c.jump||!!c.sinking||frustum.intersectsSphere(temp))
       if(!group.visible)continue
       group.position.copy(c.p)
@@ -105,8 +107,14 @@ export class Formation {
       bubble.geometry=lite?lowSphere:sphere
       group.updateMatrixWorld()
       const flux=bubble.material.uniforms
-      bubble.visible=(c.shield>0||c.warded)&&!c.sinking&&!c.jump
-      if(bubble.visible){
+      bubble.visible=front||(c.shield>0||c.warded)&&!c.sinking&&!c.jump
+      if(front){
+        bubble.scale.setScalar(radius)
+        flux.time.value=t
+        flux.front.value=clamp((PULSE_LIMIT-radius)*.011)
+      }else if(bubble.visible){
+        bubble.scale.copy(c.shieldSize)
+        flux.front.value=0
         flux.time.value=t
         flux.strength.value=(c.warded?.53:.75+.25*c.shield/c.maxShield)*(lite?.64:1)
         flux.pulse.value=c.shieldFlash
@@ -139,8 +147,19 @@ export class Formation {
     const tint=1+p.flash*.78
     color.setRGB(tint,tint,tint)
     if(p.hacked>0)color.setRGB(.51,1.79,1.84)
-    this.racks[c.team+(low?2:0)][type].push(mat,color)
+    const rack=this.racks[c.team+(low?2:0)]
+    rack[type].push(mat,color)
     if(c.sinking)return
+    if(type==='core'&&c.gate<1){
+      // The spent reactor cap retracts into its collar. It vanishes below
+      // deck just before the guide lights finish their sweep inward.
+      const k=c.gate*c.gate*(3-2*c.gate)
+      socket.makeRotationY(k*2.61).scale(at.set(r*(1-.24*k),r*(1-.66*k),r*(1-.24*k)))
+      socket.setPosition(x.x,x.y-k*1.04*r,x.z)
+      rack.armor.push(mat.multiplyMatrices(half.matrixWorld,socket),color)
+      socket.makeTranslation(x.x,x.y,x.z).scale(at.setScalar(r))
+      mat.multiplyMatrices(half.matrixWorld,socket)
+    }
     switch(type){
       case 'shield': {
         center.set(0,.54,0).applyMatrix4(mat)

@@ -7,6 +7,7 @@ import { Roster } from './roster'
 import { Flight } from './flight'
 import { Combat } from './combat'
 import { Director } from './director'
+import { Encounter } from './encounter'
 import { type Callout } from '../sound/radio'
 
 export type Phase = 'combat'|'warp'|'finale'|'won'|'lost'
@@ -31,6 +32,7 @@ export class Battle {
   readonly flight:Flight
   readonly combat:Combat
   readonly ai:Director
+  readonly encounter:Encounter
   readonly record:RecordCard={seconds:0,kills:0,aces:0,gunships:0,systems:0,saves:0,deaths:0,carrier:100,points:0}
   readonly talents:Set<Talent>
   readonly lastBlast=new Vector3()
@@ -69,6 +71,7 @@ export class Battle {
     this.flight=new Flight(this)
     this.combat=new Combat(this)
     this.ai=new Director(this)
+    this.encounter=new Encounter(this)
     this.refreshObjective()
     this.flight.reset()
     this.events.call(introductions[level])
@@ -142,6 +145,7 @@ export class Battle {
       if(!u.alive)continue
       this.combat.automated(u)
     }
+    if(this.phase==='combat')this.encounter.tick(dt)
     this.combat.tick(dt)
     if(this.tickCount%13===0)this.refreshObjective()
     this.inputs.consume()
@@ -172,8 +176,8 @@ export class Battle {
     if(this.waveTimer>0)return
     this.wave++
     this.waveTimer=(this.level===4?30:39)+this.rng()*13
-    if(this.wave%2) {
-      if(this.level>=2&&this.wave===1)this.events.call('rival')
+    if(this.wave%2&&!(this.level===2&&this.caps[1].active!==this.caps[2].active)) {
+      if(this.roster.count(1,'gunship')&&this.wave===1)this.events.call('rival')
       else if(this.roster.teams[1][1].alive)this.events.call('ace')
       this.ai.sortie('intercept')
     }else{
@@ -201,7 +205,10 @@ export class Battle {
         }
         c.recompute()
       }else if(c.kind!=='atlas'){
+        // A destroyed drive also eliminates every hardpoint's angular lead.
+        if(c.v.lengthSq()>0){c.v.set(0,0,0);c.recompute()}
         this.bleed(c,(c.coreOpen?23:9)*dt)
+        if(!c.active)continue
       }
       for(const p of c.points){
         p.flash=Math.max(0,p.flash-dt*4)
@@ -222,7 +229,7 @@ export class Battle {
     if(bridge&&!cap.live('bridge')){p.charge=0;return}
     if(p.timer>3.6){p.charge=0;return}
     p.charge=clamp(1-p.timer/3.6)
-    if(cap.team&&p.timer>0&&this.time-this.beamWarned>32&&cap.kind==='dreadnought'&&!p.hacked){
+    if(cap.team&&p.timer>0&&this.time-this.beamWarned>32&&cap.kind==='dreadnought'&&!this.encounter.charging&&!p.hacked){
       this.beamWarned=this.time
       this.events.call('beam')
     }
@@ -269,10 +276,10 @@ export class Battle {
     }else if(this.level===2){
       const n=Number(!this.caps[1].active)+Number(!this.caps[2].active)
       objective='Sink the twin carriers  ·  '+n+' / 2'
-      tip=cap.shield>0?'Overload the generators':!cap.coreOpen?'Disable the launch bay':'Destroy the exposed reactor'
+      tip=cap.shield>0?(this.encounter.linked?'Hit generators before the next repair pulse':'Overload the generators'):!cap.coreOpen?'Disable the launch bay':'Destroy the exposed reactor'
     }else if(this.level===3){
       objective=cap.shield>0?'Destroy the shield pylons':!cap.coreOpen?'Clear the defense rings':'Strike the trench reactor'
-      tip=cap.shield>0?cap.live('shield')+' shield pylons online':!cap.coreOpen?cap.live('defense')+' flak sectors online':'Approach through either axial opening'
+      tip=cap.shield>0?cap.live('shield')+' shield pylons online':!cap.coreOpen?cap.live('defense')+' flak sectors  ·  Dodge the ion pulse':this.encounter.trenchRun?'Weapons ready  ·  Hit the reactor':'Fly through the lit trench to rearm'
     }else{
       objective=cap.shield>0?'Break the flagship shield':!cap.coreOpen?'Cripple the dreadnought':'Destroy the flagship core'
       tip=cap.shield>0?'Drop all three generators':!cap.coreOpen?cap.live('battery')+' batteries   ·   '+cap.live('engine')+' engines   ·   '+cap.live('defense')+' defenses':'No retreat. Finish the Harbinger.'
@@ -398,6 +405,7 @@ export class Battle {
     if(point.hp>0||!c.active)return
     const credit=player||this.time-point.lastPlayerHit<4
     this.clearedSystems++
+    this.encounter.destroyed(point)
     this.events.fx('system',point.p,point.radius*1.65,c.team)
     this.events.cue('rupture',point.p)
     if(credit&&c.team){
@@ -496,6 +504,7 @@ export class Battle {
       if(this.level===2){
         this.events.call('oneLeft')
         this.waveTimer=7
+        this.ai.sortie('raid')
       }
       this.refreshObjective()
       if(!this.player.target)this.flight.target(this.currentObjective)

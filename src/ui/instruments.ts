@@ -20,7 +20,7 @@ function frontPanel(d:Scope,x:number,y:number,w:number,h:number,flip=false){
   d.line(x,y+h,x+w,y+h,line)
 }
 
-export function objectives(d:Scope,b:Battle){
+export function objectives(d:Scope,b:Battle,pad=false){
   const y=d.small?21:32,x=d.edge
   const stage=missions[b.level]
   const move=d.narrow
@@ -29,6 +29,21 @@ export function objectives(d:Scope,b:Battle){
   d.text('0'+b.level+'   /   '+stage.name.toUpperCase(),x+14,y+7,sm,hot,'left',true,textWidth-10)
   d.text(b.primary.toUpperCase(),x+14,y+34,title,bright,'left',true,textWidth-21)
   d.text(b.detail,x+14,y+(move?58:61),descriptor,'#cae1f4','left',true,textWidth-21)
+
+  const encounter=b.encounter
+  const link=encounter.linked
+  const countdown=link?encounter.linkTime:encounter.charging?encounter.lanceTime:Infinity
+  if(Number.isFinite(countdown)&&(!d.narrow||!d.touch)){
+    const ty=y+(move?85:87)
+    const x1=x+14
+    const hue=link?'#ff9fa1':countdown<9?red:hot
+    const title=link?'BAY LINK   +'+Math.ceil(countdown)+'s':'BRIDGE LANCE   '+Math.ceil(countdown)+'s'
+    d.text(title,x1,ty,sm,hue,'left',true,textWidth*.58)
+    const span=Math.min(128,textWidth*.32)
+    const start=x1+Math.min(164,textWidth*.59)
+    d.rect(start,ty-2,span,4,'#273d53')
+    d.rect(start,ty-2,clamp(1-countdown/(link?16:34))*span,4,hue)
+  }
 
   const compact=d.narrow||d.small
   const capWidth=move?Math.min(d.w*.35,265):compact?239:276
@@ -57,7 +72,7 @@ export function objectives(d:Scope,b:Battle){
   d.text(number(foes),mid+53+span,ty+3,medium,slots,'left',true)
   const width=clamp(span*2+120,235,396)
   if(b.level>=2&&b.roster.rebuild[0]>0)d.text('GUNSHIP REBUILD   '+Math.ceil(b.roster.rebuild[0])+'s',mid,ty+30,sm,hot,'center',true)
-  else if(!d.touch)d.text('[TAB]   TACTICAL',mid,ty+28,xs,steel,'center',true,width)
+  else if(!d.touch)d.text(pad?'[VIEW]   TACTICAL':'[TAB]   TACTICAL',mid,ty+28,xs,steel,'center',true,width)
   if(!compact&&b.level===2&&b.caps[1].active&&b.caps[2].active){
     const other=b.enemy===b.caps[1]?b.caps[2]:b.caps[1]
     d.text(other.name.toUpperCase()+'  '+Math.ceil(other.integrity*100)+'%',d.w-x,top+124,sm,slots,'right',true)
@@ -93,6 +108,14 @@ function radar(d:Scope,b:Battle,x:number,y:number,r:number) {
     if(u.ace||u.kind==='gunship')d.diamond(px,py,3.4,u.team?hot:cool,1,true)
     else d.dot(px,py,u.target===p?2.71:1.91,u.team?red:cool)
   }
+  const home=b.atlas.bay
+  const hx=home.x-p.p.x,hy=home.y-p.p.y,hz=home.z-p.p.z
+  const homeAngle=Math.atan2(-hx*p.dir.x-hy*p.dir.y-hz*p.dir.z,hx*p.right.x+hy*p.right.y+hz*p.right.z)
+  const homeX=x+(r-3)*Math.cos(homeAngle),homeY=y+(r-3)*Math.sin(homeAngle)
+  const base=b.highAlert>0?hot:cool
+  d.line(homeX-4,homeY-4,homeX-4,homeY+4,base,1.9)
+  d.line(homeX+4,homeY-4,homeX+4,homeY+4,base,1.9)
+  d.line(homeX-4,homeY,homeX+4,homeY,base,1.9)
   const t=b.objective
   if(t?.alive){
     const dx=t.p.x-p.p.x,dy=t.p.y-p.p.y,dz=t.p.z-p.p.z
@@ -158,7 +181,7 @@ function ability(d:Scope,keycode:string,label:string,x:number,y:number,w:number,
   d.text(cooldown>0?Math.ceil(cooldown)+'s':label,x+w*.5+shift,y+17,sm,shade,'center')
 }
 
-export function armament(d:Scope,b:Battle) {
+export function armament(d:Scope,b:Battle,pad=false) {
   const p=b.player,gun=p.kind==='gunship'
   const name=actionName[p.kind]
   const status=p.lock>=1&&!b.flight.obscured?mint:bright
@@ -176,7 +199,6 @@ export function armament(d:Scope,b:Battle) {
   }
   const w=d.narrow?252:304
   const x=d.w-d.edge-w
-  const gunner=p.kind==='gunship'||p.kind==='bomber'
   frontPanel(d,x,y-111,w,111,true)
   d.rect(x+w-3,y-111,3,111,p.overheat>0?red:hot)
   d.text(p.spec.secondary.toUpperCase(),x+17,y-82,medium,bright)
@@ -187,14 +209,14 @@ export function armament(d:Scope,b:Battle) {
     const slot=(span+4)/p.spec.payload
     d.rect(x+17+slot*p.ammo,y-60,(slot-4)*clamp(p.reload/p.spec.reload),8,'#829bb5')
   }
-  const heat=p.overheat>0?'COOLING':p.overdrive>0?'OVERDRIVE':gunner?'AUTO TURRET':'HEAT'
+  const heat=p.overheat>0?'COOLING':p.overdrive>0?'OVERDRIVE':'HEAT'
   d.text(heat,x+17,y-25,sm,p.overdrive>0?mint:p.overheat>0?red:steel)
   const offset=x+17+(heat.length>4?96:58)
   d.rect(offset,y-28,x+w-20-offset,6,'#273d53')
   if(p.overdrive>0)d.rect(offset,y-28,(x+w-20-offset)*clamp(p.overdrive/8),6,mint)
   else d.rect(offset,y-28,(x+w-20-offset)*p.heat,6,p.heat>.72?red:orange)
   const space=gun?(w-14)/3:(w-7)/2
-  ability(d,'E','EVADE',x,y-157,space,p.evadeCd,evadeCooldown)
-  ability(d,'F',name,x+space+7,y-157,space,p.specialCd,charge[p.kind],gun)
-  if(gun)ability(d,'R','CHARGE',x+2*space+14,y-157,space,p.pulseCd,overchargeRecharge,true)
+  ability(d,pad?'A':'E','EVADE',x,y-157,space,p.evadeCd,evadeCooldown)
+  ability(d,pad?'X':'F',name,x+space+7,y-157,space,p.specialCd,charge[p.kind],gun)
+  if(gun)ability(d,pad?'B':'R','CHARGE',x+2*space+14,y-157,space,p.pulseCd,overchargeRecharge,true)
 }

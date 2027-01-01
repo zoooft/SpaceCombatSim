@@ -74,7 +74,8 @@ export class Flight {
       const size=Math.asin(clamp(t.radius/Math.max(t.radius,dist)))
       if(mode==='reticle')return Math.max(0,angle-size)+dist*.000011
       if(mode==='threat')return dist*(t.type==='craft'&&t.target===p?.63:1)*(1.04-dot*.12)
-      return dist*(t.type==='system'&&t.required?.68:1)*(1.12-dot*.26)
+      const priority=t.type==='system'&&t.system==='bridge'&&g.encounter.charging?.4:t.type==='system'&&t.required?.68:1
+      return dist*priority*(1.12-dot*.26)
     }
     if(old)value=rate(old)
     const consider=(t:Target)=>{

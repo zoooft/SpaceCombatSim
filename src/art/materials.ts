@@ -317,7 +317,7 @@ export function barrierShader() {
   return new ShaderMaterial({
     name:'Flux membrane',transparent:true,depthWrite:false,side:DoubleSide,
     blending:AdditiveBlending,forceSinglePass:true,
-    uniforms:{tint:{value:new Vector3(.16,.72,1)},strength:{value:1},time:{value:0},pulse:{value:0},impact:{value:new Vector3(0,1,0)}},
+    uniforms:{front:{value:0},tint:{value:new Vector3(.16,.72,1)},strength:{value:1},time:{value:0},pulse:{value:0},impact:{value:new Vector3(0,1,0)}},
     vertexShader: /* glsl */`
       varying vec3 local;
       varying vec2 shell;
@@ -338,7 +338,16 @@ export function barrierShader() {
       uniform float strength;
       uniform float time;
       uniform float pulse;
+      uniform float front;
       void main(){
+        if(front>0.){
+          float band=1.-smoothstep(.002,.019,abs(local.y));
+          float arc=.5+.5*sin(local.y*96.+sin(shell.x*2.-time*6.)+time*10.);
+          float rim=pow(max(0.,edge),6.);
+          float layer=.019+.025*arc+.19*pow(arc,8.)*rim+.57*rim+.27*band;
+          gl_FragColor=vec4(.69,.34,1.,layer*front);
+          return;
+        }
         vec2 p=shell;
         vec2 s=vec2(1.,1.732);
         vec2 a=mod(p,s)-s*.5;
@@ -348,7 +357,7 @@ export function barrierShader() {
         float d=length(local-impact);
         float ripple=exp(-abs(d-(1.-pulse)*1.42)*17.)*pulse;
         float scan=.5+.5*cos(local.y*93.+time*3.);
-        float glow=.017+.20*pow(edge,2.5)+.048*grid+.014*scan;
+        float glow=.017+.20*pow(max(0.,edge),2.5)+.048*grid+.014*scan;
         gl_FragColor=vec4(tint,strength*glow+.56*ripple+pulse*(.28+.46*grid)*exp(-4.1*d));
       }`,
   })

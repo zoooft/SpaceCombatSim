@@ -8,6 +8,7 @@ import { Squadrons } from './squadrons'
 import { Chase } from './camera'
 import { Debris } from './debris'
 import { Effects } from './effects'
+import { signals } from './signals'
 
 const vec=(x:number,y:number,z:number)=>new Vector3(x,y,z)
 const light={
@@ -66,7 +67,8 @@ export class BattleView {
     this.frustum.setFromProjectionMatrix(this.projection)
     e.lite=lite
     l.begin()
-    this.fleet.frame(t,this.frustum,l,lite,c.position)
+    this.fleet.frame(t,this.frustum,l,lite,c.position,b.encounter.radius)
+    signals(b,l,t,lite)
     this.squadrons.frame(b,c,this.chase,this.frustum,l,t,alpha,lite)
     this.debris.draw(b,l,lite,this.frustum)
     e.draw(this.frustum,c.position)

@@ -64,11 +64,11 @@ export const missions = {
   1: {name:'Blockade Ambush', place:'Pelagos', area:'High orbit', color:'#64ceff',
     orders:'Strip the dreadnought’s primary shields. Keep the carrier Atlas alive while you break the blockade.'},
   2: {name:'Twin Carriers', place:'Cinder Reach', area:'Ring plane', color:'#ffb465',
-    orders:'Destroy both carriers. Their hangars launch covering wings for one another. Hit those bays to slow reinforcements.'},
+    orders:'The carriers share a shield repair link. Hit their hangars to break the link and slow their bomber wings.'},
   3: {name:'Orbital Citadel', place:'Silex', area:'Polar drift', color:'#caa8ff',
-    orders:'Overload the pylons and clear the defense rings. Fly down the trench to destroy the reactor.'},
+    orders:'Overload the pylons, evade ion pulses and clear the defense rings. Fly the trench to the reactor.'},
   4: {name:'Dreadnought Reckoning', place:'Umbra', area:'Total eclipse', color:'#ff6955',
-    orders:'Disable the flagship’s shields, guns and drives. Destroy its core before Atlas falls.'},
+    orders:'Strip the shields, guns and drives. Hit the bridge to silence the lance or race to destroy the core.'},
 } as const
 
 export function clamp(x: number, a = 0, b = 1) { return Math.max(a, Math.min(b, x)) }

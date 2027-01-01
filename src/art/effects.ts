@@ -118,8 +118,8 @@ export class Effects {
         break
       case 'repair':
       case 'fleet':
-        this.particle(PULSE,p,1.09,r,type==='fleet'?0x39e1ff:0x55ffad,.66)
-        this.spray(p,21,67,.78,.49,type==='fleet'?ICE:0x4dfdbf,.91)
+        this.particle(PULSE,p,1.09,r,team?0xff427a:type==='fleet'?0x39e1ff:0x55ffad,.66)
+        this.spray(p,21,67,.78,.49,team?RED:type==='fleet'?ICE:0x4dfdbf,.91)
         break
       case 'boost':
         this.spray(p,12,44,.38,.31,ICE,.56)

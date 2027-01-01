@@ -94,7 +94,6 @@ export class Capital {
   shieldFlash=0
   flash=0
   gate=0
-  reachedHalf=false
   // Largest point of the hull along each axis, including weapon towers.
   bound=0
   constructor(readonly index:number,readonly kind:HullType,readonly name:string,
@@ -195,11 +194,11 @@ export class Capital {
       this.shape('arm',s*204,-3,214,99,105,213,s*.131)
       this.shape('motor',s*112,20,492,143,203,292)
       this.add('engine',s*111,64,645,58,770,true)
-      this.add('shield',s*119,154,-229,51,this.level===1?1225:925,true)
+      this.add('shield',s*119,154,-229,51,this.level===1?1225:1390,true)
     }
     this.shape('tower',0,141,255,177,164,242)
     this.shape('tower',0,214,306,111,98,122)
-    this.add('shield',-89,186,232,49,this.level===1?1080:900,true)
+    this.add('shield',-89,186,232,49,this.level===1?1080:1260,true)
     this.add('defense',-141,120,-404,33,475,true)
     this.add('defense',-172,129,8,34,475,true)
     this.add('defense',164,138,201,34,475,true)
@@ -255,6 +254,7 @@ export class Capital {
   }
   get mobile(){return this.station||this.live('engine')>0}
   get broadside(){
+    if(!this.station&&this.kind!=='corvette'&&!this.live('bridge'))return Infinity
     let remaining=Infinity
     for(const p of this.points)if(p.system==='battery'&&p.hp>0)remaining=Math.min(remaining,p.timer)
     return remaining
