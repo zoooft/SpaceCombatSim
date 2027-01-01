@@ -1,6 +1,7 @@
 import type { Game } from './game'
 import { classes, clamp, type ShipClass, type Level } from '../game/data'
-import { defaults, invest, tree, type Settings, type Talent } from '../game/profile'
+import { defaults, invest, tree, maxSaveSize, previewCampaign, type Progress, type Settings, type Talent } from '../game/profile'
+import { logbook,confirmBackup } from '../ui/logbook'
 import { outcome, selection } from '../ui/campaign'
 import { title } from '../ui/title'
 import { deployment, deploymentTick, reselect } from '../ui/deployment'
@@ -11,7 +12,7 @@ import {
 } from '../ui/options'
 import { ships } from '../game/data'
 
-export type Page='home'|'missions'|'hangar'|'talents'|'controls'|'settings'|'flight'|'loading'|'pause'|'restart'|'leave'|'outcome'
+export type Page='home'|'missions'|'hangar'|'talents'|'controls'|'settings'|'flight'|'loading'|'pause'|'logbook'|'restore'|'restart'|'leave'|'outcome'
 type SelectKey='quality'|'controls'
 
 export class Deck {
@@ -21,6 +22,8 @@ export class Deck {
   private craftParent:Page='home'
   private perk:Talent='cascade'
   private guide:Guide='keyboard'
+  private pending?:{text:string,record:Progress}
+  private logStatus=''
   constructor(readonly element:HTMLElement,readonly g:Game){
     element.addEventListener('click',e=>{
       const item=(e.target as Element).closest<HTMLButtonElement>('button[data-action]')
@@ -52,6 +55,8 @@ export class Deck {
       case 'home':html=title(!!p.progress.results[1]||p.progress.unlocked>1&&!p.dev,p.dev,p.settings.muted,p.progress.cleared)
         break
       case 'missions':html=selection(p);break
+      case 'logbook':html=logbook(p,this.logStatus);break
+      case 'restore':html=confirmBackup(this.pending!.record,p.progress);break
       case 'hangar':html=deployment(p,app.level,app.kind,b);break
       case 'talents':html=talents(p,this.perk,!!b);break
       case 'settings':html=settings(p);break
@@ -73,6 +78,8 @@ export class Deck {
     switch(this.page){
       case 'home':case 'loading':return
       case 'pause':g.resume();return
+      case 'logbook':this.open('missions');return
+      case 'restore':this.pending=undefined;this.open('logbook');return
       case 'controls':this.open(this.menuParent);return
       case 'settings':this.open(this.backTarget);return
       case 'talents':this.open('hangar');return
@@ -148,6 +155,46 @@ export class Deck {
     this.g.profile.toggleDev()
     this.draw()
   }
+  private showLog(message=''){
+    this.pending=undefined
+    this.logStatus=message
+    this.open('logbook')
+  }
+  private exportSave(){
+    if(this.page!=='logbook')return
+    const data=this.g.profile.exportCampaign()
+    if(!data)return
+    const a=document.createElement('a')
+    const url=URL.createObjectURL(new Blob([data],{type:'application/json'}))
+    a.href=url
+    a.download='Riftwing-campaign.json'
+    a.click()
+    window.setTimeout(()=>URL.revokeObjectURL(url),5000)
+    this.showLog('Save file prepared')
+  }
+  private importSave(){
+    if(this.page!=='logbook'||this.g.profile.dev)return
+    const control=document.createElement('input')
+    control.type='file'
+    control.accept='.json,application/json'
+    const container=this.element.querySelector('.logbook')
+    control.onchange=async()=>{
+      const file=control.files?.[0]
+      if(!file)return
+      const text=file.size>maxSaveSize?'':await file.text().catch(()=>'')
+      if(!container?.isConnected||this.g.profile.dev)return
+      const record=previewCampaign(text)
+      if(!record){
+        this.g.audio.ui('deny')
+        this.showLog('Invalid save file. Campaign unchanged.')
+        return
+      }
+      this.logStatus=''
+      this.pending={text,record}
+      this.open('restore')
+    }
+    control.click()
+  }
   private train(id:Talent) {
     const g=this.g,b=g.battle
     const success=b?b.train(id):invest(g.profile.progress,id)
@@ -174,6 +221,14 @@ export class Deck {
         break
       case 'home':g.lobby('home');break
       case 'missions':g.lobby('missions');break
+      case 'logbook':this.showLog();break
+      case 'export':this.exportSave();break
+      case 'import':this.importSave();break
+      case 'restore':
+        if(this.pending&&this.page==='restore'&&p.restoreCampaign(this.pending.text)){
+          this.showLog(p.persistent?'Campaign restored':'Restored for this session only')
+        }
+        break
       case 'talents':
         this.perk=nextTalent(p)
         this.open('talents')
@@ -258,7 +313,7 @@ export class Deck {
         this.chooseAction(!this.g.battle?.won?'retry':this.g.level===4?'missions':'next')
         break
       case 'talents':this.train(this.perk);break
-      case 'controls':case 'settings':case 'restart':case 'leave':this.back();break
+      case 'controls':case 'settings':case 'restart':case 'leave':case 'restore':case 'logbook':this.back();break
       case 'pause':this.g.resume();break
     }
   }
@@ -280,6 +335,7 @@ export class Deck {
       this.back()
       return
     }
+    if(this.page==='missions'&&(code==='KeyL'||code==='KeyY')){this.showLog();return}
     if(code==='KeyY'&&this.page==='hangar'){this.chooseAction('talents');return}
     if(code==='KeyY'&&this.page==='talents'&&!g.battle){this.chooseAction('reset');return}
     if(code==='Enter'||code==='NumpadEnter'||code==='Space'){
@@ -307,7 +363,7 @@ export class Deck {
         this.menuFocus(dir,'.main-link')
         break
       case 'missions':
-        this.menuFocus(dir,'.plate:not(:disabled)')
+        this.menuFocus(dir,dx?'.plate:not(:disabled)':'.plate:not(:disabled),.log-link')
         break
       case 'hangar':this.rotateCraft(dir);break
       case 'talents':this.rotatePerk(dx,dy);break

@@ -43,7 +43,7 @@
 .legend kbd+kbd {margin-left:-.49em}
 .action {
   height:100%;min-height:38px;min-width:9em;padding:0 1.56em 0 1.07em;
-  font-size:1.26em;font-weight:700;gap:.76em;letter-spacing:.1em;transition:.17s
+  font-size:1.26em;font-weight:700;gap:.76em;letter-spacing:.1em;transition:color .17s,background-color .17s,border-color .17s,filter .17s
 }
 .action kbd {font:500 .52em/1.2 var(--mono);padding:.24em .57em}
 .action.primary kbd {border-color:#16080966;color:#241203}

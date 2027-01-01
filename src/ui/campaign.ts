@@ -28,7 +28,8 @@ const medal=(l:Level)=>`<svg class="medal" viewBox="0 0 82 84" aria-hidden="true
 export function selection(profile:Profile){
   const p=profile.progress
   const tally=levels.filter(level=>p.results[level]).length
-  const line=`<span class="micro season-count">${number(tally)} / 04 &nbsp; Cleared</span>`
+  const line=`<span class="micro season-count">${number(tally)} / 04 &nbsp; Cleared</span>
+    <button class="log-link" data-action="logbook" title="Flight log [L]">${icon('log')}Flight log</button>`
   return `<section aria-label="Mission select" class="page screen sector-select">
     ${mast('Mission select',profile,line)}
     <div class="sector-roll">
@@ -50,7 +51,7 @@ export function selection(profile:Profile){
             <strong>${m.name}</strong>
             <span class="plate-copy">${summaries[level]}</span>
           </span>
-          <span class="plate-open micro">${locked?'Clear mission '+number(level-1):record?clock(record.seconds)+' · '+record.kills+' kills':'Enter hangar'}
+          <span class="plate-open micro">${locked?'Clear mission '+number(level-1):record?clock(record.seconds)+' · '+record.kills+(record.kills===1?' kill':' kills'):'Enter hangar'}
             ${icon(locked?'lock':'proceed')}</span>
         </button>`
       }).join('')}

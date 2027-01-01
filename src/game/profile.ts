@@ -149,6 +149,20 @@ export class Profile {
     }catch{this.persistent=false}
     try{this.settings=readSettings(this.storage?.getItem(configKey)??null)}catch{this.persistent=false}
   }
+  /** A transfer file includes campaign data only. Controller, audio and
+   * display preferences stay on the device where they were configured. */
+  exportCampaign(){
+    if(this.sandbox)return null
+    return JSON.stringify({format:'riftwing-campaign',version:1,progress:this.normal},null,2)
+  }
+  restoreCampaign(data:string){
+    if(this.sandbox)return false
+    const loaded=previewCampaign(data)
+    if(!loaded)return false
+    this.normal=loaded
+    this.save()
+    return true
+  }
   get progress(){return this.sandbox??this.normal}
   get dev(){return !!this.sandbox}
   toggleDev(){
@@ -165,3 +179,27 @@ export class Profile {
   }
 }
 
+
+export const maxSaveSize=64*1024
+/** Parse into a new validated profile before touching the player's run.
+ * Treat a damaged file as a failed import, never as a request to reset. */
+export function previewCampaign(data:string):Progress|null{
+  if(!data||data.length>maxSaveSize)return null
+  try{
+    const envelope=JSON.parse(data)
+    if(envelope?.version!==1||envelope.format!=='riftwing-campaign')return null
+    const c=envelope.progress
+    if(!c||!levels.includes(c.unlocked)||!classes.includes(c.ship))return null
+    if(!Array.isArray(c.talents)||!Array.isArray(c.ribbons))return null
+    if(!c.results||typeof c.results!=='object'||Array.isArray(c.results))return null
+    const loaded=readCampaign(JSON.stringify(c))
+    if(['unlocked','earned','selected','cleared','ship'].some(k=>c[k]!==loaded[k as keyof Progress]))return null
+    if(c.talents.length!==loaded.talents.length||c.ribbons.length!==loaded.ribbons.length)return null
+    if(Object.keys(loaded.results).length!==Object.keys(c.results).length)return null
+    for(const id of levels){
+      if((id<loaded.unlocked||loaded.cleared)&&!loaded.results[id])return null
+      if(loaded.results[id]&&id===loaded.unlocked&&!loaded.cleared)return null
+    }
+    return loaded
+  }catch{return null}
+}

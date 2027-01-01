@@ -4,6 +4,7 @@ import './ui/deck.css'
 import './ui/panels.css'
 import './ui/campaign.css'
 import './ui/talents.css'
+import './ui/logbook.css'
 import './ui/options.css'
 
 const deck=document.querySelector<HTMLElement>('#deck')!

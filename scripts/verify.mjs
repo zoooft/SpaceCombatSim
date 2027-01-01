@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
+import {verifyBackup} from './backup.mjs'
 import {lifecycle} from './lifecycle.mjs'
 import {run} from './harness.mjs'
 
@@ -194,6 +195,8 @@ async function campaignRun(ctx){
   const restored=await snap()
   assert.deepEqual(restored.save,end.save)
   progress('Victory and reload confirmed')
+  await verifyBackup(ctx,restored.save)
+  progress('Campaign download, cancel, import and reload confirmed')
 }
 await run(async ctx=>{
   await campaignRun(ctx)

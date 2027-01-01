@@ -1,4 +1,7 @@
 const symbols:Record<string,string>={
+  log:'<path d="M4 3h13l3 3v15H4ZM8 3v18M12 9h4m-4 4h4m-4 4h2"/>',
+  download:'<path d="M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5"/>',
+  upload:'<path d="M12 15V3m-5 5 5-5 5 5M3 16v5h18v-5"/>',
   inspect:'<path d="M5.8 6.7C8 5.6 11 5.4 14 5.8c5.6.5 8.4 3.3 8.4 5.9 0 3.5-4.5 6.4-10.4 6.4S1.6 15.3 1.6 12C1.6 10.7 2.3 9 3.7 8"/><path d="m7.8 2.7-2.2 4 4.1 2.2M14 14l-3 4.1 3.4 3.2"/>',
   target:'<circle cx="12" cy="12" r="7.8"/><path d="M12 1v6M1 12h6m10 0h6M12 17v6"/>',
   pause:'<path d="M8 4v16m8-16v16" stroke-width="4"/>',
