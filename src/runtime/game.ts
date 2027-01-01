@@ -51,6 +51,8 @@ export class Game implements Signals, InputHost {
   private refreshTouch = 0
   private firstCall = false
   private initialized = false
+  private recovery?: Promise<void>
+  private interruptedLaunch = false
   private cameraPreference = false
   private lastPhase = ''
   private preparing?: Promise<void>
@@ -75,15 +77,41 @@ export class Game implements Signals, InputHost {
     window.addEventListener('resize', () => this.resize())
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.battle?.live && !this.manual) this.pause()
-      this.audio.hold(this.paused, document.hidden)
+      if (document.hidden && this.busy) this.interruptedLaunch = true
+      this.audio.hold(this.paused || !!this.recovery, document.hidden)
       this.last = 0
     })
+    // Three rebuilds its GPU objects on restore. Keep the campaign and the
+    // clock intact, including a launch still waiting for its shader programs.
+    let restored: (() => void) | undefined
+    const signal = document.createElement('section')
+    signal.className = 'power-up'
+    signal.id = 'signal-lost'
+    signal.setAttribute('role', 'status')
+    signal.innerHTML =
+      '<strong>Signal lost</strong><progress aria-label="Restoring graphics"></progress><p>Waiting for graphics to recover. Flight is suspended.</p>'
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault()
-      if (this.battle?.live) this.pause()
+      if (this.recovery) return
+      this.recovery = new Promise<void>((resolve) => {
+        restored = resolve
+      })
+      this.interruptedLaunch = this.busy
+      this.pause()
+      this.input.leave()
+      this.audio.hold(true)
+      deck.inert = true
+      document.body.append(signal)
     })
     canvas.addEventListener('webglcontextrestored', () => {
-      this.wake = true
+      signal.remove()
+      deck.inert = false
+      this.recovery = undefined
+      this.last = 0
+      this.resize()
+      this.audio.hold(this.paused)
+      restored?.()
+      restored = undefined
     })
   }
   get page() {
@@ -101,6 +129,7 @@ export class Game implements Signals, InputHost {
     ]
     const fonts = Promise.all(faces.map((face) => document.fonts.load(face))).catch(() => {})
     await Promise.all([this.gallery.init(), fonts])
+    if (this.recovery) await this.recovery
     this.gallery.lightSet()
     this.initialized = true
     this.ready = true
@@ -110,6 +139,7 @@ export class Game implements Signals, InputHost {
     requestAnimationFrame(this.loop)
   }
   private resize() {
+    if (this.recovery) return
     const aspect = innerWidth / innerHeight
     this.camera.aspect = aspect
     this.camera.updateProjectionMatrix()
@@ -120,7 +150,7 @@ export class Game implements Signals, InputHost {
     this.wake = true
   }
   gesture() {
-    this.audio.unlock()
+    if (!this.recovery) this.audio.unlock()
   }
   persist() {
     this.profile.save()
@@ -171,7 +201,7 @@ export class Game implements Signals, InputHost {
     if (code === 'F11') this.menu.fullscreen()
   }
   menuKey(code: string, e?: KeyboardEvent) {
-    this.menu.key(code, e)
+    if (!this.recovery) this.menu.key(code, e)
   }
   private closeBattle() {
     this.cycleId++
@@ -242,16 +272,18 @@ export class Game implements Signals, InputHost {
     this.wake = true
   }
   async launch() {
-    if (this.busy || !this.ready || this.page !== 'hangar') return
+    if (this.recovery || this.busy || !this.ready || this.page !== 'hangar') return
     const current = this.battle
     const kind = this.kind
     if (current && (!current.inHangar || current.player.respawn > 0 || !current.roster.available(kind, 0)))
       return
     this.busy = true
+    this.interruptedLaunch = false
     this.input.requestLock()
     const version = this.cycleId
     this.menu.open('loading')
     if (this.preparing) await this.preparing
+    if (this.recovery) await this.recovery
     if (this.cycleId !== version) return
     if (!current) {
       this.hud.reset()
@@ -267,6 +299,7 @@ export class Game implements Signals, InputHost {
       this.device.mode(true)
       v.resize(innerWidth / innerHeight)
       await v.init()
+      if (this.recovery) await this.recovery
       if (this.cycleId !== version) return
       v.enter()
       // Compile hidden variants (especially gas and shield effects) while
@@ -278,11 +311,13 @@ export class Game implements Signals, InputHost {
         // and upload those buffers now to avoid a hitch at the first jump.
         v.frame(0, 0, 1, d.height, d.ratio, false)
         await d.renderer.compileAsync(v.scene, v.camera)
+        if (this.recovery) await this.recovery
         if (this.cycleId !== version) return
         d.renderer.render(v.scene, v.camera)
       }
       v.frame(0, 0, 1, d.height, d.ratio, d.lite)
       await d.renderer.compileAsync(v.scene, v.camera)
+      if (this.recovery) await this.recovery
       if (this.cycleId !== version) return
       this.presentation = 'flight'
       d.renderer.render(v.scene, v.camera)
@@ -297,6 +332,7 @@ export class Game implements Signals, InputHost {
       this.device.log.reset()
     } else {
       await this.view!.squadrons.prepare(kind)
+      if (this.recovery) await this.recovery
       if (this.cycleId !== version) return
       if (!current.launch(kind)) {
         this.busy = false
@@ -312,6 +348,7 @@ export class Game implements Signals, InputHost {
     this.lastShip = this.battle!.player.gen
     this.lastPhase = 'combat'
     this.switchToFlight()
+    if (this.interruptedLaunch || (document.hidden && !this.manual)) this.pause()
   }
 
   private switchToFlight() {
@@ -358,7 +395,7 @@ export class Game implements Signals, InputHost {
   }
   resume() {
     const b = this.battle
-    if (!this.paused || !b) return
+    if (!this.paused || !b || this.recovery) return
     this.paused = false
     this.audio.hold(false)
     if (b.inHangar) this.menu.open('hangar')
@@ -471,7 +508,7 @@ export class Game implements Signals, InputHost {
   }
   private loop = (now: number) => {
     requestAnimationFrame(this.loop)
-    if (document.hidden || !this.initialized) return
+    if (document.hidden || !this.initialized || this.recovery) return
     const start = performance.now()
     const delta = this.last ? now - this.last : 0
     this.last = now

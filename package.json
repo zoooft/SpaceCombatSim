@@ -17,6 +17,7 @@
     "test:live": "node scripts/live.mjs",
     "test:campaign": "node scripts/live.mjs --campaign",
     "test:soak": "node scripts/endurance.mjs",
+    "test:recovery": "node scripts/recovery.mjs",
     "portable": "npm run typecheck && node scripts/portable.mjs",
     "test:portable": "node scripts/check-portable.mjs"
   },
