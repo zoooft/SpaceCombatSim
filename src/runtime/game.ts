@@ -310,18 +310,24 @@ export class Game implements Signals, InputHost {
       // Compile hidden variants (especially gas and shield effects) while
       // the launch plate is still on screen. No physics tick runs here.
       const d = this.device
+      // Some WebGL 2 drivers have no asynchronous compilation extension.
+      // Use Three's synchronous path there while the launch plate is visible.
+      const warmShaders = () =>
+        d.renderer.extensions.has('KHR_parallel_shader_compile')
+          ? d.renderer.compileAsync(v.scene, v.camera)
+          : d.renderer.compile(v.scene, v.camera)
       this.effects.gas.prime(d.renderer)
       if (d.software && d.lite && this.settings.quality === 'auto') {
         // Jump and destruction cutaways switch to coated models. Compile
         // and upload those buffers now to avoid a hitch at the first jump.
         v.frame(0, 0, 1, d.height, d.ratio, false)
-        await d.renderer.compileAsync(v.scene, v.camera)
+        await warmShaders()
         if (this.recovery) await this.recovery
         if (this.cycleId !== version) return
         d.renderer.render(v.scene, v.camera)
       }
       v.frame(0, 0, 1, d.height, d.ratio, d.lite)
-      await d.renderer.compileAsync(v.scene, v.camera)
+      await warmShaders()
       if (this.recovery) await this.recovery
       if (this.cycleId !== version) return
       this.presentation = 'flight'

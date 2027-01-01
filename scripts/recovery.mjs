@@ -46,15 +46,18 @@ await run(async ({ page, frame, press, snap, wait, checkCockpit, errors, warning
   await press('mission', 2)
   await wait('hangar')
   await press('craft', 'gunship')
-  // Hold an asynchronous warmup at a controlled boundary. The outage
+  // Hold either shader compilation path at a controlled boundary. The outage
   // overlaps an outstanding launch and must never spend a combat tick.
   await page.evaluate(() => {
-    const original = game.device.renderer.compileAsync.bind(game.device.renderer)
+    const renderer = game.device.renderer
+    const method = renderer.extensions.has('KHR_parallel_shader_compile') ? 'compileAsync' : 'compile'
+    const original = renderer[method]
     const pending = new Promise((resolve) => {
       window.releaseCompile = resolve
     })
-    game.device.renderer.compileAsync = async (...args) => {
-      await original(...args)
+    renderer[method] = async (...args) => {
+      renderer[method] = original
+      await original.apply(renderer, args)
       window.compiled = true
       await pending
     }
