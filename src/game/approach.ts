@@ -29,7 +29,13 @@ export function clearRun(p: Craft, destination: Vector3, caps: Capital[], margin
   const pad = p.radius + margin
   for (const cap of caps) {
     if (!cap.active || sphereCast(p.p, leg, cap.p, cap.bound + pad) > 1) continue
-    if (cap.cast(p.p, leg, pad) < 1.001) return false
+    if (cap.cast(p.p, leg, pad) <= 1) return false
+    // A pedestal can protrude well past the collision shape of its deck.
+    // Match the physical flight model, including the open bay aperture.
+    for (const system of cap.points) {
+      if (!system.alive || system.system === 'hangar') continue
+      if (sphereCast(p.p, leg, system.p, system.radius * 0.82 + pad) <= 1) return false
+    }
   }
   return true
 }
