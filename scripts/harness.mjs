@@ -17,7 +17,8 @@ export async function run(check,{manual=true,width=1280,height=720,args=[],touch
   let server,session
   const output=process.env.SHOTS!=='0'
   try{
-    let url=process.env.GAME_URL
+    const portable=process.env.PORTABLE==='1'
+    let url=portable?'http://127.0.0.1/Riftwing.html':process.env.GAME_URL
     if(!url){
       server=await createServer({
         logLevel:'error',server:{port:0,host:'127.0.0.1',hmr:false,open:false},
@@ -28,7 +29,7 @@ export async function run(check,{manual=true,width=1280,height=720,args=[],touch
     }
     const location=new URL(url)
     if(manual)location.searchParams.set('test','1')
-    session=await openGame({url:location.href,width,height,args,touch,debug:process.env.DEBUG_GAME==='1'})
+    session=await openGame({url:location.href,width,height,args,touch,portable,debug:process.env.DEBUG_GAME==='1'})
     const {page,capture,errors}=session
     page.setDefaultTimeout(25000)
     const snap=()=>page.evaluate(()=>riftwing.snapshot())

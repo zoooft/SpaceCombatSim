@@ -1,3 +1,4 @@
+import { asset } from "../assets"
 import type { Battle } from '../game/battle'
 import { distinctions, levels, missions, type Level } from '../game/data'
 import type { Profile } from '../game/profile'
@@ -38,7 +39,7 @@ export function selection(profile:Profile){
         return `<button data-action="mission" data-level="${level}" ${locked?'disabled':''}
           class="plate${p.selected===level?' next-stage':''}" style="--spot:${m.color}"
           aria-label="${number(level)} · ${m.name} · ${state}">
-          <img draggable="false" src="${import.meta.env.BASE_URL}textures/sector-${level}.webp" alt="">
+          <img draggable="false" src="${asset(`textures/sector-${level}.webp`)}" alt="">
           <span class="plate-shade"></span>
           <span class="sector-top">
             <span class="plate-index">${number(level)}</span>

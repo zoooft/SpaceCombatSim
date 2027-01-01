@@ -1,3 +1,4 @@
+import { asset } from '../assets'
 import { BufferAttribute, Mesh, TextureLoader, LinearFilter, type Texture } from 'three'
 import type { BufferGeometry } from 'three'
 import { ships, type ShipClass, type Side } from '../game/data'
@@ -55,10 +56,10 @@ export class Airframes {
 }
 
 export async function coating(paint:PaintShop,kind:string,surfaces:BufferGeometry[]) {
-    const path=`${import.meta.env.BASE_URL}textures/${kind}`
+    const path=`textures/${kind}`
     const [uv,ao]=await Promise.all([
-      fetch(path+'.uv').then(r=>r.arrayBuffer()),
-      new TextureLoader().loadAsync(path+'-ao.webp'),
+      fetch(asset(path+'.uv')).then(r=>r.arrayBuffer()),
+      new TextureLoader().loadAsync(asset(path+'-ao.webp')),
     ])
     let offset=0
     for(const mesh of surfaces) {

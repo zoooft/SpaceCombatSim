@@ -1,6 +1,7 @@
 import {
   AdditiveBlending, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, Points, ShaderMaterial, SphereGeometry, Texture, TextureLoader, Vector3,
 } from 'three'
+import { asset } from '../assets'
 import type { Level } from '../game/data'
 import { random } from '../game/data'
 
@@ -77,7 +78,7 @@ export class Space {
       return
     }
     const version=++this.request
-    const tex=await new TextureLoader().loadAsync(`${import.meta.env.BASE_URL}textures/orbit-${level}.jpg`)
+    const tex=await new TextureLoader().loadAsync(asset(`textures/orbit-${level}.jpg`))
     if(version!==this.request){tex.dispose();return}
     this.current=level
     this.texture?.dispose()

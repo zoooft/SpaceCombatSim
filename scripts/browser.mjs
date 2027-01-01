@@ -7,6 +7,7 @@ export async function openGame({
   height = 900,
   debug = false,
   touch = false,
+  portable = false,
   args = [],
   setup,
 } = {}) {
@@ -30,6 +31,23 @@ export async function openGame({
     if(debug && msg.type()!=='error') console.log(msg.type(),msg.text().slice(0,800))
   })
   page.on('response', res=>{ if(res.status()>=400)errors.push(res.url()+' '+res.status()) })
+  if(portable||new URL(url).protocol==='file:'){
+    // Opening a portable release must require only the one file. Block
+    // WAN access and report even a failed attempt to load another resource.
+    await page.context().setOffline(true)
+    const entry=new URL(url)
+    if(portable){
+      // Chromium may be managed with file navigation disabled. Fulfill
+      // just this HTML navigation in memory, with all networking offline.
+      await page.route(url,route=>route.fulfill({path:'release/Riftwing.html',contentType:'text/html; charset=utf-8'}))
+    }
+    page.on('request',request=>{
+      const path=new URL(request.url())
+      if(path.protocol==='data:'||path.protocol==='blob:')return
+      if(path.href===entry.href)return
+      errors.push('External request from portable build '+request.url().slice(0,160))
+    })
+  }
   if(setup)await setup(page)
   await page.goto(url,{waitUntil:'load'})
   mkdirSync('artifacts',{recursive:true})

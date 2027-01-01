@@ -1,3 +1,4 @@
+import { asset } from "../assets"
 import { Vector3 } from 'three'
 import { clamp } from '../game/data'
 import type { SoundCue } from '../game/actors'
@@ -11,7 +12,7 @@ type Track='overture'|'sortie'|'siege'|'return'
 type Soundbank=ReturnType<typeof tones>
 type Voice=keyof Soundbank
 type Playback={source:AudioBufferSourceNode,gain:GainNode}
-const path=(name:string)=>import.meta.env.BASE_URL+'audio/'+name+'.mp3'
+const path=(name:string)=>asset('audio/'+name+'.mp3')
 const center=new Vector3()
 
 const urgent=new Set<Callout>(['jump','corvette','victory','clear','lost','oneLeft','trench','core','breach','pinned'])
