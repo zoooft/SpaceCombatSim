@@ -157,6 +157,19 @@
   color: var(--steel);
   text-shadow: 0 1px 4px #000;
 }
+.r-scale,
+.r-instruction {
+  isolation: isolate;
+}
+.r-scale:before,
+.r-instruction:before {
+  content: '';
+  position: absolute;
+  inset: -0.52em -0.63em;
+  z-index: -1;
+  background: #030b19e8;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 0.6em), calc(100% - 0.6em) 100%, 0 100%);
+}
 .r-scale > div {
   display: grid;
   grid-template-columns: 8em 8.5vw 6em;
@@ -177,7 +190,7 @@
   color: var(--ink);
 }
 .r-mount {
-  background: linear-gradient(90deg, transparent, #041022cb 25%, #041022cb 75%, transparent);
+  background: #030d1ceb;
   display: flex;
   position: absolute;
   bottom: 1.52vh;

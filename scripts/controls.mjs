@@ -329,6 +329,79 @@ await run(
     console.log(
       'Touch settings, portrait and landscape flight, two-finger steering, firing and map orders passed.',
     )
+    // The hangar keeps the battle live. Return an undamaged heavy, inspect
+    // the two fleets at phone and desktop sizes and launch a one-slot ship.
+    const advance = (ticks) =>
+      page.evaluate((n) => {
+        for (let i = 0; i < n; i++) game.step()
+      }, ticks)
+    await page.keyboard.down('KeyG')
+    await advance(115)
+    await page.keyboard.up('KeyG')
+    await wait('hangar')
+    const docked = (await snap()).battle
+    assert.equal(docked.team[0].counts.gunship, 0)
+    assert.equal(docked.team[0].gunshipWait, 0)
+    assert.equal(docked.team[0].active, 19)
+    await tap('briefing')
+    await tap('recon')
+    await wait('recon')
+    await page.waitForFunction(() => game.menu.recon.model.plated)
+    for (const [width, height] of [
+      [1440, 900],
+      [1280, 720],
+      [1024, 768],
+      [844, 390],
+      [768, 1024],
+      [390, 844],
+      [320, 568],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await advance(9)
+      await frame('touch-recon-' + width)
+      const failures = await page.evaluate(() => {
+        const problems = []
+        const glass = document.querySelector('.recon .glass').getBoundingClientRect()
+        for (const node of document.querySelectorAll('.recon [data-action]:not(:disabled)')) {
+          const r = node.getBoundingClientRect()
+          if (r.x < 0 || r.y < 0 || r.right > innerWidth + 0.1 || r.bottom > innerHeight + 0.1)
+            problems.push('Off screen ' + node.dataset.action)
+          if (!node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
+            problems.push('Covered ' + node.dataset.action)
+        }
+        for (const pin of game.menu.recon.model.pins)
+          if (!(pin.x > 0 && pin.y > 0 && pin.x < glass.width && pin.y < glass.height))
+            problems.push('Off grid ' + pin.point.name)
+        return problems
+      })
+      assert.deepEqual(failures, [], 'Fleet recon at ' + width + ' x ' + height)
+    }
+    await tap('mount', 'engine')
+    await tap('inspect')
+    await frame('touch-recon-engine')
+    assert.ok(await page.evaluate(() => game.menu.recon.model.zoom > 1))
+    await tap('orient')
+    await tap('reconShip', '0')
+    await page.waitForFunction(() => game.menu.recon.model.plated)
+    await tap('mount', 'hangar')
+    await tap('inspect')
+    await frame('touch-recon-bay')
+    assert.match(await page.locator('.r-notes p').innerText(), /blue gate/)
+    await tap('back')
+    await wait('briefing')
+    await tap('back')
+    await wait('hangar')
+    await tap('craft', 'bomber')
+    await tap('launch')
+    await wait('flight')
+    await advance(32)
+    await frame('touch-relaunch')
+    const relaunched = (await snap()).battle
+    assert.ok(relaunched.time > docked.time + 1)
+    assert.equal(relaunched.record.deaths, 0)
+    assert.equal(relaunched.player.kind, 'bomber')
+    assert.equal(relaunched.team[0].active, 20)
+    console.log('Live docking, seven fleet recon sizes, touch inspection and Bomber relaunch passed.')
   },
   { touch: true },
 )
