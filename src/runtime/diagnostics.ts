@@ -1,8 +1,24 @@
 import type { Game } from './game'
+import { Vector3 } from 'three'
+import { lead } from '../game/aim'
 import { classes, REBUILD, RESPAWN, SLOTS, type Side } from '../game/data'
 
 /** Read-only, serializable observations. No global mutable simulation in normal play. */
 export function instruments(g:Game) {
+  const point=new Vector3()
+  // Target direction in the pilot's local axes. Browser tests can follow
+  // the same intercept solution as the HUD without touching world state.
+  const guidance=()=>{
+    const b=g.battle
+    const p=b?.player,t=p?.target
+    if(!b||!p||!t?.alive||!b.controlsEnabled)return null
+    lead(p.p,t,p.spec.shot,point).sub(p.p).normalize()
+    return {
+      id:t.id,range:p.p.distanceTo(t.p),blocked:b.flight.obscured,
+      right:point.dot(p.right),up:point.dot(p.up),forward:point.dot(p.dir),
+      onscreen:g.hud.sight.targetVisible
+    }
+  }
   const snapshot=()=>{
     const b=g.battle
     function formation(side:Side){
@@ -19,6 +35,7 @@ export function instruments(g:Game) {
     const t=p?.target
     return {
       page:g.page,ready:g.ready,busy:g.loading,paused:g.paused,level:g.level,ship:g.kind,
+      steering:g.input.steering?'stick':'relative',pointerLocked:g.input.locked,
       dev:g.profile.dev,save:structuredClone(g.profile.progress),persistent:g.profile.persistent,
       audio:g.audio.info,device:g.device.info(),rebuild:REBUILD,respawn:RESPAWN,
       battle:b&&p?{
@@ -31,6 +48,7 @@ export function instruments(g:Game) {
           inTrench:b.encounter.sheltered,trenchRun:b.encounter.trenchRun,
           charging:b.encounter.charging,lance:b.encounter.lanceTime,fired:b.encounter.lances},
         player:{kind:p.kind,alive:p.alive,hp:p.hp,shield:p.shield,position:p.p.toArray(),direction:p.dir.toArray(),
+          guidance:guidance(),throttle:p.throttle,special:p.specialCd,missileETA:b.flight.eta,
           speed:p.v.length(),boost:p.boost,heat:p.heat,ammo:p.ammo,evade:p.evadeCd,field:p.fieldCd,pulse:p.pulseCd,
           lock:p.lock,target:t?.type==='system'?t.system:t?.kind||null,respawn:p.respawn,
           incoming:b.flight.incoming,nose:g.view?.chase.nose},
