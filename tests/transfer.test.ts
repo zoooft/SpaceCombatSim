@@ -80,3 +80,24 @@ test('a failed import leaves all pilot data intact', () => {
   assert.ok(p.restoreCampaign(new Profile().exportCampaign()!))
   assert.equal(p.progress.unlocked, 1)
 })
+test('a full storage quota preserves the downloadable record and a later save can recover', () => {
+  const data = new Map<string, string>()
+  let full = true
+  const storage = {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (full) throw new DOMException('Quota reached', 'QuotaExceededError')
+      data.set(key, value)
+    },
+  }
+  const pilot = new Profile(storage)
+  const backup = completed().exportCampaign()!
+  assert.ok(pilot.restoreCampaign(backup))
+  assert.equal(pilot.persistent, false)
+  assert.equal(pilot.exportCampaign(), backup)
+  assert.equal(new Profile(storage).progress.unlocked, 1)
+  full = false
+  pilot.save()
+  assert.ok(pilot.persistent)
+  assert.equal(new Profile(storage).exportCampaign(), backup)
+})

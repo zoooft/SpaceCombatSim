@@ -68,3 +68,48 @@ export async function verifyBackup({ page, press, frame, button, wait, snap }, e
   await wait('home')
   assert.deepEqual((await snap()).save, expected)
 }
+// Some private or file-origin profiles cannot write localStorage. Check that
+// the same campaign is transferable and the pilot never gets a false save cue.
+export async function verifySessionSave({ page, press, wait, snap, frame, button }) {
+  await wait('missions')
+  const { save, persistent } = await snap()
+  assert.ok(persistent && save.cleared)
+  await press('logbook')
+  const pending = page.waitForEvent('download')
+  await press('export')
+  const backup = await readFile(await (await pending).path())
+  assert.deepEqual(JSON.parse(backup.toString('utf8')).progress, save)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage unavailable for this origin', 'SecurityError')
+      },
+    })
+  })
+  await page.reload()
+  await wait('home')
+  assert.equal((await snap()).persistent, false)
+  await press('missions')
+  assert.ok(await button('mission', 4).isDisabled())
+  await press('logbook')
+  const chosen = page.waitForEvent('filechooser')
+  await press('import')
+  await (await chosen).setFiles({ name: 'campaign.json', mimeType: 'application/json', buffer: backup })
+  await wait('restore')
+  await press('restore')
+  await wait('logbook')
+  await page.getByText('Restored for this session only').waitFor()
+  await frame('session-transfer')
+  const restored = await snap()
+  assert.equal(restored.persistent, false)
+  assert.deepEqual(restored.save, save)
+  const saveCopy = page.waitForEvent('download')
+  await press('export')
+  assert.deepEqual(await readFile(await (await saveCopy).path()), backup)
+  await press('back')
+  await wait('missions')
+  assert.ok(await button('mission', 4).isEnabled())
+  await page.reload()
+  await wait('home')
+  assert.equal((await snap()).save.unlocked, 1)
+}

@@ -62,7 +62,7 @@ npm run portable
 
 Open `release/Riftwing.html` in a browser that permits local HTML and WebGL 2. Scripts, styles, fonts, textures, sound and notices are included. Some managed browsers disable local file navigation. Use the static web build in those environments.
 
-Normal progress saves in the browser's local storage. Moving between origins, changing a file path or using private browsing can give you a different save. Export a JSON backup from **Mission Select → Flight Log** before moving. Import shows both records and waits for confirmation. Controls and sound preferences stay on the current device.
+Normal progress saves in the browser's local storage. Moving between origins, changing a file path or using private browsing can give you a different save. Export a JSON backup from **Mission Select → Flight Log** before moving. Import shows both records and waits for confirmation. Controls and sound preferences stay on the current device. If the game reports **This session only**, export your progress before closing or reloading the tab.
 
 ## Verification
 

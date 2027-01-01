@@ -38,7 +38,7 @@ On Linux machines without a physical GPU, `MESA=1` requests Chromium ANGLE over 
 | --- | --- |
 | `npm test` | Deterministic combat and progression, every legal class and sector combination, threat allocation, warning cadence, support, talent effects, movement, lead math, docking, defeat, mission events, geometry, save validation, audio queues and frame statistics. |
 | `test:attrition` | An unattended battle in each sector with normal AI and no damage overrides. The pilot holds Recall and stays docked. Checks that both fleets launch replacements, bombers attack Atlas, the unprotected fleet eventually loses and no mission unlocks. |
-| `test:browser` | Title through Victory in a real browser. A deterministic pilot supplies only flight controls for the campaign. The test checks all four ribbons, the jump and corvette handoff, class availability, mission records, reload and campaign backup. A separate fixture then forces difficult boundary cases including simultaneous heavy losses, support saves, missile screening, timed rebuild and Atlas defeat. |
+| `test:browser` | Title through Victory in a real browser. A deterministic pilot supplies only flight controls for the campaign. The test checks all four ribbons, the jump and corvette handoff, class availability, mission records, reload and campaign backup. Separate fixtures exercise simultaneous heavy losses, support saves, missile screening, timed rebuild and Atlas defeat. The browser also denies access to local storage to verify the session-only warning and the download and restore flow. |
 | `test:input` | Early launch while assets stream, left and right mouse chords in both orders, keyboard, a simulated fourth-slot gamepad and vibration actuator, multi-touch movement, pause and tactical orders. |
 | `test:live` / `test:campaign` | Real-time Playwright mouse and key events drive one mission or the full campaign. The test pilots read the public instruments for guidance. No mutable game handle, time stepping, injected damage or mission skips. A fresh browser context starts with Mission 1. |
 | `test:recovery` | Forces real WebGL context losses during launch and active combat, checks state and image restoration and then changes sector. Three deliberately broken graphics responses exercise the low-resolution sky and dynamic hull lighting. Those three fallback notices are expected only in this test. |
@@ -71,6 +71,28 @@ The benchmark uses the shipped flight loop and mouse/keyboard interface. Each ru
 `FLEET_STRESS=1` is an optional synthetic test. The test harness launches replacements from their bays on the same tick an AI pilot dies. This holds the deployed count at 40 even as pilots are shot down. It keeps the normal flight clock, rendering, player rules, damage, effects, three-slot reservations and separate Gunship rebuild. The GPU must continue to render combat while explosions and fresh launches overlap. Every timed frame must have 40 deployed slots and the pilot must finish the sample in combat. The fixture is confined to a test page and writes `artifacts/benchmark-stress.json`.
 
 Use the default mode to measure the campaign with its actual rebuild and launch delays. That mode also checks for an absent mutable game handle.
+
+## Release measurements
+
+These measurements use the production bundle on Linux with a four-CPU quota. Chromium 156 ran headlessly with ANGLE and Mesa llvmpipe (LLVM 19.1.7). **All rendering was in software.** The Adaptive setting kept the HUD at 1280 × 720 and adjusted the 3D pass between 476 × 268 and 604 × 340 at the observed endpoints. The two regular runs used the default Mesa thread count. The continuously deployed run used `LP_NUM_THREADS=3`. Each cell represents one run in that sector after warmup.
+
+| Sector and ship | Normal FPS | Normal p95 / p99 ms | Uncapped FPS | Uncapped p95 ms | Normal mean deployed slots |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Blockade · Strike Fighter | 55.13 | 16.8 / 83.3 | 79.36 | 17.0 | 33.82 |
+| Carriers · Gunship | 55.55 | 16.8 / 83.3 | 71.96 | 27.4 | 34.54 |
+| Citadel · Bomber | 58.18 | 16.8 / 33.4 | 76.32 | 17.4 | 34.33 |
+| Reckoning · Strike Fighter | 56.93 | 16.8 / 50.0 | 72.42 | 30.3 | 34.19 |
+
+The table below uses the same missions and ships with immediate AI replacements. All **2,701 measured frames** had 20 deployed slots on each side. Frame intervals and CPU times are in milliseconds.
+
+| Sector | Frames | FPS | p95 / p99 interval | p95 CPU | p95 simulation | Peak shots | Peak draws |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Blockade | 683 | 56.60 | 16.8 / 33.4 | 4.5 | 1.3 | 81 | 26 |
+| Carriers | 683 | 56.29 | 16.8 / 66.7 | 4.0 | 1.0 | 120 | 27 |
+| Citadel | 661 | 54.71 | 16.8 / 83.4 | 4.3 | 1.0 | 76 | 22 |
+| Reckoning | 674 | 55.94 | 16.8 / 49.9 | 3.2 | 0.7 | 67 | 27 |
+
+**The strict 60 Hz criterion failed on this machine.** All four continuously deployed runs had median frame intervals of 16.7 ms. Across those runs 27 intervals exceeded 50 ms. The uncapped samples show headroom in average throughput. A hardware-accelerated WebGL 2 browser still needs its own test at the intended display size.
 
 ## Public instruments
 

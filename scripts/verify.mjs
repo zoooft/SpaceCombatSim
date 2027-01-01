@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
-import { verifyBackup } from './backup.mjs'
+import { verifyBackup, verifySessionSave } from './backup.mjs'
 import { lifecycle } from './lifecycle.mjs'
 import { run } from './harness.mjs'
 
@@ -262,6 +262,8 @@ async function campaignRun(ctx) {
 await run(async (ctx) => {
   await campaignRun(ctx)
   await lifecycle(ctx)
+  await verifySessionSave(ctx)
+  progress('Transfers with browser storage disabled passed')
   const result = { campaign, errors: ctx.errors, warnings: ctx.warnings }
   writeFileSync('artifacts/campaign.json', JSON.stringify(result, null, 2) + '\n')
   progress('All browser checks passed.', ctx.errors.length, 'errors.')
