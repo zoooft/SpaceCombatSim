@@ -1,5 +1,20 @@
 // Atlas operations channel. Seconds in the control recording, duration, closed captions.
+export const wing = {
+  talon: [0.17, 3.82, 'Talon squadron just launched. Protect our bombers!'],
+  elites: [4.21, 2.93, 'Three elite fighters, closing fast!'],
+  cleared: [7.38, 3.34, 'That’s the last of Talon. Nice flying.'],
+  seals: [10.94, 4.1, 'Cover the bombers. Their torpedoes will break those seals.'],
+  opened: [15.23, 3.15, 'Armor breached! Aim for the generator.'],
+  pierce: [18.65, 2.72, 'Core breach confirmed. Hit it!'],
+  volley: [21.6, 3.22, 'The sky’s clear. Atlas, fire at will!'],
+  salvo: [25.02, 2.79, 'Good hunting. Salvo away!'],
+  siegeGun: [28.03, 3.92, 'Watch that corvette. Its siege gun can tear us apart.'],
+  retaliation: [32.16, 3.9, 'Riftwing, the second carrier is launching a counterattack.'],
+  surge: [36.2, 2.83, 'Ion surge! Get into the trench!'],
+  another: [39.34, 4.49, 'Good work, Riftwing. Our strike wing is clear for another pass.'],
+} as const
 export const radio = {
+  ...wing,
   blockade: [0.09, 4.18, 'Riftwing, you’re clear to launch. Bring down the dreadnought’s shields.'],
   jump: [4.49, 3.18, 'Shields are down. They’re spooling up for a jump!'],
   corvette: [7.89, 3.18, 'We’ve lost the flagship. Finish that corvette.'],

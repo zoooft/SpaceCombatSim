@@ -1,6 +1,6 @@
 import { asset } from '../assets'
 import { BufferAttribute, Mesh, TextureLoader, LinearFilter } from 'three'
-import type { BufferGeometry } from 'three'
+import type { BufferGeometry, Material, ShaderMaterial } from 'three'
 import { ships, type ShipClass, type Side } from '../game/data'
 import { makeCraft, type Airframe, type Fidelity } from './fighters'
 import { PaintShop } from './materials'
@@ -53,7 +53,23 @@ export class Airframes {
   private async load(kind: ShipClass) {
     const { mesh } = this.get(kind, 0, 2)
     const surface = await coating(this.paint, kind, [mesh])
+    const ranges = mesh.userData.mounts as Float32Array | undefined
+    if (ranges) {
+      surface.defines.MOUNTS = ranges.length / 4
+      surface.uniforms.gunPorts = { value: ranges }
+      surface.uniforms.gunAngles = { value: new Float32Array(ranges.length / 2) }
+      parkTurrets(surface)
+    }
     return new Mesh(mesh, surface)
+  }
+}
+
+export function parkTurrets(surface: Material | Material[]) {
+  const angles = (surface as ShaderMaterial).uniforms.gunAngles?.value as Float32Array | undefined
+  if (!angles) return
+  for (let i = 0; i < angles.length; i += 2) {
+    angles[i] = 1
+    angles[i + 1] = 0
   }
 }
 
@@ -80,7 +96,7 @@ export async function coating(paint: PaintShop, kind: string, surfaces: BufferGe
     mesh.setAttribute('coatUV', new BufferAttribute(new Uint16Array(uv, offset, count), 2, true))
     offset += count * 2
   }
-  const surface = paint.make(true)
+  const surface = paint.make(true, surfaces.length === 2)
   ao.flipY = false
   ao.generateMipmaps = false
   ao.minFilter = LinearFilter

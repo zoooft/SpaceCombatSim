@@ -14,9 +14,9 @@ import { makeCraft } from '../src/art/fighters'
 import { classes } from '../src/game/data'
 
 const capital = process.argv.includes('fleet')
-const size = capital ? 1536 : 1024
+const size = capital ? 2048 : 1024
 const N = size * size
-const depthSize = capital ? 2048 : 1024
+const depthSize = capital ? 2560 : 1280
 const file = 'public/textures/'
 mkdirSync(file, { recursive: true })
 mkdirSync('.cache', { recursive: true })
@@ -66,6 +66,7 @@ function layout(mesh: BufferGeometry, scale: number) {
     row = 0
   for (const panel of panels) {
     const { left, top, w, h, turn, pts } = panel
+    if (w > size) return null
     if (x + w > size) {
       x = 0
       y += row
@@ -87,11 +88,18 @@ function layout(mesh: BufferGeometry, scale: number) {
 function bake(kind: string, mesh: BufferGeometry) {
   const p = mesh.getAttribute('position')
   const norm = mesh.getAttribute('normal')
-  let scale = capital ? 1.04 : 42
-  let uv = layout(mesh, scale)
-  while (!uv && scale > 0.1) {
-    scale -= capital ? 0.02 : 1
-    uv = layout(mesh, scale)
+  // Search the packing scale. The 7 km ship needs a much lower texel
+  // density than a small escort, while each face still needs its gutters.
+  let scale = 0,
+    upper = capital ? 1.84 : 68
+  let uv: Uint16Array | null = null
+  for (let i = 0; i < 10; i++) {
+    const attempt = (scale + upper) / 2
+    const packed = layout(mesh, attempt)
+    if (packed) {
+      scale = attempt
+      uv = packed
+    } else upper = attempt
   }
   if (!uv) throw Error('Atlas overflow')
   console.log(kind, scale, 'texels / m', p.count / 3, 'triangles')
@@ -162,7 +170,7 @@ function bake(kind: string, mesh: BufferGeometry) {
   const half = depthSize / 2
   const density = half / (mesh.boundingSphere!.radius * 1.13)
   const steps = capital ? 112 : 144
-  const radius = capital ? mesh.boundingSphere!.radius / 11 : 1
+  const radius = capital ? mesh.boundingSphere!.radius / 16 : 0.75
   raster(
     Float32Array.from(uv, (k) => (k * size) / 65535),
     2,

@@ -144,7 +144,7 @@ test('a heavy secondary can capture a damaged battery and redirect its fire, eve
   const battery = c.find('battery')!,
     engine = c.find('engine')!
   b.damageCapital(c, battery, battery.hp * 0.31, p, 'laser', battery.p)
-  b.damageCapital(c, battery, 725, p, 'torpedo', battery.p)
+  b.damageCapital(c, battery, battery.maxHp, p, 'torpedo', battery.p)
   assert.equal(battery.hacked, 12)
   assert.equal(battery.hp, 1)
   for (let i = 0; i < 24; i++) b.tick()

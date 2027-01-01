@@ -10,6 +10,10 @@ export const glass = (rgb: number) => 0x2000000 + rgb
 export const lit = (rgb: number) => 0x3000000 + rgb
 export const trim = (rgb: number) => 0x4000000 + rgb
 export const windowLight = (rgb: number) => 0x5000000 + rgb
+/** Inset equipment, with face-local coordinates along the maintenance bay. */
+export const machinery = (rgb: number) => 0x6000000 + rgb
+export const plasma = (rgb: number) => 0x7000000 + rgb
+export const turbine = (rgb: number) => 0x8000000 + rgb
 
 const v = (p: Point) => new Vector3(...p)
 const toPoint = (a: Vector3) => a.toArray() as Point
@@ -35,6 +39,9 @@ export class Foundry {
     this.tile = tile
   }
 
+  get vertices() {
+    return this.xyz.length / 3
+  }
   place(at: Point, rot: Point, build: () => void, scale: Point = [1, 1, 1]) {
     const previous = this.model
     const next = new Matrix4().makeRotationFromEuler(new Euler(...rot, 'YXZ'))
@@ -50,7 +57,7 @@ export class Foundry {
   }
 
   // Convex polygons. The optional hint faces away from the solid.
-  face(points: Point[], paint: number, outward: Point = [0, 1, 0]) {
+  face(points: Point[], paint: number, outward: Point = [0, 1, 0], mapping?: Outline) {
     if (points.length < 3) return
     this.polygons.push((points.length - 2) * 3)
     const p = points.map((pt) => v(pt).applyMatrix4(this.model))
@@ -68,10 +75,15 @@ export class Foundry {
       green = (paint >> 8) & 255,
       blue = paint & 255,
       mode = paint >>> 24
-    const vertex = (q: Vector3) => {
+    const vertex = (i: number) => {
+      const q = p[i]
       this.xyz.push(q.x, q.y, q.z)
       this.normals.push(nx, ny, nz)
       this.colors.push(red, green, blue, mode)
+      if (mapping) {
+        this.st.push(mapping[i][0], mapping[i][1])
+        return
+      }
       const u = x > y && x > z ? q.y : q.x,
         w = z > x && z > y ? q.y : q.z
       this.st.push(u / this.tile, w / this.tile)
@@ -84,9 +96,9 @@ export class Foundry {
       if (i === 1) this.indices.push(start, at + 1, at + 2)
       else if (flip) this.indices.push(start, at + 1, at - 2)
       else this.indices.push(start, at - 1, at + 2)
-      vertex(p[0])
-      vertex(p[flip ? i + 1 : i])
-      vertex(p[flip ? i : i + 1])
+      vertex(0)
+      vertex(flip ? i + 1 : i)
+      vertex(flip ? i : i + 1)
     }
   }
 

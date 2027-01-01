@@ -51,6 +51,9 @@ export async function lifecycle({ page, press, frame, wait, snap, button }) {
       p = b.player,
       a = b.units[1],
       attacker = b.units[22]
+    p.p.copy(b.atlas.bay)
+    p.p.z -= 225
+    p.snapshot()
     a.p.copy(p.p).x += 87
     a.hp = 15
     a.shield = 0

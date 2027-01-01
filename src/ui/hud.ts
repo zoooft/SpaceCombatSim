@@ -277,7 +277,7 @@ export class HUD extends Scope {
     const x = this.cx
     const wrap = this.lineWidth + 29 > allowed && this.narrow
     this.slant(x - width * 0.5, y - 28, width, wrap ? 81 : 59, area, 12)
-    this.text('ATLAS   /   FLIGHT CONTROL', x, y - 12, sm, cool, 'center')
+    this.text(audio.speaker, x, y - 12, sm, cool, 'center')
     if (wrap) {
       const pivot = this.lastLine.indexOf(' ', Math.floor(this.lastLine.length * 0.43))
       this.text(this.lastLine.slice(0, pivot), x, y + 10, radio, white, 'center', false, width - 19)

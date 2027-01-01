@@ -2,7 +2,8 @@ import { Vector3 } from 'three'
 import { Craft, Projectile, droneOffset, type Target, type Weapon } from './actors'
 import type { Battle } from './battle'
 import type { Capital, Hardpoint } from './capital'
-import { clamp, type ShipClass } from './data'
+import { bomberMount, gunshipMounts, clamp, type ShipClass } from './data'
+import { capitalHit, craftHit, gunLife } from './arsenal'
 import { dotTarget, lead, sphereCast, steer, visible } from './aim'
 
 const aim = new Vector3(),
@@ -31,6 +32,13 @@ export const overchargeRecharge = 21
  * defensive and homing shots share the same bounded ordnance pool. */
 export class Combat {
   interceptions = 0
+  readonly guns = Array.from({ length: 4 }, () => ({
+    gen: -1,
+    time: -10,
+    yaw: 0,
+    tip: new Vector3(),
+  }))
+  private portShot = 0
   private readonly recipients = { radius: 0, wing: 0, hurt: 0, critical: 0, carrier: false }
   private droneClock = 0
   private droneGuns = 0
@@ -38,6 +46,7 @@ export class Combat {
   private allyClock = 0
   private interceptClock = 0
   private lastLockHint = -10
+  private lanceReady = 0
   constructor(private g: Battle) {}
   get radius() {
     return this.g.has('link') ? 850 : pulseRadius
@@ -121,7 +130,8 @@ export class Combat {
       g.events.notice('Cooling cannons', 'danger')
     }
     const count = u.kind === 'interceptor' ? 1 : 2
-    const lance = g.has('rail') && u.shootIndex % 8 === 0
+    const lance = g.has('rail') && u.shootIndex % 8 === 0 && this.lanceReady <= g.time
+    if (lance) this.lanceReady = g.time + 3.6
     const [x, y, z] = ports[u.kind]
     for (let i = 0; i < count; i++) {
       const s = count === 1 ? (u.shootIndex % 2 ? 1 : -1) : i ? 1 : -1
@@ -139,7 +149,7 @@ export class Combat {
         direction,
         spec.shot,
         dmg,
-        1.96,
+        gunLife(u.kind),
         t,
       )
       if (q) q.size = rail ? 3.6 : u.kind === 'gunship' ? 2.1 : u.kind === 'bomber' ? 1.79 : 1.16
@@ -150,7 +160,7 @@ export class Combat {
         const wing = g.units[i]
         if (!wing.alive || wing.p.distanceToSquared(u.p) > 550 * 550) continue
         direction.subVectors(point, wing.p).normalize()
-        g.ordnance.allocate(wing, 0, 'laser', wing.p, direction, spec.shot, 19, 1.78, t)
+        g.ordnance.allocate(wing, 0, 'laser', wing.p, direction, spec.shot, 8, gunLife(u.kind), t)
         wing.fired = true
       }
       this.allyClock = 0.179
@@ -160,14 +170,14 @@ export class Combat {
   }
   aiCannon(u: Craft, t: Target, dir: Vector3) {
     const g = this.g
-    const factor = u.ace ? 1.32 : 1
-    const amount = (t.type === 'system' ? (u.team ? 0.37 : 0.285) : t.player ? 0.27 : 0.66) * factor
+    const factor = u.elite ? 1.73 : u.ace ? 1.22 : 1
+    const amount = (t.type === 'system' ? (u.team ? 0.46 : 0.74) : t.player ? 0.54 : 0.78) * factor
     const damage = u.spec.damage * amount
     barrel
       .copy(u.p)
       .addScaledVector(u.right, u.shootIndex % 2 ? u.radius * 0.45 : -u.radius * 0.45)
       .addScaledVector(u.dir, u.radius * 0.72)
-    const q = g.ordnance.allocate(u, u.team, 'laser', barrel, dir, u.spec.shot, damage, 1.38, t)
+    const q = g.ordnance.allocate(u, u.team, 'laser', barrel, dir, u.spec.shot, damage, gunLife(u.kind), t)
     if (q) q.size = u.kind === 'gunship' ? 2.42 : 1.4
     u.fired = true
     u.shootIndex++
@@ -189,6 +199,7 @@ export class Combat {
     const ion = mode === 'ion',
       torpedo = mode === 'torpedo',
       barrage = mode === 'barrage'
+    const onPilot = t?.type === 'craft' && t.player
     const speed = u.player
       ? ion
         ? 886
@@ -197,29 +208,31 @@ export class Combat {
           : barrage
             ? 582
             : 612
-      : t?.type === 'craft' && t.player
-        ? 263
+      : onPilot
+        ? 392 + 11 * g.level
         : torpedo
           ? 349
           : 444
     const damage = u.player
       ? ion
-        ? 58
+        ? 17
         : torpedo
-          ? 492
+          ? 347
           : barrage
-            ? 110
-            : 147
-      : t?.type === 'craft' && t.player
-        ? 56
+            ? 68
+            : 91
+      : onPilot
+        ? 96 + 7 * g.level
         : t?.type === 'system'
           ? u.team
-            ? 108
-            : 80
-          : 69
+            ? 170
+            : 268
+          : u.elite
+            ? 107
+            : 69
     const baseCount = u.player ? (ion ? 4 : extraVolley ? 4 : barrage ? 2 : 1) : 1
     const count = baseCount + Number(u.player && guided && g.has('swarm')) * 2
-    const extraPower = extraVolley ? 0.71 : 1
+    const extraPower = extraVolley ? 0.57 : 1
     for (let i = 0; i < count; i++) {
       const s = i % 2 ? 1 : -1
       barrel
@@ -236,7 +249,7 @@ export class Combat {
           .addScaledVector(u.up, 0.149 * Math.sin(i * 3.85))
           .normalize()
       }
-      const warhead = i >= baseCount ? 0.56 : 1
+      const warhead = i >= baseCount ? 0.31 : 1
       const q = g.ordnance.allocate(
         u,
         u.team,
@@ -245,7 +258,7 @@ export class Combat {
         direction,
         speed,
         damage * warhead * extraPower,
-        ion ? 2.2 : 6.2,
+        onPilot ? 5.5 : ion ? 1.68 : 5.85,
         guided ? t : null,
       )
       if (!q) continue
@@ -253,15 +266,21 @@ export class Combat {
       q.guidance = guided
         ? u.player
           ? torpedo
-            ? 2.29
+            ? t?.type === 'craft'
+              ? 0.63
+              : 2.29
             : ion
-              ? 3.5
-              : 3.17
-          : t?.type === 'craft' && t.player
-            ? 1.51
-            : 2.06
+              ? 4.25
+              : barrage && t?.type === 'craft'
+                ? 1.31
+                : 3.17
+          : onPilot
+            ? 2.72 + 0.12 * g.level
+            : u.elite
+              ? 3.15
+              : 2.06
         : 0
-      q.splash = ion ? 14 : torpedo ? 86 : barrage ? 48 : 28
+      q.splash = onPilot ? 42 : ion ? 14 : torpedo ? 76 : barrage ? 38 : 28
       q.size = ion ? 2 : torpedo ? 3.4 : 2.32
     }
     if (u.player) {
@@ -271,8 +290,8 @@ export class Combat {
       }
       g.events.cue(ion ? 'ion' : 'missile')
       if (!extraVolley) u.ammo--
-      u.secondaryCd = torpedo ? 1.18 : barrage ? 0.53 : 0.72
-    } else u.secondaryCd = 6 + g.rng() * 5
+      u.secondaryCd = torpedo ? 1.53 : barrage ? 0.71 : 0.76
+    } else u.secondaryCd = (u.elite ? 4.2 : 6) + g.rng() * 4
     u.fired = true
   }
   special(u: Craft, pulse: boolean) {
@@ -336,12 +355,12 @@ export class Combat {
           barrel,
           direction,
           300 + g.rng() * 42,
-          121,
+          64,
           2.53,
           t,
         )
         if (q) {
-          q.splash = 107
+          q.splash = 86
           q.size = 2.47
           if (t) {
             q.tracking = true
@@ -380,6 +399,7 @@ export class Combat {
         if (u.player && hp / ship.maxHp < 0.38 && ship.coverSaves === 0) {
           g.record.saves++
           ship.coverSaves++
+          if (!drone) g.cover.save()
           g.grant(1, 'Wingmate saved')
         }
       }
@@ -394,6 +414,7 @@ export class Combat {
         if (u.player && c === g.atlas && wasCritical && u.coverSaves < 1) {
           u.coverSaves++
           g.record.saves++
+          g.cover.save()
           g.grant(1, 'Carrier stabilized')
         }
         g.events.fx('chain', u.p, 3.7, u.team, c.bay)
@@ -468,6 +489,37 @@ export class Combat {
     }
     return true
   }
+  /** Articulate the nearest side of the pilot's upper battery. The passed
+   * lead point is in world space. Work in local hull space for the traverse,
+   * then transform the actual barrel back through pilot bank and roll. */
+  private gunPort(u: Craft, to: Vector3, tail: boolean) {
+    const chassis = u.bank + u.roll
+    const dx =
+      extra.subVectors(to, u.p).dot(u.right) * Math.cos(chassis) + extra.dot(u.up) * Math.sin(chassis)
+    const dz = -extra.dot(u.dir)
+    const port = dx < 0,
+      aft = dz > 0
+    const i = tail ? 0 : (port ? 2 : 0) + (aft ? 1 : 0)
+    const [abs, y, z, r, back] = tail ? bomberMount : gunshipMounts[aft ? 1 : 0]
+    const x = port ? -abs : abs
+    const facing = back ? -1 : 1
+    const gun = this.guns[i]
+    const yaw = Math.atan2((dx - x) * facing, (z - dz) * facing)
+    gun.time = this.g.time
+    gun.gen = u.gen
+    gun.yaw = yaw
+    const side = (++this.portShot % 2 ? 1 : -1) * 0.44 * r
+    gun.tip.set(
+      x + side * Math.cos(yaw) + facing * r * 2.31 * Math.sin(yaw),
+      y + 0.58 * r,
+      z + side * Math.sin(yaw) - facing * r * 2.31 * Math.cos(yaw),
+    )
+    barrel
+      .copy(gun.tip)
+      .applyAxisAngle(axis.set(0, 0, 1), chassis)
+      .applyQuaternion(u.q)
+      .add(u.p)
+  }
   private turret(u: Craft, range: number, rear: boolean, drone = false) {
     const g = this.g
     let target: Craft | null = null
@@ -483,11 +535,14 @@ export class Combat {
     if (!target) return false
     lead(u.p, target, 1080, point)
     if (drone) barrel.copy(this.drone(u, target.id & 1))
+    else if (u.player) this.gunPort(u, point, rear)
     else
       barrel
         .copy(u.p)
         .addScaledVector(u.up, u.radius * 0.3)
         .addScaledVector(u.dir, rear ? -5 : 0)
+    // Even a 10 m off-center gun needs its own lead against a crossing ace.
+    lead(barrel, target, 1080, point)
     direction.subVectors(point, barrel).normalize()
     const q = g.ordnance.allocate(
       u,
@@ -496,7 +551,7 @@ export class Combat {
       barrel,
       direction,
       1080,
-      drone ? 14 : u.player ? (rear ? 14 : 23) : rear ? 6.7 : 9,
+      drone ? 9 : u.player ? (rear ? 9 : 14) : rear ? 6 : 10,
       0.64,
       target,
     )
@@ -508,15 +563,15 @@ export class Combat {
     const gun = u.kind === 'gunship',
       drones = u.player && this.g.has('drones')
     if (drones) {
-      if (this.droneShield <= 0) this.droneShield = this.screen(u, 189, true) ? 0.36 : 0.09
+      if (this.droneShield <= 0) this.droneShield = this.screen(u, 169, true) ? 7.6 : 0.16
       if (this.droneGuns <= 0) this.droneGuns = this.turret(u, 313, false, true) ? 0.4 : 0.16
       if (this.droneClock <= 0) {
-        this.repair(u, 263, 9, 12, false, true)
-        this.droneClock = 0.91
+        this.repair(u, 263, 5, 7, false, true)
+        this.droneClock = 1.69
       }
     }
     if (gun) {
-      if (u.screenCd <= 0) u.screenCd = this.screen(u, 317) ? 0.41 : 0.12
+      if (u.screenCd <= 0) u.screenCd = this.screen(u, 317) ? 2.82 : 0.12
       if (u.turretCd <= 0) u.turretCd = this.turret(u, 556, false) ? 0.2 : 0.16
       if (!u.player && gun) {
         if (u.specialCd <= 0 && u.ttl > 12) this.special(u, false)
@@ -537,14 +592,10 @@ export class Combat {
       g.events.fx('spark', impact, 3, q.team)
       return
     }
-    let dmg = q.damage
-    if (q.mode === 'torpedo') dmg *= 1.52
-    if (q.mode === 'cluster') dmg *= 1.12
-    if (q.mode === 'flak') dmg *= 0.26
-    if (q.owner?.type === 'craft' && q.owner.team === 0 && q.owner.role === 'wingman') dmg *= 0.76
     const generatorHit =
       q.target?.type === 'system' && q.target.cap === c && q.target.system === 'shield' && q.target.alive
     if (c.shield > 0 && generatorHit) t = q.target as Hardpoint
+    const dmg = capitalHit(q, c, t)
     const wasUp = c.shield > 0
     g.damageCapital(c, t, dmg, q.owner, q.mode, impact)
     if (q.splash > 22 && !wasUp && q.mode !== 'flak') {
@@ -552,7 +603,14 @@ export class Combat {
         if (other === t || !other.vulnerable) continue
         const d = Math.max(0, impact.distanceTo(other.p) - other.radius)
         if (d >= q.splash) continue
-        g.damageCapital(c, other, dmg * (1 - d / q.splash) * 0.57, q.owner, q.mode, impact)
+        g.damageCapital(
+          c,
+          other,
+          capitalHit(q, c, other) * (1 - d / q.splash) * 0.45,
+          q.owner,
+          q.mode,
+          impact,
+        )
       }
     }
   }
@@ -568,7 +626,7 @@ export class Combat {
       if (u === hit || !u.alive) continue
       const d = impact.distanceTo(u.p)
       if (d > q.splash) continue
-      g.hurtUnit(u, q.damage * (1 - d / q.splash) * (flak ? 0.83 : 0.5), q.owner, impact, q.mode)
+      g.hurtUnit(u, craftHit(q) * (1 - d / q.splash) * (flak ? 0.88 : 0.39), q.owner, impact, q.mode)
     }
   }
   private trace(q: Projectile, dt: number) {
@@ -587,7 +645,7 @@ export class Combat {
     } else if (!t?.alive || (t.type === 'craft' && t.gen !== q.targetGen)) q.tracking = false
     delta.copy(q.v).multiplyScalar(dt)
     q.prev.copy(q.p)
-    const padding = q.player ? 1.66 : q.mode === 'flak' ? 6.7 : 0.84
+    const padding = q.player ? 1.66 : q.mode === 'flak' ? 6.7 : q.tracking ? 5.5 : 0.98
     let first = 2
     let victim: Craft | null = null,
       cap: Capital | null = null,
@@ -654,7 +712,7 @@ export class Combat {
     }
     if (first <= 1) {
       impact.copy(q.p).addScaledVector(delta, first)
-      if (victim) g.hurtUnit(victim, q.damage, q.owner, impact, q.mode)
+      if (victim) g.hurtUnit(victim, craftHit(q), q.owner, impact, q.mode)
       else if (cap) this.impactCapital(q, cap, pt)
       this.explode(q, victim)
       return false

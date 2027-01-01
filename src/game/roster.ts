@@ -4,6 +4,14 @@ import type { Capital, Hardpoint } from './capital'
 import { type Level, type ShipClass, type Side, SLOTS, REBUILD, RESPAWN } from './data'
 
 const launch = new Vector3()
+// Initial deployment is already on station. Subsequent lives start at the
+// live bay. The two flagship approaches show the flank and the bow in turn.
+const ingress: Record<Level, [number, number, number, number, number, number]> = {
+  1: [-165, 1810, 1940, -622, -422, -3100],
+  2: [37, 1360, 2240, 66, -201, -1790],
+  3: [169, 1780, 1840, 0, -445, -2320],
+  4: [150, 1901, 2030, 638, -403, -3150],
+}
 const regular: ShipClass[] = [
   'strike',
   'interceptor',
@@ -172,44 +180,76 @@ export class Roster {
     u.home = cap
     const rand = this.rng
     if (u.player) {
-      if (opening) u.p.set(0, this.level === 3 ? 267 : this.level === 4 ? 195 : 199, 893)
-      else u.p.set(cap.p.x, cap.p.y + 101, cap.p.z - 455)
-      u.aimAt(0, this.level === 3 ? 27 : 40, -540)
+      if (opening) {
+        const [x, y, z, a, b, c] = ingress[this.level]
+        u.p.set(x, y, z)
+        u.aimAt(a, b, c)
+      } else {
+        u.p.set(cap.p.x, cap.p.y + 126, cap.p.z - 518)
+        const target = this.caps[1].active ? this.caps[1] : this.caps[2]
+        u.aimAt(target.p.x, target.p.y + 239, target.p.z)
+      }
     } else if (opening) {
       // Both sides are already on sortie when the player leaves the deck.
+      const pilot = this.player
       const row = Math.floor((i + 2) / 4)
       const lane = (i % 4) - 1.5
       if (ally) {
         u.p.set(
-          lane * (row ? 161 : 96) + (rand() - 0.5) * 60,
-          86 + rand() * 164 - 71,
-          832 - row * 141 - rand() * 94,
+          lane * (row ? 283 : 96) + (rand() - 0.5) * 112,
+          47 + rand() * 404,
+          2187 - row * 236 - rand() * 112,
         )
-        if (i === 1 || i === 2) u.p.set(i === 1 ? -61 : 68, this.player.p.y + 15 + i * 8, 843 - i * 8)
-        u.aimAt((rand() - 0.5) * 590, 50 + rand() * 116, -692)
+        if (i === 1 || i === 2) {
+          u.p
+            .copy(pilot.p)
+            .addScaledVector(pilot.dir, 67 + i * 8)
+            .addScaledVector(pilot.right, i === 1 ? -64 : 69)
+            .addScaledVector(pilot.up, this.level === 2 ? 36 : 21 + i * 4)
+        } else if (i === 4 || i === 6 || i === 9) {
+          u.p
+            .copy(pilot.p)
+            .addScaledVector(pilot.dir, 145 + 27 * i)
+            .addScaledVector(pilot.right, i === 4 ? -148 : i === 6 ? 186 : -245)
+            .addScaledVector(pilot.up, 59 - i * 17)
+        }
+        u.aimAt((rand() - 0.5) * 780, 125 + rand() * 206, -2270)
       } else {
-        u.p.set(lane * 244 + (rand() - 0.5) * 146, 99 + rand() * 299 - 85, -298 + row * 83 + rand() * 91)
-        if (this.level === 3 || this.level === 4) u.p.y += 146
-        if (i === 1) u.p.set(144, 149, 154)
-        if (i === 3) u.p.set(-153, 57, 228)
-        if (kind === 'gunship') u.p.set(0, 173, -135)
-        u.aimAt(rand() * 548 - 274, rand() * 157, 1030)
+        u.p.set(lane * 427 + (rand() - 0.5) * 196, 65 + rand() * 319, -419 + row * 216 + rand() * 101)
+        if (this.level === 3 || this.level === 4) u.p.y += 126
+        if (i === 1 || i === 3)
+          u.p
+            .copy(pilot.p)
+            .addScaledVector(pilot.dir, i === 1 ? 1095 : 1355)
+            .addScaledVector(pilot.right, i === 1 ? 159 : -231)
+            .addScaledVector(pilot.up, i === 1 ? -72 : 47)
+        if (kind === 'gunship') u.p.set(0, 233, 367)
+        u.aimAt(rand() * 548 - 274, rand() * 229, this.caps[0].p.z)
+        if (i === 1 || i === 3) u.aimAt(pilot.p.x + 72, pilot.p.y - 51, pilot.p.z)
       }
       // Keep opening flights outside the silhouette of a flank escort.
       for (const c of this.caps) if (c.surface(u.p) < u.radius + 14) u.p.y = c.p.y + c.shieldSize.y + 50
     } else {
       if (ally) {
-        u.p.set(cap.p.x + (rand() - 0.5) * 46, cap.p.y + 105 + rand() * 11, cap.p.z - 427 - rand() * 32)
-        u.aimAt(u.hand * (178 + rand() * 821), 155 + rand() * 360, -481)
+        u.p.set(cap.p.x + (rand() - 0.5) * 46, cap.p.y + 126 + rand() * 11, cap.p.z - 497 - rand() * 43)
+        u.aimAt(u.hand * (178 + rand() * 1584), 135 + rand() * 326, -1804)
       } else {
         launch.copy(bay.local)
         if (cap.kind === 'carrier') launch.z -= 142
         else if (cap.station) launch.z += 105
-        else launch.x -= 116
+        else launch.x -= cap.kind === 'dreadnought' ? 241 : 116
         cap.toWorld(launch, u.p)
         u.p.x += (rand() - 0.5) * 28
         u.p.y += 18 + rand() * 37
-        u.aimAt(rand() * 590 - 295, 141 + rand() * 191, 865)
+        u.aimAt(rand() * 690 - 345, 130 + rand() * 303, this.caps[0].p.z)
+        if (cap.kind === 'dreadnought') {
+          // Launch clear of the outer strake before banking into the fight.
+          launch.x -= 478
+          launch.y += 470
+          cap.toWorld(launch, u.waypoint)
+          u.aimAt(u.waypoint.x, u.waypoint.y, u.waypoint.z)
+          u.breakTime = 2.31
+        }
       }
     }
     u.snapshot()

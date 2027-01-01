@@ -1,10 +1,13 @@
 import { Vector3 } from 'three'
-import { clamp } from './data'
+import { ATLAS_Z, clamp } from './data'
+import { hullPlans, type Rib } from './hullPlans'
+import { Loft } from './loft'
 import type { Level, Side } from './data'
 
 export type HullType = 'atlas' | 'corvette' | 'dreadnought' | 'carrier' | 'citadel'
 export type System = 'shield' | 'battery' | 'defense' | 'hangar' | 'engine' | 'bridge' | 'core'
-export type SectionType = 'keel' | 'bow' | 'wing' | 'tower' | 'ring' | 'arm' | 'wall' | 'deck' | 'motor'
+export type SectionType =
+  'keel' | 'bow' | 'wing' | 'tower' | 'ring' | 'arm' | 'wall' | 'deck' | 'motor' | 'spindle' | 'spar' | 'fin'
 
 export const systemNames: Record<System, string> = {
   shield: 'Shield generator',
@@ -36,7 +39,11 @@ export class Hardpoint {
   flash = 0
   charge = 0
   bearing = 0
+  muzzleFlash = 0
   lastPlayerHit = -100
+  readonly initialSeals: number
+  seals: number
+  breachFlash = 0
   constructor(
     readonly id: number,
     readonly cap: Capital,
@@ -49,6 +56,8 @@ export class Hardpoint {
     readonly required: boolean,
   ) {
     this.team = cap.team
+    this.seals = this.initialSeals =
+      cap.kind === 'dreadnought' ? (system === 'shield' ? 2 : system === 'core' ? 3 : 0) : 0
     this.hp = maxHp
     this.local.set(x, y, z)
     this.timer = (system === 'battery' ? 12 : 2) + ((id * 13) % 11)
@@ -63,6 +72,12 @@ export class Hardpoint {
     if (this.cap.shield > 0) return false
     return this.system !== 'core' || this.cap.coreOpen
   }
+  get protectedHP() {
+    return this.maxHp * this.seals * 0.17
+  }
+  get sealed() {
+    return this.seals > 0 && this.hp <= this.protectedHP + 0.01
+  }
   get ratio() {
     return Math.max(0, this.hp / this.maxHp)
   }
@@ -74,6 +89,7 @@ export class Section {
   readonly half: Vector3
   readonly c: number
   readonly s: number
+  loft?: Loft
   constructor(
     readonly kind: SectionType,
     x: number,
@@ -88,6 +104,24 @@ export class Section {
     this.half = new Vector3(w * 0.5, h * 0.5, d * 0.5)
     this.c = Math.cos(angle)
     this.s = Math.sin(angle)
+  }
+  static between(kind: SectionType, a: Rib, b: Rib, bevel: number) {
+    const left = Math.min(a[1] - a[3] * 0.5, b[1] - b[3] * 0.5)
+    const right = Math.max(a[1] + a[3] * 0.5, b[1] + b[3] * 0.5)
+    const bottom = Math.min(a[2] - a[4] * 0.5, b[2] - b[4] * 0.5)
+    const top = Math.max(a[2] + a[4] * 0.5, b[2] + b[4] * 0.5)
+    const section = new Section(
+      kind,
+      (left + right) * 0.5,
+      (top + bottom) * 0.5,
+      (a[0] + b[0]) * 0.5,
+      right - left,
+      top - bottom,
+      b[0] - a[0],
+      0,
+    )
+    section.loft = new Loft(a, b, bevel)
+    return section
   }
 }
 
@@ -140,7 +174,22 @@ export class Capital {
     this.p.set(x, y, z)
     this.origin.copy(this.p)
     this.yaw = heading
-    this.turnRate = this.station ? 0.011 : kind === 'atlas' ? 0 : kind === 'dreadnought' ? 0.009 : 0.019
+    this.turnRate = this.station
+      ? 0.0048
+      : kind === 'atlas'
+        ? 0
+        : kind === 'dreadnought'
+          ? 0.0016
+          : kind === 'carrier'
+            ? 0.0061
+            : 0.012
+    const plans = hullPlans[kind]
+    if (plans)
+      for (const plan of plans) {
+        for (let i = 1; i < plan.ribs.length; i++) {
+          this.sections.push(Section.between(plan.kind, plan.ribs[i - 1], plan.ribs[i], plan.bevel))
+        }
+      }
     if (kind === 'atlas') this.atlas()
     if (kind === 'carrier') this.carrier()
     if (kind === 'corvette') this.corvette()
@@ -148,14 +197,22 @@ export class Capital {
     if (kind === 'citadel') this.citadel()
     this.maxHull = this.hull =
       kind === 'atlas'
-        ? 10800
+        ? level === 1
+          ? 15660
+          : level === 2
+            ? 21300
+            : level === 3
+              ? 22400
+              : 28200
         : kind === 'corvette'
-          ? 3350
+          ? level === 1
+            ? 20600
+            : 16500
           : kind === 'carrier'
-            ? 5800
+            ? 24300
             : this.station
-              ? 10600
-              : 12300
+              ? 32700
+              : 54000
     this.maxShield = this.shield
     this.bound = Math.max(this.shieldSize.x, this.shieldSize.z) + 65
     this.recompute()
@@ -201,83 +258,61 @@ export class Capital {
     // A flight deck open at both ends. The blue mouth is a physical return gate.
     this.shape('deck', 0, 150, -246, 251, 31, 245)
     this.shape('tower', 0, 86, 164, 139, 141, 182)
-    this.add('shield', -124, 78, -31, 34, 1150, true)
-    this.add('shield', 124, 78, -31, 34, 1150, true)
-    this.add('defense', -137, 82, 193, 26, 455)
-    this.add('defense', 137, 82, 193, 26, 455)
-    this.add('battery', 0, 64, -419, 33, 760)
-    this.add('hangar', 0, 93, -379, 43, 1080)
-    this.add('bridge', 0, 176, 183, 45, 980)
-    this.add('engine', 0, 14, 494, 54, 1080)
-    this.add('core', 0, 87, 9, 44, 11200)
+    this.add('shield', -124, 78, -31, 34, 2460, true)
+    this.add('shield', 124, 78, -31, 34, 2460, true)
+    this.add('defense', -137, 82, 193, 26, 1510)
+    this.add('defense', 137, 82, 193, 26, 1510)
+    this.add('battery', 0, 44, -464, 33, 3110)
+    this.add('hangar', 0, 93, -379, 43, 2960)
+    this.add('bridge', 0, 176, 183, 45, 2650)
+    this.add('engine', 0, 14, 494, 54, 2350)
+    this.add('core', 0, 87, 9, 44, 25700)
   }
   private corvette() {
-    this.shieldSize.set(169, 153, 340)
-    this.shape('keel', 0, -8, 0, 114, 88, 488)
-    this.shape('bow', 0, 0, -198, 91, 87, 115)
-    for (const s of [-1, 1]) {
-      this.shape('wing', s * 61, 4, 56, 54, 72, 266, s * 0.16)
-      this.shape('motor', s * 61, 6, 191, 64, 92, 112)
-    }
-    this.shape('tower', 0, 58, 84, 89, 79, 114)
-    this.add('shield', -36, 63, -88, 38, 690, true)
-    this.add('battery', 0, 61, -192, 32, 535, true)
-    this.add('defense', 68, 62, 3, 25, 310)
-    this.add('defense', -74, 68, 66, 25, 310)
-    this.add('hangar', -72, 27, 153, 37, 495)
-    this.add('engine', 0, 11, 241, 52, 560)
-    this.add('core', 0, 121, 81, 42, 820)
+    this.shieldSize.set(207, 211, 411)
+    this.add('shield', 0, 73, -92, 39, this.level === 1 ? 6610 : 5150, true)
+    this.add('battery', 0, 81, -255, 37, this.level === 1 ? 5310 : 4370, true)
+    this.add('defense', 81, 66, -217, 24, 1030)
+    this.add('defense', -83, 90, 175, 26, 1030)
+    this.add('hangar', -134, 6, 191, 38, 1560)
+    this.add('engine', 0, -3, 301, 65, this.level === 1 ? 4290 : 2210, this.level === 1)
+    this.add('core', 0, 137, 95, 42, this.level === 1 ? 7400 : 6010)
   }
   private carrier() {
-    this.shieldSize.set(267, 216, 575)
-    this.shape('keel', 0, -19, 86, 163, 112, 729)
-    this.shape('tower', 0, 72, 222, 127, 147, 201)
+    this.shieldSize.set(627, 438, 1175)
     for (const s of [-1, 1]) {
-      this.shape('wing', s * 119, 0, 8, 125, 124, 872)
-      this.shape('bow', s * 109, -9, -392, 92, 96, 146)
-      this.shape('motor', s * 114, 19, 354, 138, 139, 187)
-      this.shape('deck', s * 123, 67, -73, 94, 67, 251)
-      this.add('shield', s * 119, 103, -195, 39, 725, true)
-      this.add('defense', s * 127, 79, -338, 28, 375)
-      this.add('battery', s * 125, 92, 108, 35, 665)
+      this.add('shield', s * 219, s === 1 ? 163 : 223, s === 1 ? -708 : 503, 65, 4850, true)
+      this.add('defense', s * 238, 166, s === 1 ? -291 : -655, 41, 1230)
+      this.add('battery', s * 397, 121, 202, 51, 2130)
     }
-    this.shape('deck', 0, 70, -169, 171, 22, 164)
-    this.add('hangar', 0, 13, -282, 56, 785, true)
-    this.add('engine', 0, 25, 425, 53, 634)
-    this.add('bridge', 0, 159, 270, 41, 663)
-    this.add('core', 0, 163, 136, 47, 1075)
+    this.add('hangar', 0, 16, -245, 98, 4730, true)
+    this.add('engine', 0, 11, 862, 113, 2560)
+    this.add('bridge', 268, 304, 229, 60, 2930, true)
+    this.add('core', 0, 226, 420, 91, 6050)
   }
   private dreadnought() {
-    this.shieldSize.set(361, 303, 859)
-    this.shape('keel', 0, -13, 10, 264, 172, 1195)
-    this.shape('bow', 0, -6, -580, 135, 138, 221)
-    this.shape('deck', 0, 71, -139, 158, 125, 760)
-    for (const s of [-1, 1]) {
-      this.shape('wing', s * 129, 31, -345, 92, 127, 398, -s * 0.14)
-      this.shape('wing', s * 143, 18, 141, 144, 188, 633, s * 0.075)
-      this.shape('arm', s * 204, -3, 214, 99, 105, 213, s * 0.131)
-      this.shape('motor', s * 112, 20, 492, 143, 203, 292)
-      this.add('engine', s * 111, 64, 645, 58, 770, true)
-      this.add('shield', s * 119, 154, -229, 51, this.level === 1 ? 1225 : 1390, true)
-    }
-    this.shape('tower', 0, 141, 255, 177, 164, 242)
-    this.shape('tower', 0, 214, 306, 111, 98, 122)
-    this.add('shield', -89, 186, 232, 49, this.level === 1 ? 1080 : 1260, true)
-    this.add('defense', -141, 120, -404, 33, 475, true)
-    this.add('defense', -172, 129, 8, 34, 475, true)
-    this.add('defense', 164, 138, 201, 34, 475, true)
-    this.add('battery', 0, 135, -524, 49, 835, true)
-    this.add('battery', -134, 146, 403, 49, 835, true)
-    this.add('hangar', -234, 18, 202, 50, 715)
-    this.add('bridge', 0, 282, 312, 45, 715)
-    this.add('core', 0, 176, -55, 60, 1830)
+    this.shieldSize.set(2170, 980, 4410)
+    for (const s of [-1, 1]) this.add('engine', s * 672, 0, 3505, 181, 3100, true)
+    const hp = this.level === 1 ? 7560 : 7780
+    this.add('shield', 0, 159, -2450, 105, hp, true)
+    this.add('shield', -627, 229, 34, 105, hp, true)
+    this.add('shield', 903, 276, 2036, 105, hp, true)
+    this.add('defense', 356, 151, -1650, 62, 1780, true)
+    this.add('defense', -487, 175, -415, 62, 1780, true)
+    this.add('defense', -1006, 278, 1770, 62, 1780, true)
+    this.add('defense', 851, 250, 2786, 62, 1780, true)
+    this.add('battery', 0, 169, -1634, 92, 3220, true)
+    this.add('battery', 707, 242, 752, 92, 3220, true)
+    this.add('hangar', -1680, -20, 1955, 116, 2490)
+    this.add('bridge', 0, 636, 1933, 111, 2870)
+    this.add('core', 0, 211, 220, 136, 7810)
   }
   private citadel() {
-    this.shieldSize.set(811, 354, 811)
+    this.shieldSize.set(1990, 827, 1990)
     // Two concentric habitable rings. Axial gaps leave a real fly-through trench.
     for (let i = 0; i < 2; i++) {
-      const count = i ? 20 : 28
-      const radius = i ? 399 : 638
+      const count = i ? 24 : 36
+      const radius = i ? 886 : 1600
       for (let j = 0; j < count; j++) {
         const a = (j / count) * Math.PI * 2
         if (j === 0 || j === count / 2) continue
@@ -286,32 +321,39 @@ export class Capital {
         this.shape(
           'ring',
           x,
-          i ? 28 : -18,
+          i ? 53 : -44,
           z,
           2.02 * radius * Math.tan(Math.PI / count),
-          i ? 116 : 97,
-          i ? 101 : 85,
+          i ? 191 : 166,
+          i ? 176 : 155,
           a,
         )
       }
     }
-    this.shape('keel', 0, -86, 0, 428, 130, 494)
-    this.shape('tower', 0, -197, 0, 212, 165, 204)
+    this.shape('keel', 0, -134, 0, 634, 224, 1160)
+    this.shape('spindle', 0, -342, 0, 372, 238, 372)
+    this.shape('spindle', 0, -553, 0, 194, 199, 194)
+    this.shape('spindle', 0, -702, 0, 97, 113, 97)
+    this.shape('deck', 0, 215, 0, 444, 28, 353)
     for (const s of [-1, 1]) {
-      this.shape('wall', s * 146, 46, 0, 117, 193, 692)
-      this.shape('arm', s * 420, 2, 0, 514, 150, 167)
-      this.shape('arm', s * 649, -34, 0, 161, 145, 262)
-      this.add('hangar', s * 668, 31, 132, 49, 760)
-      this.add('battery', s * 449, 107, 0, 45, 730)
+      this.shape('wall', s * 191, 76, 0, 166, 277, 1252)
+      this.shape('arm', s * 941, 1, 0, 1480, 208, 305)
+      this.shape('arm', s * 1599, -44, 0, 294, 205, 572)
+      this.add('hangar', s * 1642, 59, 296, 79, 2610)
+      this.add('battery', s * 1086, 162, 0, 78, 2760)
       for (const t of [-1, 1]) {
-        const x = s * 451,
-          z = t * 451
-        this.shape('tower', x, 25, z, 101, 221, 93)
-        this.add('shield', x, 153, z, 53, 696, true)
-        this.add('defense', s * 282, 118, t * 282, 36, 487, true)
+        const x = s * 1131,
+          z = t * 1131
+        // Diagonal umbilicals tie each pylon into the inner point-defense
+        // ring. Keep two uninterrupted approach lanes on the reactor axis.
+        this.shape('spar', s * 881, 4, t * 881, 111, 84, 685, Math.atan2(s, t))
+        this.shape('fin', s * 196, 260, t * 429, 103, 146, 203)
+        this.shape('tower', x, 37, z, 178, 318, 176)
+        this.add('shield', x, 224, z, 84, 5110, true)
+        this.add('defense', s * 627, 171, t * 627, 55, 2740, true)
       }
     }
-    this.add('core', 0, 36, 0, 61, 1610)
+    this.add('core', 0, 37, 0, 82, 7750)
   }
   live(system: System) {
     let count = 0
@@ -407,6 +449,11 @@ export class Capital {
       const hx = box.half.x + pad,
         hz = box.half.z + pad
       if (Math.abs(a) > hx + Math.abs(dx) || Math.abs(c) > hz + Math.abs(dz)) continue
+      if (box.loft) {
+        const time = box.loft.cast(px, py, pz, vx, vy, vz, pad, first, this.c, this.s, normal)
+        if (time < first) first = time
+        continue
+      }
       const ix = 1 / (dx || 1e-12),
         iy = 1 / (vy || 1e-12),
         iz = 1 / (dz || 1e-12)
@@ -452,7 +499,12 @@ export class Capital {
       const dx = Math.max(0, Math.abs(X * b.c - Z * b.s) - b.half.x)
       const dy = Math.max(0, Math.abs(py - b.center.y) - b.half.y)
       const dz = Math.max(0, Math.abs(X * b.s + Z * b.c) - b.half.z)
-      closest = Math.min(closest, dx * dx + dy * dy + dz * dz)
+      const d = dx * dx + dy * dy + dz * dz
+      if (d >= closest) continue
+      if (b.loft) {
+        const plane = b.loft.distance(px, py, pz)
+        closest = Math.min(closest, Math.max(d, plane * plane))
+      } else closest = d
     }
     return Math.sqrt(closest)
   }
@@ -462,23 +514,23 @@ export class Capital {
 }
 
 export function sector(level: Level) {
-  const fleet: Capital[] = [new Capital(0, 'atlas', 'Atlas', 0, -62, 1390, 0, level)]
+  const fleet: Capital[] = [new Capital(0, 'atlas', 'Atlas', 0, -62, ATLAS_Z, 0, level)]
   switch (level) {
     case 1:
-      fleet.push(new Capital(1, 'dreadnought', 'Harbinger', -86, -62, -771, 1.97, level))
-      fleet.push(new Capital(2, 'corvette', 'Sable', 1072, 292, -821, 1.13, level))
+      fleet.push(new Capital(1, 'dreadnought', 'Harbinger', -348, -265, -3100, 2.25, level))
+      fleet.push(new Capital(2, 'corvette', 'Sable', 3950, 526, 440, 1.14, level))
       fleet[2].warded = true
       break
     case 2:
-      fleet.push(new Capital(1, 'carrier', 'Scylla', -541, 5, -548, 2.19, level))
-      fleet.push(new Capital(2, 'carrier', 'Charybdis', 526, -113, -693, -2.43, level))
+      fleet.push(new Capital(1, 'carrier', 'Scylla', -2160, 91, -1790, -2.36, level))
+      fleet.push(new Capital(2, 'carrier', 'Charybdis', 2350, -344, -2260, 2.02, level))
       break
     case 3:
-      fleet.push(new Capital(1, 'citadel', 'The Spindle', 0, -56, -489, 0, level))
+      fleet.push(new Capital(1, 'citadel', 'The Spindle', 0, -151, -2320, 0, level))
       break
     case 4:
-      fleet.push(new Capital(1, 'dreadnought', 'Harbinger', 16, -82, -627, 2.18, level))
-      fleet.push(new Capital(2, 'corvette', 'Warden', -755, 110, -165, 0.83, level))
+      fleet.push(new Capital(1, 'dreadnought', 'Harbinger', 317, -306, -3150, -2.766, level))
+      fleet.push(new Capital(2, 'corvette', 'Warden', -3160, 375, 1045, 0.77, level))
   }
   return fleet
 }

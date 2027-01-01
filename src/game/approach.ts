@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import type { Capital, Hardpoint } from './capital'
 import type { Craft } from './actors'
+import { PERIMETER } from './data'
 import { visible, sphereCast } from './aim'
 
 // The axial entries matter for deep launch bays. Other samples cover a
@@ -19,7 +20,7 @@ for (let i = 0; i < 32; i++) {
     angle = i * 2.39996323
   rays.push(new Vector3(radial * Math.cos(angle), y, radial * Math.sin(angle)))
 }
-const distances = [240, 420, 670, 970, 1240, 1490]
+const distances = [280, 510, 830, 1100, 1430, 1780, 2120, 2580, 3300, 4550, 5900]
 const leg = new Vector3(),
   offset = new Vector3(),
   candidate = new Vector3()
@@ -85,7 +86,7 @@ export class Approach {
       for (const v of rays) {
         offset.copy(t.local).addScaledVector(v, r)
         t.cap.toWorld(offset, candidate)
-        if (candidate.lengthSq() > 2290 ** 2) continue
+        if (candidate.lengthSq() > (PERIMETER - 160) ** 2) continue
         leg.subVectors(candidate, p.p)
         const run = leg.length()
         if (run < 64) continue

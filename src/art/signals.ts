@@ -16,6 +16,7 @@ const TAU = Math.PI * 2
 export function signals(g: Battle, l: Lights, t: number, lite: boolean) {
   if (g.phase !== 'combat') return
   const e = g.encounter
+  if (g.atlas.active && g.atlas.bay.distanceToSquared(g.player.p) < 1450 ** 2) recovery(g.atlas, l, t, lite)
   if (e.linked) {
     const start = g.caps[1].find('hangar')!,
       end = g.caps[2].find('hangar')!
@@ -93,6 +94,35 @@ export function signals(g: Battle, l: Lights, t: number, lite: boolean) {
       v.lerpVectors(q, a, f)
       l.ray(q, v, 3, 0xff781c, k)
       l.glow(v, 24, 0xff531a, k)
+    }
+  }
+}
+
+// The navigation lane projects away from the open face. Every pair of
+// running lights brackets the real return volume above the forward gun.
+function recovery(c: Capital, l: Lights, t: number, lite: boolean) {
+  const x = c.bayLocal.x,
+    y = c.bayLocal.y,
+    z = c.bayLocal.z
+  const steps = lite ? 5 : 9
+  for (let i = 0; i < steps; i++) {
+    const k = i / steps,
+      depth = z - 26 - 425 * k
+    const pulse = Math.pow(0.5 + 0.5 * Math.cos(TAU * (k * 1.315 + t * 1.064)), 4)
+    const power = (0.24 + 0.76 * pulse) * (1 - 0.58 * k)
+    const r = 34 + 29 * k
+    for (let s = -1; s <= 1; s += 2) {
+      c.toWorld(v.set(x + s * r, y - 19, depth), p)
+      c.toWorld(v.set(x + s * (r - 11), y - 19, depth - 12), q)
+      l.ray(p, q, 2.3, 0x23efff, power)
+      c.toWorld(v.set(x + s * (r + 11), y - 19, depth - 12), q)
+      l.ray(p, q, 2.3, 0x23efff, power)
+      if (!lite) l.glow(p, 12, 0x119cff, 0.64 * power)
+      if (i === 0 || i === steps - 1) {
+        c.toWorld(v.set(x + s * r, y + 22, depth), q)
+        l.ray(p, q, 1.3, 0x32cfff, 0.5 * power)
+        l.hot(q, 6, 0xc4fcff, power)
+      }
     }
   }
 }

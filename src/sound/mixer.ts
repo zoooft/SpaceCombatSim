@@ -4,10 +4,10 @@ import { clamp } from '../game/data'
 import type { SoundCue } from '../game/actors'
 import type { Battle } from '../game/battle'
 import type { Settings } from '../game/profile'
-import { radio, type Callout } from './radio'
+import { radio, wing, type Callout } from './radio'
 import { nacelle, tones } from './synthesis'
 
-type Library = 'armory' | 'detonations' | 'control'
+type Library = 'armory' | 'detonations' | 'control' | 'wing' | 'impact'
 type Track = 'overture' | 'sortie' | 'siege' | 'return'
 type Soundbank = ReturnType<typeof tones>
 type Voice = keyof Soundbank
@@ -27,6 +27,10 @@ const urgent = new Set<Callout>([
   'core',
   'breach',
   'pinned',
+  'talon',
+  'elites',
+  'pierce',
+  'seals',
 ])
 const interrupt = new Set<Callout>([
   'jump',
@@ -39,7 +43,17 @@ const interrupt = new Set<Callout>([
   'exposed',
   'core',
 ])
-const idle = new Set<Callout>(['rival', 'ace', 'bombers'])
+const idle = new Set<Callout>([
+  'rival',
+  'ace',
+  'bombers',
+  'cleared',
+  'another',
+  'volley',
+  'salvo',
+  'opened',
+  'surge',
+])
 const UI = new Set<SoundCue>([
   'acquired',
   'lock',
@@ -53,6 +67,9 @@ const UI = new Set<SoundCue>([
   'detonate',
   'warp',
   'deployed',
+  'crash',
+  'scrape',
+  'brace',
 ])
 
 /** Score, effects, radio and engines have separate gains. There are no
@@ -84,6 +101,9 @@ export class Mixer {
   private corePending?: 'exposed' | 'core'
   private intercom = 0
   private elapsed = 0
+  get speaker() {
+    return this.lastLine && this.lastLine in wing ? 'ROOK   /   WING LEAD' : 'ATLAS   /   FLIGHT CONTROL'
+  }
   caption = ''
   seconds = 0
   constructor(readonly settings: Settings) {}
@@ -136,12 +156,17 @@ export class Mixer {
     }
   }
   private async loadSamples() {
-    const names: Library[] = ['armory', 'detonations', 'control']
+    const names: Library[] = ['armory', 'detonations', 'control', 'wing', 'impact']
     try {
       await Promise.all(
         names.map(async (key) => {
           this.clips[key] = await this.decode(key)
-          if (key === 'control' && this.seconds > 0.5 && this.lastLine && !this.radio)
+          if (
+            this.seconds > 0.5 &&
+            this.lastLine &&
+            key === (this.lastLine in wing ? 'wing' : 'control') &&
+            !this.radio
+          )
             this.transmit(this.lastLine)
         }),
       )
@@ -259,10 +284,10 @@ export class Mixer {
     this.seconds = length
     this.intercom = length + 3.5
     this.elapsed = 0
-    if (this.ctx && this.clips.control) this.transmit(key)
+    if (this.ctx && this.clips[key in wing ? 'wing' : 'control']) this.transmit(key)
   }
   private transmit(key: Callout) {
-    const spoken = this.clips.control!
+    const spoken = this.clips[key in wing ? 'wing' : 'control']!
     const [start, length] = radio[key]
     if (this.elapsed < 0.15) this.tone('open', 0.86)
     this.radio = this.play(spoken, 0.96, 0, 1, start + this.elapsed, length - this.elapsed, this.voice)
@@ -361,7 +386,11 @@ export class Mixer {
       center.subVectors(at, p.p)
       const distance = center.length()
       const range =
-        key === 'detonate' || key === 'beam' || key === 'rupture' ? 890 : key === 'explosion' ? 426 : 175
+        key === 'detonate' || key === 'beam' || key === 'rupture' || key === 'seal'
+          ? 1790
+          : key === 'explosion'
+            ? 516
+            : 225
       if (distance > range * 3.46) return
       pan = (0.85 * center.dot(p.right)) / Math.max(1, distance)
       volume = clamp((1 - distance / (range * 3.46)) / (1 + (distance / range) * 0.73), 0, 1)
@@ -385,7 +414,7 @@ export class Mixer {
     if (!this.permit(at ? 'world' + key : key, gap)) return
     const shift = 0.967 + Math.random() * 0.067
     const sample = (
-      name: 'armory' | 'detonations',
+      name: 'armory' | 'detonations' | 'impact',
       offset: number,
       length: number,
       gain: number,
@@ -396,6 +425,22 @@ export class Mixer {
     }
     const tone = (id: Voice, level = 1, speed = 1) => this.tone(id, level * volume, pan, speed)
     switch (key) {
+      case 'crash':
+        sample('impact', 0, 1.67, 1.08, 0.91)
+        tone('echo', 0.74, 0.46)
+        break
+      case 'scrape':
+        sample('impact', 2.953, 1.54, 0.52, 1.13)
+        break
+      case 'brace':
+        sample('impact', 5.609, 1.82, 0.83, 0.87)
+        break
+      case 'seal':
+        sample('impact', 8.425, 1.54, 0.85, 0.94)
+        break
+      case 'salvo':
+        sample('impact', 11.18, 2.76, 0.89, 1.05)
+        break
       case 'interceptor':
         sample('armory', 0, 0.264, at ? 0.089 : 0.21, 1.42)
         tone('echo', at ? 0.18 : 0.62, 1.39 * shift)

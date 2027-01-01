@@ -30,7 +30,7 @@ export const tree = [
         name: 'Siege lance',
         cost: 9,
         description:
-          'Every eighth primary shot launches a lance that pierces the shield envelope and deals 410 damage to a vulnerable subsystem.',
+          'Fire a shield-piercing lance on every eighth volley while charged. Recharges in 3.6 seconds. Heavy mounts hit hardest.',
       },
     ],
   },
@@ -56,7 +56,7 @@ export const tree = [
         name: 'Return to sender',
         cost: 6,
         description:
-          'Roll when a missile is within 240 m to hijack it and strike its launcher for triple damage.',
+          'Evade or brace within 240 m of a missile to seize it and strike its launcher for triple damage.',
       },
       {
         id: 'revive',

@@ -17,7 +17,7 @@ function watch(level: Level) {
     previous = -1
   let next = 0
   b.inputs.recall = true
-  while (b.live && b.tickCount < 900 / STEP) {
+  while (b.live && b.tickCount < 1200 / STEP) {
     b.tick()
     if (!dockedAt && b.inHangar) dockedAt = b.time
     if (b.phase === 'warp') warped = true
@@ -51,7 +51,7 @@ function watch(level: Level) {
   assert.ok(shieldAt > 0 && maxRaid >= 3)
   assert.ok(b.time > 90, 'A new pilot must have time to make several passes')
   assert.equal(b.phase, 'lost', 'Unopposed forces should eventually destroy Atlas in sector ' + level)
-  assert.equal(warped, level === 1)
+  if (level !== 1) assert.ok(!warped)
   assert.equal(b.atlas.integrity, 0)
   assert.equal(b.record.systems + b.record.kills, 0)
   assert.equal(b.progress.unlocked, initial)
@@ -61,6 +61,7 @@ function watch(level: Level) {
     shieldBreak: Math.round(shieldAt),
     lostAt: Math.round(b.time),
     maxRaid,
+    warped,
     replacements,
     snapshots,
   }

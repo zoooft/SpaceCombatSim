@@ -52,6 +52,11 @@ export type SoundCue =
   | 'beam'
   | 'boost'
   | 'deployed'
+  | 'crash'
+  | 'scrape'
+  | 'brace'
+  | 'seal'
+  | 'salvo'
   | 'alert'
   | 'ace'
   | 'turret'
@@ -90,7 +95,7 @@ export class Controls {
   pulse = false
   recall = false
   order = false
-  select: '' | 'threat' | 'reticle' | 'objective' = ''
+  select: '' | 'threat' | 'reticle' | 'objective' | 'priority' = ''
   /** Actions are latched through any render frames that have no physics tick. */
   consume() {
     this.evade = this.action = this.pulse = this.order = false
@@ -166,8 +171,14 @@ export class Craft {
   lastDamage = -100
   lastShield = -100
   lastPlayerHit = -100
+  lastAimedHit = -100
   shootIndex = 0
   collisionCd = 0
+  contactCd = 0
+  brace = 0
+  disrupted = 0
+  elite = false
+  cruise = 0
   decision = 0
   rethink = 0
   pursuit = 0
@@ -200,6 +211,8 @@ export class Craft {
     this.spec = ships[kind]
     this.role = role
     this.ace = ace
+    this.elite = false
+    this.brace = this.cruise = this.disrupted = this.contactCd = 0
     this.hp = this.maxHp = Math.round(this.spec.hull * (ace ? 1.53 : 1))
     this.shield = this.maxShield = Math.round(this.spec.shield * (ace ? 1.47 : 1))
     this.radius = this.spec.radius
@@ -230,7 +243,7 @@ export class Craft {
       this.specialCd =
       this.overdrive =
         0
-    this.lastDamage = this.lastShield = this.lastPlayerHit = -100
+    this.lastDamage = this.lastShield = this.lastPlayerHit = this.lastAimedHit = -100
     this.shootIndex =
       this.collisionCd =
       this.decision =
@@ -279,6 +292,7 @@ export class Projectile {
   readonly v = new Vector3()
   owner: AttackSource = null
   ownerGen = 0
+  launcher: ShipClass | null = null
   target: Target | null = null
   targetGen = 0
   age = 0
@@ -326,6 +340,7 @@ export class Ordnance {
     q.active = true
     q.owner = owner
     q.ownerGen = owner?.type === 'craft' ? owner.gen : 0
+    q.launcher = owner?.type === 'craft' ? owner.kind : null
     q.player = !!(owner?.type === 'craft' && owner.player)
     q.team = team
     q.mode = weapon

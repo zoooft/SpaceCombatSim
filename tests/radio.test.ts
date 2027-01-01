@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { breakMount } from './fixtures'
 import { Mixer } from '../src/sound/mixer'
 import { radio } from '../src/sound/radio'
 import { silent } from '../src/game/actors'
@@ -58,13 +59,12 @@ test('carrier and escort calls end after the first sentence, keeping the frequen
     const calls: string[] = []
     const b = new Battle(level, 'strike', undefined, undefined, { ...silent, call: (key) => calls.push(key) })
     for (const c of [b.caps[2], b.caps[1]]) {
-      for (const p of c.points) if (p.system === 'shield') b.damageCapital(c, p, 6000, b.player, 'laser', p.p)
-      for (const p of c.points)
-        if (p.required && p.vulnerable) b.damageCapital(c, p, 6000, b.player, 'laser', p.p)
+      for (const p of c.points) if (p.system === 'shield') breakMount(b, p)
+      for (const p of c.points) if (p.required && p.vulnerable) breakMount(b, p)
       assert.ok(c.coreOpen)
       assert.equal(calls.at(-1), c === b.caps[2] ? 'exposed' : 'core')
       const r = c.find('core')!
-      b.damageCapital(c, r, 6000, b.player, 'laser', r.p)
+      breakMount(b, r)
       assert.ok(!c.active)
     }
   }

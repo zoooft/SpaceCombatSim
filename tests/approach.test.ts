@@ -4,7 +4,7 @@ import { Vector3 } from 'three'
 import { Battle } from '../src/game/battle'
 import { Approach, clearRun } from '../src/game/approach'
 import { visible } from '../src/game/aim'
-import { levels } from '../src/game/data'
+import { PERIMETER, levels } from '../src/game/data'
 
 test('flank cues clear the moving hull and expose the selected system from above and below', () => {
   const planner = new Approach()
@@ -29,7 +29,7 @@ test('flank cues clear the moving hull and expose the selected system from above
           local.set(Math.cos(az) * r, y, Math.sin(az) * r).multiplyScalar(cap.bound * 1.08)
           cap.toWorld(local, ship.p)
           if (
-            ship.p.length() > 2250 ||
+            ship.p.length() > PERIMETER - 240 ||
             visible(ship.p, target, b.caps) ||
             b.caps.some((c) => c.surface(ship.p) < 25)
           )
@@ -43,7 +43,7 @@ test('flank cues clear the moving hull and expose the selected system from above
           assert.ok(planner.active, cap.kind + ' ' + target.system + ' from ' + i)
           assert.ok(clearRun(ship, planner.point, b.caps))
           assert.ok(visible(planner.point, target, b.caps))
-          assert.ok(planner.point.length() < 2430)
+          assert.ok(planner.point.length() < PERIMETER)
           planner.update(ship, target, b.caps, false, 0.016)
           assert.ok(!planner.active)
         }
@@ -60,7 +60,7 @@ test('a blocked attack does not gain a false missile lock, moving cues follow th
   c.shield = 0
   for (const point of c.points) if (point.system === 'shield') point.hp = 0
   const engine = c.find('engine')!
-  c.toWorld(new Vector3(0, 77, -800), p.p)
+  c.toWorld(new Vector3(0, 270, -3030), p.p)
   p.v.set(0, 0, 0)
   p.throttle = 0
   p.aimAt(engine.p.x, engine.p.y, engine.p.z)

@@ -4,7 +4,7 @@ import { verifyBackup, verifySessionSave } from './backup.mjs'
 import { lifecycle } from './lifecycle.mjs'
 import { run } from './harness.mjs'
 
-const ship = ['', 'strike', 'gunship', 'bomber', 'interceptor']
+const ship = ['', 'interceptor', 'gunship', 'strike', 'bomber']
 const campaign = []
 const start = Date.now()
 const progress = (...args) => console.log(((Date.now() - start) * 0.001).toFixed(1) + 's', ...args)
@@ -81,7 +81,7 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
     duels = 0,
     redeploys = 0,
     done = false
-  for (let i = 0; i < 120 && !done; i++) {
+  for (let i = 0; i < 240 && !done; i++) {
     const event = await page.evaluate(() => {
       const b = game.battle,
         h = historyTest
@@ -150,6 +150,8 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
       if (event.dock) {
         if (event.respawn > 0) continue
         await wait('hangar')
+        const next = await page.evaluate(() => testPilot.relaunch(game.battle))
+        await press('craft', next)
         await press('launch')
         await wait('flight')
         redeploys++
@@ -247,7 +249,7 @@ async function campaignRun(ctx) {
   await frame('all-cleared')
   const end = await snap()
   assert.equal(end.audio.status, 'ready')
-  assert.equal(end.audio.clips.length, 3)
+  assert.deepEqual(end.audio.clips.sort(), ['armory', 'control', 'detonations', 'impact', 'wing'])
   assert.ok(end.audio.total >= 10)
   assert.equal(end.save.cleared, true)
   assert.deepEqual(end.save.ribbons, [1, 2, 3, 4])

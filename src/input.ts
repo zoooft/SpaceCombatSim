@@ -30,6 +30,7 @@ const gameKeys = new Set([
   'KeyQ',
   'KeyT',
   'KeyH',
+  'KeyX',
   'Tab',
   'KeyP',
   'Escape',
@@ -299,6 +300,7 @@ export class PilotInput {
     if (code === 'KeyR') g.inputs.pulse = true
     if (code === 'KeyQ') g.inputs.select = 'reticle'
     if (code === 'KeyT') g.inputs.select = 'threat'
+    if (code === 'KeyX') g.inputs.select = 'priority'
     if (code === 'KeyH') g.inputs.select = 'objective'
   }
   private start(e: PointerEvent) {
@@ -438,7 +440,7 @@ export class PilotInput {
     for (let i = 0; i < 16; i++) {
       if (!(edge & (1 << i))) continue
       if (playing) {
-        const code = padActions[i]
+        const code = i === 12 && down(pad, 8) ? 'KeyX' : padActions[i]
         if (code && (!continuous.has(code) || code === 'KeyJ' || code === 'KeyK')) this.press(code)
       } else if (padMenus[i]) this.host.menuKey(padMenus[i])
     }
@@ -473,7 +475,15 @@ export class PilotInput {
           pitch += this.py * scale
         }
       } else if (this.px || this.py) {
-        const turn = p.spec.turn * (i.boost && !i.brake ? 0.62 : i.brake ? 1.76 : 1.12 - 0.18 * p.throttle)
+        const turn =
+          p.spec.turn *
+          (i.boost && !i.brake
+            ? 0.62
+            : i.brake
+              ? p.kind === 'gunship'
+                ? 1.36
+                : 1.76
+              : 1.12 - 0.18 * p.throttle)
         const capacity = dt * turn
         const length = Math.hypot(this.px, this.py)
         const fraction = Math.min(capacity / length, 0.72)

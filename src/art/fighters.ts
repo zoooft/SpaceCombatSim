@@ -1,7 +1,9 @@
 import type { BufferGeometry } from 'three'
-import type { ShipClass, Side } from '../game/data'
+import { bomberMount, gunshipMounts, type ShipClass, type Side } from '../game/data'
 import { Foundry, glass, lit, metal, trim } from './foundry'
 import type { Point } from './foundry'
+import { weaponSpine } from './directorate'
+import { nozzle, meridian, kestrel, sight, osprey, bastion } from './rigging'
 
 type Exhaust = [number, number, number, number]
 export interface Airframe {
@@ -35,6 +37,7 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
   const f = new Foundry(kind === 'gunship' ? 9 : 6.8, lod !== 2)
   const jets: Exhaust[] = []
   const guns: Point[] = []
+  const turretRanges: number[] = []
   const high = lod === 2
   const mid = lod >= 1
   const hot = side ? ruby : ice
@@ -89,6 +92,10 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
         [graphite, titanium, black],
         n,
       )
+      if (!side) {
+        jets.push([x, y, nozzle(f, kind, high, x, y, z, r), r * 0.69])
+        return
+      }
       if (high) {
         for (let i = 0; i < n; i++) {
           f.place([x, y, z], [0, 0, (i * Math.PI * 2) / n], () => {
@@ -363,6 +370,7 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
   }
 
   function turret(x: number, y: number, z: number, r: number, rear = false) {
+    const start = f.vertices
     f.place(
       [x, y, z],
       [0, rear ? Math.PI : 0, 0],
@@ -403,10 +411,12 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
               5,
             )
         })
+        if (high && !side) sight(f, hot)
         if (mid) f.deck(0, 0.976, 0.18, 0.43, 0.047, 0.24, hot, graphite)
       },
       [r, r, r],
     )
+    if (high && !side) turretRanges.push(start, f.vertices, (turretRanges.length < 8 ? 1 : -1) * x, z)
   }
 
   function vent(x: number, y: number, z: number, w: number, h: number, count: number) {
@@ -820,8 +830,8 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
           8,
         )
         f.deck(5.35, -0.46, 1.56, 1.21, 0.36, 2.9, graphite, black)
-        rocket(5.01, -0.79, -0.72, 0.26, 4.21)
-        rocket(5.7, -0.79, -0.19, 0.25, 3.86)
+        rocket(5.01, -0.83, -1.77, 0.309, 5.26)
+        rocket(5.7, -0.83, -1.122, 0.302, 4.792)
         f.plate(
           [
             [1.21, -2.48],
@@ -962,6 +972,7 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
         ice,
       )
     }
+    meridian(f, high)
     pairMotors(2.26, 0.32, 6.41, 1.23, hull)
     cannons(3.92, -0.11, -6.3, 0.18, 3.93)
   }
@@ -1263,8 +1274,9 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
       }
     })
     vent(0, 1.67, 1.04, 0.68, 1.13, 7)
-    pairMotors(2.46, 0.56, 5.72, 1.264, ash)
-    pairMotors(1.02, -0.32, 4.18, 0.58)
+    kestrel(f, high)
+    pairMotors(2.46, 0.56, 5.92, 1.423, ash)
+    pairMotors(0.88, -0.32, 4.69, 0.68)
     cannons(3.58, 0.22, -6.91, 0.144, 2.54)
   }
 
@@ -1613,7 +1625,8 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
       vent(0, 2.71, 1, 1.57, 1.24, 6)
       f.deck(0, 2.76, 2.14, 1.49, 0.065, 0.24, red)
     }
-    turret(0, 2.17, 5.32, 1.26, true)
+    osprey(f, high)
+    turret(...bomberMount)
     pairMotors(4.01, 0.74, 8.03, 1.53, ash)
     pairMotors(1.17, -0.39, 8.22, 0.86, hull)
     cannons(1.78, -0.06, -9.36, 0.213, 4.16)
@@ -1902,8 +1915,8 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
           8,
         )
       }
-      turret(7.36, 2.77, -2.11, 1.38)
-      turret(11.54, 2.38, 4.7, 1.15, true)
+      turret(...gunshipMounts[0])
+      turret(...gunshipMounts[1])
       if (mid) {
         f.deck(7.43, 3, 2.43, 3.23, 0.53, 4.07, pearl, hull)
         vent(7.52, 3.29, 2.62, 2.47, 2.91, 8)
@@ -1970,6 +1983,7 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
     }
     f.deck(0, 3.97, -3.41, 2.85, 0.36, 3.44, pearl, hull)
     pennant(0, 4.17, -3.46, 2.3, graphite)
+    bastion(f, high)
     pairMotors(7.51, 0.42, 12.32, 2.29, hull)
     pairMotors(11.51, 0.84, 9.91, 1.51, ash)
     pairMotors(1.43, 0.08, 12.55, 1.49, hull)
@@ -2263,6 +2277,7 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
               true,
             )
           }
+          weaponSpine(f, kind)
           if (mid) {
             for (let i = 0; i < 5; i++) {
               f.deck(2.47 + i * 0.26, 0.97, 2.23 + i * 0.29, 0.234, 0.11, 0.43, ruby, black, 0)
@@ -2516,5 +2531,7 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
   else if (kind === 'interceptor') interceptor()
   else if (kind === 'bomber') bomber()
   else gunship()
-  return { mesh: f.compile(), jets, guns }
+  const mesh = f.compile()
+  if (turretRanges.length) mesh.userData.mounts = new Float32Array(turretRanges)
+  return { mesh, jets, guns }
 }

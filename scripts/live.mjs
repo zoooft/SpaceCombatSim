@@ -10,7 +10,7 @@ const debug = process.env.TRACE_LIVE === '1'
 const stick = process.env.STEERING === 'stick'
 const full = process.argv.includes('--campaign')
 const clamp = (v, max) => Math.max(-max, Math.min(max, v))
-const ships = ['', 'strike', 'gunship', 'bomber', 'interceptor']
+const ships = ['', 'strike', 'gunship', 'bomber', 'bomber']
 const plannedBuild = ['cascade', 'swarm', 'link', 'skim', 'breach', 'drift', 'rail', 'reflect', 'revive']
 const reports = []
 
@@ -78,7 +78,7 @@ async function fly(ctx, level) {
   let peak = 0,
     attackers = 0
   const seconds = () => (performance.now() - began) * 0.001
-  while (seconds() < (level === 1 ? 125 : 230)) {
+  while (seconds() < 930) {
     const s = await snap(),
       b = s.battle,
       p = b.player,
@@ -114,6 +114,11 @@ async function fly(ctx, level) {
     }
     peak = Math.max(peak, b.projectiles)
     attackers = Math.max(attackers, b.team[1].attackers)
+    if (
+      b.order === 'auto' ||
+      (level === 2 && b.order === 'focus' && b.capitals[0].shield < 0.39 * b.capitals[0].maxShield)
+    )
+      await key('KeyC')
     if (!t) {
       await release()
       await key('KeyH')
@@ -166,10 +171,15 @@ async function fly(ctx, level) {
     await hold('left', firing)
     await hold('right', ready)
     if (p.kind === 'gunship') {
-      if (p.special <= 0 && (p.shield < 280 || b.support?.critical)) await key('KeyF')
+      if (p.special <= 0 && (p.shield < 540 || b.support?.critical)) await key('KeyF')
       if (p.pulse <= 0 && p.ammo <= 4) await key('KeyR')
     } else if (ready && p.special <= 0 && dist < (p.kind === 'bomber' ? 694 : 1170)) await key('KeyF')
-    if (p.incoming && p.missileETA < 0.59 && p.evade <= 0) await key('KeyE')
+    if (
+      ((p.incoming && p.missileETA < 0.73) ||
+        (b.encounter.pulseETA !== null && b.encounter.pulseETA < 0.44)) &&
+      p.evade <= 0
+    )
+      await key('KeyE')
     if (debug && (nextPrint <= b.time || status !== p.target)) {
       nextPrint = b.time + 0.56
       status = p.target

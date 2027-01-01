@@ -8,6 +8,7 @@ import {
   AdditiveBlending,
 } from 'three'
 import { random } from '../game/data'
+import { millMachinery } from './machinery'
 
 // A single persistent atlas for all polycarbonate, ceramic and titanium surfaces.
 // Red carries paint variations, green controls wear and blue is the clear coat.
@@ -96,8 +97,31 @@ function millPanels() {
   return texture
 }
 
+// Encode the squadron livery in the instanced tint. Talon's two-tone
+// amber over black remains readable even in the 52-face silhouette tier.
+const marking = /* glsl */ `
+  vec3 livery(vec3 base,vec3 dye){
+    if(dye.g>2.1*dye.b){
+      if(base.r>base.g*1.39&&base.r>base.b*1.4){
+        float value=smoothstep(.085,.812,base.r);
+        return mix(vec3(.371,.073,.039),vec3(1.,.619,.108),value)*dye.g;
+      }
+      return base*vec3(1.83,.81,.67)*dye.g;
+    }
+    return base*dye;
+  }
+`
+
 const vertexHull = /* glsl */ `
+  ${marking}
   attribute vec4 paint;
+  #ifdef MOUNTS
+    uniform vec4 gunPorts[MOUNTS];
+    uniform vec2 gunAngles[MOUNTS];
+  #endif
+  #ifdef CAPITAL
+    varying vec3 hullPosition;
+  #endif
   #ifdef DETAIL
     attribute vec2 coatUV;
     varying vec2 vCoat;
@@ -110,6 +134,18 @@ const vertexHull = /* glsl */ `
   void main() {
     vec4 pos=vec4(position,1.);
     vec3 norm=normal;
+    #ifdef MOUNTS
+      // Each socket has a disjoint vertex interval in the combined mesh.
+      // Rotating within this draw preserves both seams and the baked UVs.
+      for (int i=0;i<MOUNTS;i++) {
+        vec4 mount=gunPorts[i];
+        if(float(gl_VertexID)<mount.x||float(gl_VertexID)>=mount.y)continue;
+        vec2 rotation=gunAngles[i];
+        mat2 yaw=mat2(rotation.x,rotation.y,-rotation.y,rotation.x);
+        pos.xz=mount.zw+yaw*(position.xz-mount.zw);
+        norm.xz=yaw*norm.xz;
+      }
+    #endif
     #ifdef USE_INSTANCING
       pos=instanceMatrix*pos;
       norm=mat3(instanceMatrix)*norm;
@@ -119,11 +155,14 @@ const vertexHull = /* glsl */ `
     vNormal=normalize(mat3(modelMatrix)*norm);
     vUv=uv;
     vPaint=paint;
+    #ifdef CAPITAL
+      hullPosition=position;
+    #endif
     #ifdef DETAIL
       vCoat=coatUV;
     #endif
     #ifdef USE_INSTANCING_COLOR
-      vPaint.rgb *= instanceColor;
+      vPaint.rgb = livery(vPaint.rgb,instanceColor);
     #endif
     vec4 clip=projectionMatrix * viewMatrix * world;
     vDistance=clip.w;
@@ -133,6 +172,14 @@ const vertexHull = /* glsl */ `
 
 const fragmentHull = /* glsl */ `
   uniform sampler2D plating;
+  uniform sampler2D channels;
+  #ifdef CAPITAL
+    varying vec3 hullPosition;
+    uniform int marks;
+    uniform float rupture;
+    uniform vec3 splitAxis;
+    uniform vec4 damageSites[16];
+  #endif
   #ifdef DETAIL
     uniform sampler2D occlusion;
     varying vec2 vCoat;
@@ -156,6 +203,18 @@ const fragmentHull = /* glsl */ `
     float mode=floor(vPaint.a*255.+.5);
     vec3 V=normalize(vView);
     vec3 N=normalize(vNormal);
+    vec4 rack=vec4(0.);
+    if(mode==6.) {
+      // Build a tangent basis from local strip coordinates. The mapper runs
+      // along each hull section so banks bend around the hull with the bevels.
+      rack=texture2D(channels,vUv);
+      vec3 dx=-dFdx(vView),dy=-dFdy(vView);
+      vec2 stx=dFdx(vUv),sty=dFdy(vUv);
+      float parity=sign(stx.x*sty.y-stx.y*sty.x);
+      vec3 U=normalize((dx*sty.y-dy*stx.y)*parity+vec3(1e-8));
+      vec3 W=normalize((dy*stx.x-dx*sty.x)*parity+vec3(1e-8));
+      N=normalize(N+.94*(U*(rack.g-.5)+W*(rack.b-.5)));
+    }
     vec3 H=normalize(V+sun);
     vec3 R=reflect(-V,N);
     float incidence=dot(N,sun);
@@ -197,6 +256,19 @@ const fragmentHull = /* glsl */ `
       color+=rim*horizon*(.42+fresnel*.4)+key*glint*1.64;
       color+=key*pow(sat(dot(R,normalize(vec3(.37,.74,-.59)))),13.)*.6;
       color+=mix(rim,key,.4)*fresnel*.58;
+      // A narrow atmosphere and reflected light strips across the glazing.
+      float limb=R.y+.295-R.x*.135;
+      float reflection=pow(sat(1.-abs(limb)),58.);
+      float glare=pow(sat(1.-abs(limb+.07)),18.);
+      float lamps=pow(sat(1.-abs(R.x+.37*R.z+.13)),83.);
+      color+=vec3(.17,.51,.74)*reflection+vec3(.06,.17,.31)*glare;
+      color+=mix(rim,key,.39)*lamps*.53*smoothstep(.12,.48,R.y);
+      color*=mix(.7,1.08,smoothstep(-.36,.31,limb));
+      color+=vec3(.008,.047,.058)*pow(sat(dot(N,V)),2.);
+    }
+    if(mode==6.) {
+      color=(albedo*light*(.129+1.68*rack.r) + key*spec*.91 + rim*fresnel*.24);
+      color+=vec3(1.07,.76,.55)*rack.a;
     }
     color*=mix(ao,1.,mode==2.?.43:0.);
     if(mode==3.||mode==5.) {
@@ -211,6 +283,65 @@ const fragmentHull = /* glsl */ `
         color*=mix(.07+row*step(.28,mask),.49,fade);
       }
     }
+    if(mode==7.) {
+      float flow=sin(17.1*vUv.y-3.7*time)+sin(8.7*vUv.x+2.2*time);
+      float phase=sin(35.*vUv.x-24.*vUv.y+flow*3.1+time*3.1);
+      float arc=1.-smoothstep(.01,.19,abs(phase));
+      float rimPower=1.-sat(dot(N,V));
+      float detailFade=1.-smoothstep(.02,.09,max(fwidth(vUv.x),fwidth(vUv.y)));
+      vec3 inner=vec3(1.,.84,.68);
+      color=albedo*(1.15+.18*flow);
+      color+=inner*(.78*arc*detailFade+.76*pow(rimPower,2.)+.69*pow(1.-rimPower,3.));
+    }
+    if(mode==8.) {
+      // An emissive annulus, a turning stator, then the white pilot flame.
+      float r=length(vUv);
+      float spin=atan(vUv.y,vUv.x+.00001);
+      float vane=sin(spin*12.-3.6*time+.37*r);
+      float rings=1.-smoothstep(.027,.1,abs(r-.74));
+      float vent=smoothstep(.55,.84,r)*(1.-smoothstep(.92,.99,r));
+      float nozzle=smoothstep(.48,.975,vane)*vent;
+      float core=1.-smoothstep(.08,.49,r);
+      float flux=(power*.76+.28)*(.96+.04*sin(41.*time));
+      color=albedo*(.09+.26*vent+flux*(2.03*core+.46*rings+.92*nozzle));
+      color+=vec3(.98,1.,1.)*flux*(.73*core+.29*rings+.31*nozzle);
+    }
+    #ifdef CAPITAL
+      // Evaluate scorch rings in the plating's own coordinates. The two
+      // drifting hull fragments keep the same scars as they pull apart.
+      float burn=0.;
+      float blaze=0.;
+      for(int i=0;i<16;i++) {
+        if(i>=marks)break;
+        vec4 site=damageSites[i];
+        vec3 delta=(hullPosition-site.xyz)*site.w;
+        float r2=dot(delta,delta);
+        if(r2>1.28)continue;
+        if(site.w<0.) {
+          float local=sat(1.-r2+tech.r*.56-.33);
+          burn=max(burn,local);
+          float cracks=(1.-smoothstep(.16,.46,tech.r))*smoothstep(.28,.77,local);
+          blaze=max(blaze,cracks*(.77+.23*sin(11.*time+tech.b*53.)));
+        } else {
+          blaze+=pow(sat(1.-r2),2.);
+        }
+      }
+      color=mix(color,color*vec3(.13,.097,.11)+vec3(.037,.016,.014),smoothstep(.02,.665,burn));
+      color+=vec3(1.02,.306,.058)*blaze;
+      if(rupture>0.) {
+        // The thermal front consumes lit windows as it travels outward.
+        float distanceFromBreak=abs(dot(hullPosition,splitAxis));
+        float seam=distanceFromBreak+.125*(tech.r-.645);
+        float spread=max(0.,rupture*.273-.027);
+        float charred=smoothstep(.0,.128,spread-seam+.08);
+        float heat=1.-smoothstep(.0,.107,abs(spread-seam));
+        float sparks=1.-smoothstep(.19,.58,tech.r);
+        float fresh=(1.-smoothstep(.018,.192,seam))*.48;
+        float vein=(.177+.823*sparks)*(.068+heat+.306*charred+fresh);
+        color=mix(color,color*vec3(.16,.121,.122),charred);
+        color+=vec3(1.31,.345,.041)*vein*(.88+.12*sin(time*11.+tech.b*97.));
+      }
+    #endif
     #ifdef BAY
       vec3 p=cameraPosition-vView;
       float x=abs(p.x);
@@ -226,7 +357,8 @@ const fragmentHull = /* glsl */ `
       color+=vec3(.093,.26,.58)*exp(-abs(10.06-r)*1.38)*step(p.y,1.);
     #endif
     color=mix(color*exposure,vec3(.98,.39,.17),damage*.68);
-    float haze=smoothstep(175.,4200.,vDistance)*.78;
+    float haze=.24*smoothstep(200.,6550.,vDistance)+.44*smoothstep(4400.,17400.,vDistance);
+    if(mode==3.||mode==5.||mode==7.)haze*=.42;
     gl_FragColor=vec4(mix(color,fog,haze),1.);
   }
 `
@@ -234,6 +366,7 @@ const fragmentHull = /* glsl */ `
 // Simplified flight material for small projected geometry. Lighting is
 // evaluated per vertex, with one plating sample for the large flat panels.
 const vertexCruise = /* glsl */ `
+  ${marking}
   attribute vec4 paint;
   uniform vec3 sun;
   uniform vec3 key;
@@ -258,7 +391,7 @@ const vertexCruise = /* glsl */ `
     n=normalize(mat3(modelMatrix)*n);
     vec3 glaze=paint.rgb;
     #ifdef USE_INSTANCING_COLOR
-      glaze*=instanceColor;
+      glaze=livery(glaze,instanceColor);
     #endif
     vec3 v=normalize(cameraPosition-world.xyz);
     float sunlit=dot(sun,n);
@@ -272,25 +405,36 @@ const vertexCruise = /* glsl */ `
     if(mode==2.)color=glaze*.64+rim*(.14+.51*edge*edge);
     if(mode==3.)color=glaze*power;
     if(mode==5.)color=glaze*.69;
+    if(mode==7.)color=glaze+vec3(.19+.63*edge*edge);
+    if(mode==8.)color=glaze*1.27;
     vec3 finalColor=mix(color*exposure,vec3(.98,.39,.17),damage*.68);
-    tint=vec4(mix(finalColor,fog,smoothstep(125.,3900.,gl_Position.w)*.79),mode<1.5?1.:0.);
+    float haze=.24*smoothstep(200.,6550.,gl_Position.w)+.44*smoothstep(4400.,17400.,gl_Position.w);
+    if(mode==3.||mode==5.||mode==7.)haze*=.42;
+    tint=vec4(mix(finalColor,fog,haze),mode<1.5?1.:mode==6.?2.:0.);
     plate=uv;
   }
 `
 const fragmentCruise = /* glsl */ `
   uniform sampler2D plating;
+  uniform sampler2D channels;
   varying vec4 tint;
   varying vec2 plate;
   void main(){
     vec2 metal=texture2D(plating,plate).rg;
     float panel=clamp(metal.x*1.86-.33,.27,1.43);
-    gl_FragColor=vec4(tint.rgb*mix(1.,panel,tint.a),1.);
+    vec3 color=tint.rgb*mix(1.,panel,tint.a);
+    if(tint.a>1.5){
+      vec4 rack=texture2D(channels,plate);
+      color=tint.rgb*(.1+1.52*rack.r+.51*(rack.b-.5))+vec3(1.,.78,.6)*rack.a;
+    }
+    gl_FragColor=vec4(color,1.);
   }
 `
 
 export class PaintShop {
   private env = {
     plating: { value: millPanels() },
+    channels: { value: millMachinery() },
     sun: { value: new Vector3(-0.57, 0.82, 0.33).normalize() },
     key: { value: new Vector3(1, 0.97, 0.87) },
     fill: { value: new Vector3(0.53, 0.72, 1.07) },
@@ -305,6 +449,7 @@ export class PaintShop {
     name: 'Distant markings',
     uniforms: this.env,
     vertexShader: /* glsl */ `
+      ${marking}
       attribute vec4 paint;
       uniform vec3 sun;
       uniform vec3 key;
@@ -317,12 +462,12 @@ export class PaintShop {
         vec3 n=normalize(mat3(instanceMatrix)*normal);
         vec3 color=paint.rgb;
         #ifdef USE_INSTANCING_COLOR
-          color*=instanceColor;
+          color=livery(color,instanceColor);
         #endif
         float irradiance=max(dot(n,sun),0.);
         vec3 light=fill*(.45+.13*n.y)+key*(.81*irradiance);
         vec3 surface=color*(paint.a>.01?vec3(1.45):light);
-        shade=mix(surface,fog,.78*smoothstep(180.,4300.,gl_Position.w));
+        shade=mix(surface,fog,.67*smoothstep(390.,7850.,gl_Position.w));
       }
     `,
     fragmentShader: /* glsl */ `
@@ -344,14 +489,28 @@ export class PaintShop {
   }
   useSoftware() {
     this.env.plating.value.anisotropy = 1
+    this.env.channels.value.anisotropy = 1
   }
-  make(detail: boolean) {
+  make(detail: boolean, capital = false) {
     return new ShaderMaterial({
       name: detail ? 'Ceramic armor' : 'Flight armor',
       vertexShader: vertexHull,
       fragmentShader: fragmentHull,
-      uniforms: { ...this.env, damage: { value: 0 }, power: { value: 1 }, occlusion: { value: null } },
-      defines: detail ? { DETAIL: 1 } : {},
+      uniforms: {
+        ...this.env,
+        damage: { value: 0 },
+        power: { value: 1 },
+        occlusion: { value: null },
+        ...(capital
+          ? {
+              marks: { value: 0 },
+              damageSites: { value: new Float32Array(64) },
+              rupture: { value: 0 },
+              splitAxis: { value: new Vector3() },
+            }
+          : {}),
+      },
+      defines: { ...(detail ? { DETAIL: 1 } : {}), ...(capital ? { CAPITAL: 1 } : {}) },
     })
   }
   light(vector: Vector3, key: Vector3, rim: Vector3, fill: Vector3, fog: Vector3, exposure = 1) {

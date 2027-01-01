@@ -2,19 +2,21 @@ import { Vector3 } from 'three'
 import type { Battle } from '../src/game/battle'
 import { type ShipClass, clamp } from '../src/game/data'
 import type { Craft } from '../src/game/actors'
+import type { Hardpoint } from '../src/game/capital'
 import { visible, lead, dotTarget } from '../src/game/aim'
+import { gunRange, lockRange } from '../src/game/arsenal'
 
 /**
- * A test pilot limited to steering, throttle, buttons and launch. It does not
- * change the simulation clock, combatants, health, cooldowns, missions or save.
- * An obstructed hangar requires moving around the carrier to get line of sight.
+ * This pilot may only steer, issue orders, operate the guns and change craft
+ * at a live hangar. It never changes a target directly, or edits a health
+ * value, cooldown, wave timer, inventory, position or campaign variable.
  */
 export class Pilot {
-  private blocked = 0
-  private lastTarget = -1
-  private flank = 0
+  private escape = 0
+  private nextSearch = 0
   private entrance = 0
   private side = 0
+  private hunting = false
   private local = new Vector3()
   private aim = new Vector3()
   private dir = new Vector3()
@@ -22,74 +24,111 @@ export class Pilot {
     readonly kind: ShipClass,
     readonly bonus = false,
   ) {}
+
+  relaunch(b: Battle): ShipClass {
+    return b.roster.available(this.kind, 0) ? this.kind : 'bomber'
+  }
   fly(b: Battle) {
-    if (b.inHangar && b.player.respawn <= 0) b.launch(b.roster.available(this.kind, 0) ? this.kind : 'bomber')
+    if (b.inHangar && b.player.respawn <= 0) b.launch(this.relaunch(b))
     if (!b.controlsEnabled) return
-    const u = b.player,
+    const p = b.player,
       i = b.inputs
+    i.clear()
+    if (p.ttl < 0.04) {
+      this.escape = this.entrance = this.side = this.nextSearch = 0
+      this.hunting = false
+    }
     if (this.bonus && !b.bonus) {
-      const enemy = b.roster.teams[1]
       if (b.level <= 2) {
-        const rival = enemy[b.level === 1 ? 1 : 0]
-        if (rival.alive && (rival.ace || rival.kind === 'gunship')) this.intercept(b, rival)
-        else {
-          i.clear()
-          i.power = -1
+        const rival = b.roster.teams[1][b.level === 1 ? 1 : 0]
+        if (rival.alive && (rival.ace || rival.kind === 'gunship')) {
+          this.intercept(b, rival)
+          return
         }
-        return
       }
       if (b.level === 3 && b.enemy.coreOpen) {
         this.trench(b)
         return
       }
     }
+    const warden = this.bonus && b.level === 4 && b.caps[2].active
+    // Light craft can win by keeping the attack wings alive and earning
+    // allied salvos. Do not sit there trying to drill a hole in heavy plate.
+    const light = p.kind === 'interceptor' && !warden
+    if (p.kind === 'strike' && !warden) {
+      if (b.flight.tailing && !this.hunting && b.time > this.nextSearch) {
+        this.hunting = true
+        this.nextSearch = b.time + 9
+        i.select = 'threat'
+      } else if (this.hunting && (b.time > this.nextSearch || p.target?.type !== 'craft')) {
+        this.hunting = false
+        this.nextSearch = b.time + 14
+      }
+    }
+    if (light || this.hunting) {
+      const t = p.target
+      if (
+        light &&
+        b.time >= this.nextSearch &&
+        (!t?.alive ||
+          t.type !== 'craft' ||
+          (!t.elite && b.cover.strength) ||
+          p.p.distanceToSquared(t.p) > 1600 ** 2)
+      ) {
+        this.nextSearch = b.time + 2.51
+        i.select = b.cover.strength ? 'priority' : 'threat'
+      }
+      if (t?.alive && t.type === 'craft') {
+        this.intercept(b, t)
+        return
+      }
+      if (light) {
+        i.brake = true
+        return
+      }
+    }
+    const cap = warden ? b.caps[2] : b.enemy
+    const selected = p.target?.type === 'system' && p.target.cap === cap ? p.target : null
     const t =
-      this.bonus && b.level === 4 && b.caps[2].active
-        ? b.pickObjective(u.p, b.caps[2])
-        : (b.objective ?? b.pickObjective(u.p))
-    if (!t) return
-    if (t.id !== this.lastTarget) {
-      this.blocked = this.flank = 0
-      this.lastTarget = t.id
+      selected?.vulnerable && !selected.sealed && (selected.required || selected.system === 'core')
+        ? selected
+        : b.pickObjective(p.p, cap)
+    if (t) this.assault(b, t)
+  }
+
+  private assault(b: Battle, t: Hardpoint) {
+    const p = b.player,
+      i = b.inputs,
+      f = b.flight
+    const d = p.p.distanceTo(t.p)
+    if (b.ai.order === 'auto' && p.target === t && p.ttl > 1) i.order = true
+    // When the two carrier wings get through, commit four defenders.
+    if (b.level === 2 && b.ai.order === 'focus' && b.atlas.shield < b.atlas.maxShield * 0.39) i.order = true
+    const blocked = !visible(p.p, t, b.caps)
+    const flank = p.target === t && f.approach.active
+    if (flank) this.aim.copy(f.approach.point)
+    else if (blocked && (p.target !== t || !f.approach.active)) {
+      this.aim.copy(t.p)
+      if (p.target === t && f.obscured) this.aim.y += 235
+    } else lead(p.p, t, p.spec.shot, this.aim)
+    if (f.terrainETA < 1.44) this.escape = b.time + 1.6
+    if (this.escape > b.time) {
+      this.aim.copy(p.p).addScaledVector(p.right, 64)
+      this.aim.y += 365
     }
-    const dist = u.p.distanceTo(t.p)
-    if (!visible(u.p, t, b.caps) && t.cap.shield <= 0) this.blocked += 1 / 60
-    else this.blocked = 0
-    if (this.blocked > 1.5) this.flank = 4
-    else this.flank = Math.max(0, this.flank - 1 / 60)
-    const aim = this.aim.copy(t.p).addScaledVector(t.v, dist / u.spec.shot)
-    if (this.flank > 0) {
-      aim.copy(t.p).addScaledVector(t.v, 1.8)
-      aim.y += 369
-      if (t.system === 'hangar' || t.system === 'engine') {
-        const dz = t.system === 'hangar' ? -420 : 420
-        aim.x += t.cap.s * dz
-        aim.z += t.cap.c * dz
-        aim.y -= 219
-      }
-      if (aim.distanceTo(u.p) < 104) {
-        this.flank = 0
-        this.blocked = 0
-      }
-    }
-    const dir = this.dir.subVectors(aim, u.p).normalize()
-    let yaw = dir.dot(u.right)
-    const pitch = dir.dot(u.up)
-    const dot = dir.dot(u.dir)
-    if (dot < 0 && Math.abs(yaw) + Math.abs(pitch) < 0.16) yaw = 0.44
-    i.yaw = clamp(yaw * 5, -1, 1)
-    i.pitch = clamp(pitch * 5, -1, 1)
-    i.brake = dot < 0.4
-    const speed = this.flank ? 1 : dist > 800 ? 0.95 : dist > 486 ? 0.65 : dist < 309 ? 0 : 0.3
-    i.power = Math.abs(speed - u.throttle) < 0.015 ? 0 : Math.sign(speed - u.throttle)
-    i.boost = dot > 0.9 && dist > 1420
-    i.fire = dot > 0.997 && dist < 1800 && !this.flank
-    if (i.fire && u.target !== t && b.tickCount % 15 === 0) i.select = 'reticle'
-    i.secondary = dot > 0.994 && !this.flank && u.target === t && u.lock >= 1 && dist < 1480
-    i.evade = b.flight.incoming > 0 && b.flight.eta < 0.68
+    const turning = this.escape > b.time || flank
+    const throttle = turning ? 0.91 : d > 980 ? 0.95 : d > 645 ? 0.59 : d > 319 ? 0.3 : 0.02
+    const dot = this.steer(b, throttle)
+    i.boost = dot > 0.89 && this.escape < b.time && (flank ? this.aim.distanceTo(p.p) > 970 : d > 1300)
+    if (p.target !== t && dot > 0.997 && b.tickCount % 12 === 0) i.select = 'reticle'
+    i.fire = !turning && !blocked && dot > 0.996 && d < gunRange(p.kind)
+    i.secondary = !turning && p.target === t && p.lock >= 1 && dot > 0.985 && d < lockRange(p.kind)
     i.action =
-      i.fire && (u.kind === 'bomber' ? dist < 689 : u.kind === 'gunship' ? u.shield < 218 : dist < 1120)
-    i.pulse = u.kind === 'gunship' && i.fire && u.ammo < 4
+      p.kind === 'gunship'
+        ? p.shield < p.maxShield * 0.79 || b.combat.support().critical > 0
+        : i.fire && (p.kind === 'bomber' ? d < 691 : d < 1150 && p.lock === 1)
+    i.pulse = p.kind === 'gunship' && i.fire && p.ammo < 4
+    if (p.kind === 'gunship' && d < 1250 && !turning) i.roll = Math.sin(b.time * 0.51)
   }
 
   private steer(b: Battle, speed: number) {
@@ -97,48 +136,57 @@ export class Pilot {
       i = b.inputs
     const direction = this.dir.subVectors(this.aim, p.p).normalize()
     const dot = direction.dot(p.dir)
-    i.yaw = clamp(direction.dot(p.right) * 4.9, -1, 1)
-    i.pitch = clamp(direction.dot(p.up) * 4.9, -1, 1)
+    i.yaw = clamp(direction.dot(p.right) * 5.3, -1, 1)
+    i.pitch = clamp(direction.dot(p.up) * 5.3, -1, 1)
     if (dot < 0 && Math.abs(i.yaw) + Math.abs(i.pitch) < 0.12) i.yaw = 1
-    i.brake = dot < 0.63
-    i.power = Math.abs(p.throttle - speed) < 0.02 ? 0 : Math.sign(speed - p.throttle)
-    i.evade = b.flight.incoming > 0 && b.flight.eta < 0.6
+    i.brake = dot < 0.53
+    i.power = Math.abs(p.throttle - speed) < 0.019 ? 0 : Math.sign(speed - p.throttle)
+    i.evade = (b.flight.incoming > 0 && b.flight.eta < 0.64) || b.encounter.pulseETA < 0.34
     return dot
   }
   private intercept(b: Battle, rival: Craft) {
     const p = b.player,
       i = b.inputs
-    i.clear()
     if (p.target === rival) lead(p.p, rival, p.spec.shot, this.aim)
     else this.aim.copy(rival.p)
     const dist = p.p.distanceTo(rival.p)
-    const dot = this.steer(b, dist < 390 ? 0.04 : 0.45)
-    if (p.target !== rival && dotTarget(p.p, p.dir, rival.p) > 0.99961 && b.tickCount % 5 === 0)
+    if (b.flight.terrainETA < 1.04) this.escape = b.time + 1.42
+    if (b.time < this.escape) {
+      this.aim.copy(p.p).addScaledVector(p.right, 50)
+      this.aim.y += 300
+      this.steer(b, 0.8)
+      return
+    }
+    const dot = this.steer(b, dist < 215 ? 0.19 : dist < 440 ? 0.53 : dist < 710 ? 0.81 : 1)
+    if (!i.select && p.target !== rival && dotTarget(p.p, p.dir, rival.p) > 0.99952 && b.tickCount % 5 === 0)
       i.select = 'reticle'
-    i.fire = dot > 0.996
+    i.fire = dot > 0.996 && dist < gunRange(p.kind)
+    i.boost = dist > 977 && dot > 0.9
     i.secondary = p.target === rival && p.lock === 1
-    i.action = i.secondary && p.kind === 'strike'
+    i.action =
+      p.kind === 'gunship'
+        ? p.shield < p.maxShield * 0.77
+        : p.kind === 'interceptor'
+          ? i.fire && dist < 690
+          : i.secondary && p.kind === 'strike'
     i.pulse = p.kind === 'gunship' && p.ammo < 4
   }
   private trench(b: Battle) {
     const p = b.player,
       c = b.enemy,
       i = b.inputs
-    i.clear()
     const local = c.toLocal(p.p, this.local)
     if (!this.side) this.side = local.z > 0 ? 1 : -1
     const z = this.side * local.z
-    // Come over the wall, line up with the axial gap, then descend onto
-    // the illuminated lane. Nothing snaps the ship onto the waypoints.
-    if (!this.entrance && z > 402 && Math.abs(local.x) < 43 && local.y > 108 && local.y < 239)
+    if (!this.entrance && z > 694 && Math.abs(local.x) < 50 && local.y > 130 && local.y < 357)
       this.entrance = 1
-    if (this.entrance === 1 && z < 343 && local.y < 142) this.entrance = 2
+    if (this.entrance === 1 && z < 615 && local.y < 212) this.entrance = 2
     if (this.entrance === 2 && z < 0) this.entrance = 0
-    if (!this.entrance) this.aim.set(0, 188, this.side * 490)
-    else this.aim.set(0, 75, this.side * (this.entrance === 1 ? 281 : 28))
+    if (!this.entrance) this.aim.set(0, 275, this.side * 791)
+    else this.aim.set(0, 110, this.side * (this.entrance === 1 ? 523 : 32))
     c.toWorld(this.aim, this.aim)
     const dist = this.aim.distanceTo(p.p)
-    const dot = this.steer(b, this.entrance ? 0.8 : dist > 218 ? 1 : 0.64)
-    i.boost = dist > 522 && dot > 0.87
+    const dot = this.steer(b, this.entrance ? 0.81 : dist > 265 ? 1 : 0.64)
+    i.boost = dist > 653 && dot > 0.87
   }
 }

@@ -204,17 +204,18 @@ export class Lights {
       const w = r * scale
       start.set(x, y, z).applyMatrix4(body.matrixWorld)
       end.set(x, y, z + span).applyMatrix4(body.matrixWorld)
-      this.draw(3, start, end, w * 1.6, w * 0.48, color, 1.14)
-      this.glow(start, w * 5, halo, 1.1)
+      const intensity = 0.32 + Math.min(thrust, 1.84) * 0.39
+      this.draw(3, start, end, w * 1.47, w * (thrust > 1 ? 0.7 : 0.4), color, 0.92 * intensity)
+      this.glow(start, w * 4.31, halo, 0.72 * intensity)
       if (detail) {
-        this.hot(start, w * 1.83, color, 1.25)
-        this.flare(start, w * 8, color, 0.73)
+        this.hot(start, w * 0.96, color, 0.92 * intensity)
+        this.flare(start, w * 6.9, color, 0.48 * intensity)
         end.set(x, y, z + r * 0.94).applyMatrix4(body.matrixWorld)
-        this.glow(end, w * 5.75, halo, 0.74 * thrust)
+        this.glow(end, w * 4.87, halo, 0.49 * thrust)
       }
       if (trail) {
         end.set(x, y, z + trail).applyMatrix4(body.matrixWorld)
-        this.draw(4, start, end, w * 1.19, w * 0.44, color, 0.82)
+        this.draw(4, start, end, w * 1.34, w * 0.44, color, 0.79)
         this.draw(4, start, end, w * 3.9, w * 2.16, halo, 0.32)
       }
     }

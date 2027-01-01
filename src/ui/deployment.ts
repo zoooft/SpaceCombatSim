@@ -30,9 +30,9 @@ function payload(kind: ShipClass) {
 function stats(kind: ShipClass) {
   const spec = ships[kind]
   return `<ul class="specs">
-   ${readout('Speed', spec.speed, ' m/s', 216, 'speed')}
-   ${readout('Shields', spec.shield, '', 400, 'shield')}
-   ${readout('Hull', spec.hull, '', 540, 'hull')}
+   ${readout('Speed', spec.speed, ' m/s', ships.interceptor.speed, 'speed')}
+   ${readout('Shields', spec.shield, '', ships.gunship.shield, 'shield')}
+   ${readout('Hull', spec.hull, '', ships.gunship.hull, 'hull')}
   </ul>`
 }
 function teamLine(team: Side, active: number) {

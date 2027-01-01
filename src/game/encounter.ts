@@ -3,10 +3,10 @@ import type { Battle } from './battle'
 import type { Capital, Hardpoint } from './capital'
 import { clamp } from './data'
 
-export const SIEGE = { initial: 10.5, min: 9.25, max: 12.25, damage: 315 } as const
+export const SIEGE = { initial: 10.5, min: 9.25, max: 12.25, damage: 435 } as const
 export const LINK_PERIOD = 16
-export const PULSE_SPEED = 464
-export const PULSE_LIMIT = 1090
+export const PULSE_SPEED = 650
+export const PULSE_LIMIT = 2350
 export const LANCE_TIME = 34
 const local = new Vector3()
 
@@ -29,6 +29,8 @@ export class Encounter {
   private trenchEnd = 0
   private hitWave = new Uint16Array(40)
   private announced = false
+  private siegeOrder = false
+  private lastCarrier = 0
   private g: Battle
 
   constructor(game: Battle) {
@@ -51,7 +53,17 @@ export class Encounter {
     const g = this.g,
       c = g.caps[1]
     switch (g.level) {
+      case 1:
+        if (!this.siegeOrder && this.siegeTime < 7.25) {
+          this.siegeOrder = true
+          g.events.call('siegeGun')
+        }
+        break
       case 2:
+        if (g.caps[1].active !== g.caps[2].active && this.lastCarrier < 4.8) {
+          this.lastCarrier += dt
+          if (this.lastCarrier >= 4.8) g.events.call('retaliation')
+        }
         this.linkFlash = Math.max(0, this.linkFlash - dt * 0.74)
         if (this.linked) {
           this.linkTime -= dt
@@ -103,11 +115,11 @@ export class Encounter {
       p = g.player
     c.toLocal(p.p, local)
     const z = Math.abs(local.z)
-    this.sheltered = p.alive && Math.abs(local.x) < 89 && z < 355 && local.y > -24 && local.y < 143
+    this.sheltered = p.alive && Math.abs(local.x) < 108 && z < 631 && local.y > -22 && local.y < 215
     this.pulseETA = Infinity
     if (c.coreOpen) {
       if (!this.sheltered) this.trenchEnd = 0
-      else if (z > 253) this.trenchEnd = Math.sign(local.z)
+      else if (z > 450) this.trenchEnd = Math.sign(local.z)
       else if (z <= 122 && this.trenchEnd && !this.trenchRun) {
         this.trenchRun = true
         p.ammo = p.spec.payload
@@ -133,7 +145,7 @@ export class Encounter {
           continue
         this.hitWave[u.slot] = this.wave
         c.toLocal(u.p, local)
-        if (Math.abs(local.x) < 89 && Math.abs(local.z) < 355 && local.y > -24 && local.y < 143) continue
+        if (Math.abs(local.x) < 108 && Math.abs(local.z) < 631 && local.y > -22 && local.y < 215) continue
         if (u.invuln > 0 || u.evadeTime > 0.08) {
           if (u.player) g.events.notice('Pulse evaded', 'reward')
           continue
@@ -153,6 +165,7 @@ export class Encounter {
       this.radius > 0 ? (distance - this.radius) / PULSE_SPEED : this.pulseTime + distance / PULSE_SPEED
     if (this.pulseETA < 3.8 && !this.announced) {
       this.announced = true
+      if (this.wave % 4 === 0) g.events.call('surge')
       g.events.cue('alert')
     } else if (this.pulseETA > 5) this.announced = false
   }
@@ -181,7 +194,7 @@ export class Encounter {
     g.events.cue('beam')
     g.events.cue('rupture', pos)
     g.events.notice('Atlas hit by the flagship lance', 'danger')
-    const power = 1310
+    const power = 1110
     const absorbed = point && point.vulnerable ? Math.min(point.hp, power) : 0
     if (absorbed) g.damageCapital(atlas, point, absorbed, bridge, 'turret', pos)
     if (atlas.active && power > absorbed) g.bleed(atlas, power - absorbed)

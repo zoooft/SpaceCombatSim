@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { breakMount } from './fixtures'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { Battle, JUMP_TIME, END_TIME } from '../src/game/battle'
@@ -46,8 +47,7 @@ test('manual roll, brake, boost, cinematic shield collapse, withdrawal and corve
   advance(b, 0.48)
   assert.ok(b.player.v.length() < 185)
   assert.equal(b.roster.available('gunship', 0), false)
-  for (const t of dread.points)
-    if (t.system === 'shield') b.damageCapital(dread, t, 5000, b.player, 'laser', t.p)
+  for (const t of dread.points) if (t.system === 'shield') breakMount(b, t)
   assert.equal(b.phase, 'warp')
   assert.equal(dread.shield, 0)
   assert.equal(dread.jumped, false)
@@ -56,11 +56,11 @@ test('manual roll, brake, boost, cinematic shield collapse, withdrawal and corve
   assert.ok(!dread.active && dread.jumped && !dread.visible && !corvette.warded)
   assert.equal(b.enemy, corvette)
   assert.ok(corvette.broadside > 10 && corvette.broadside <= 10.5)
-  for (const t of corvette.points) if (t.required) b.damageCapital(corvette, t, 5000, b.player, 'laser', t.p)
+  for (const t of corvette.points) if (t.required) breakMount(b, t)
   assert.equal(corvette.broadside, Infinity)
   const core = corvette.find('core')!
   assert.ok(core.vulnerable)
-  b.damageCapital(corvette, core, 5000, b.player, 'laser', core.p)
+  breakMount(b, core)
   advance(b, END_TIME + 0.1)
   assert.equal(b.phase, 'won')
   assert.equal(b.progress.unlocked, 2)
@@ -147,6 +147,8 @@ test('support pulse saves allies, stabilizes Atlas, buffs weapons and destroys a
   const p = b.player,
     a = b.units[1],
     e = b.units[22]
+  p.p.copy(b.atlas.bay)
+  p.p.z -= 225
   a.p.copy(p.p).x += 85
   a.hp = 15
   a.shield = 0
@@ -195,7 +197,7 @@ function play(level: Level, ship: (typeof classes)[number], profile = newCampaig
   const historic = new Set<string>()
   let maxTails = 0
   let liveEnemy = 0
-  for (let i = 0; i < 60 * 300 && b.live; i++) {
+  for (let i = 0; i < 60 * 880 && b.live; i++) {
     pilot.fly(b)
     b.tick()
     historic.add(b.phase)

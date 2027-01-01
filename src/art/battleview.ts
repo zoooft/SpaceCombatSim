@@ -42,15 +42,15 @@ const light = {
   ],
 } satisfies Record<Level, Vector3[]>
 const horizon = {
-  1: [0.086, -0.025, 0.02, 1],
-  2: [0.008, -0.055, -0.06, 0.93],
-  3: [0.176, 0.072, 0.11, 0.94],
-  4: [-0.01, -0.07, 0.04, 1],
+  1: [0.012, -0.025, 0.02, 1],
+  2: [-0.119, -0.055, -0.06, 0.93],
+  3: [-0.211, 0.072, 0.11, 0.94],
+  4: [-0.224, -0.07, 0.04, 1],
 }
 
 export class BattleView {
   readonly scene = new Scene()
-  readonly camera = new PerspectiveCamera(61, 1, 0.32, 12300)
+  readonly camera = new PerspectiveCamera(61, 1, 0.56, 29500)
   readonly chase: Chase
   readonly fleet: Formation
   readonly squadrons: Squadrons

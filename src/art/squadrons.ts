@@ -197,10 +197,22 @@ export class Squadrons {
         const paint = hero.material as ShaderMaterial
         paint.uniforms.power.value = active ? 1.9 : p.boosting ? 1.5 : 1.08
         paint.uniforms.damage.value = p.flash * 0.49
+        if (paint.uniforms.gunAngles && this.rotateBattery(g, paint.uniforms.gunAngles.value))
+          hero.geometry = frame.mesh
       }
       hero.position.copy(chase.origin)
       hero.quaternion.copy(chase.ship)
       hero.updateMatrixWorld()
+      if (p.kind === 'gunship') this.vectoring(g, l, t)
+      if (p.kind === 'gunship' || p.kind === 'bomber') {
+        for (const gun of g.combat.guns) {
+          const age = g.time - gun.time
+          if (age > 0.084 || p.gen !== gun.gen) continue
+          at.copy(gun.tip).applyMatrix4(hero.matrixWorld)
+          l.hot(at, 1.61, 0x64d8ff, 1 - age * 11.86)
+          l.flare(at, 4.82, 0x33afff, 0.86 - age * 10.2)
+        }
+      }
       const power = clamp(p.v.length() / p.spec.speed, 0.26, 1.8)
       l.engines(frame, hero, t, power, p.team === 1, true, p.boosting ? 10 : 0)
       if (active || p.fired)
@@ -214,7 +226,7 @@ export class Squadrons {
       }
       const ball = this.flagship
       ball.geometry = lite ? lowBall : shieldBall
-      ball.visible = p.shieldFlash > 0.014 || (p.invuln > 0 && p.ttl > 0.21) || p.fieldCd > 1
+      ball.visible = p.brace > 0 || p.shieldFlash > 0.014 || (p.invuln > 0 && p.ttl > 0.21) || p.fieldCd > 1
       if (ball.visible) {
         ball.position.copy(chase.origin)
         ball.scale.set(1.36, 0.77, 1.52).multiplyScalar(p.radius)
@@ -225,6 +237,10 @@ export class Squadrons {
         uniforms.impact.value.copy(p.lastHitDir).applyQuaternion(q.copy(chase.ship).invert())
         uniforms.strength.value = p.shieldFlash > 0.01 ? 0.92 : p.fieldCd > 1 ? 0.52 : 0.31
         uniforms.tint.value.set(0.09, p.fieldCd > 1 ? 1 : 0.66, 1)
+        if (p.brace > 0) {
+          uniforms.strength.value = 0.89 + 0.12 * Math.sin(t * 12)
+          uniforms.tint.value.set(0.92, 0.58, 0.18)
+        }
       }
     }
     if (g.has('drones'))
@@ -243,20 +259,62 @@ export class Squadrons {
         }
       }
   }
+  private rotateBattery(g: Battle, angles: Float32Array) {
+    let active = false
+    for (let i = 0; i < angles.length / 2; i++) {
+      const gun = g.combat.guns[i],
+        age = g.time - gun.time
+      const weight = gun.gen === g.player.gen ? clamp((0.81 - age) * 3.1) : 0
+      if (weight > 0) active = true
+      const yaw = gun.yaw * weight * weight * (3 - 2 * weight)
+      angles[i * 2] = Math.cos(yaw)
+      angles[i * 2 + 1] = Math.sin(yaw)
+    }
+    // A slewing barrel can expose faces normally culled by the chase wedge.
+    return active
+  }
+  private vectoring(g: Battle, l: Lights, t: number) {
+    const p = g.player,
+      m = this.hero.matrixWorld
+    const power = clamp(Math.abs(g.inputs.roll))
+    if (power > 0.017) {
+      const sign = g.inputs.roll > 0 ? -1 : 1
+      at.set(sign * 12.239, -0.443, -3.014).applyMatrix4(m)
+      end.set(sign * (13.38 + power * 4), -0.443, -3.014).applyMatrix4(m)
+      l.draw(3, at, end, 1.28, 0.27, 0x20eafc, power * 1.46)
+      l.glow(at, 4.91, 0x18ffea, power * 0.75)
+      l.hot(at, 1.9, 0x90efff, power)
+    }
+    if (p.fieldCd > 0 || p.brace > 0 || p.screenCd > 2.53) {
+      at.set(0, 5.37, 3.51).applyMatrix4(m)
+      const flash = p.brace > 0 ? 0xff9742 : 0x31ffda
+      l.glow(at, 7.2, flash, 0.55 + 0.18 * Math.sin(t * 9.6))
+      l.flare(at, 9.434, flash, 0.71)
+      if (p.fieldCd > 0 || p.brace > 0) {
+        for (let i = 0; i < 3; i++) {
+          const angle = t * 4 + i * 2.094
+          end.set(Math.cos(angle) * 2.33, 5.172, 3.51 + Math.sin(angle) * 2.33).applyMatrix4(m)
+          l.hot(end, 0.71, flash, 0.8)
+          l.ray(at, end, 0.31, flash, 0.47)
+        }
+      }
+    }
+  }
   private aircraft(u: Craft, d2: number, l: Lights, t: number, ribbon: Ribbon, alpha: number, lite: boolean) {
     const projected = (this.focalLength * u.radius) / Math.max(1, Math.sqrt(d2))
     const detail = projected > (lite ? 30 : 23)
     const wing = this.wings[u.team][u.kind]
     const batch = detail ? wing.near : projected < (lite ? 12 : 6) ? wing.small : wing.far
     const frame = detail ? wing.close : wing.distant
-    const color = u.team ? 0xff1d32 : 0x18c2ff
+    const color = u.elite ? 0xff942e : u.team ? 0xff1d32 : 0x18c2ff
     obj.position.copy(temp.center)
     obj.quaternion.slerpQuaternions(u.previousQ, u.q, alpha)
     obj.rotateZ(lerp(u.lastBank, u.bank, alpha) + u.roll)
     obj.updateMatrixWorld()
     const brightness = 1 + u.flash * 1.61 + (u.overdrive > 0 ? 0.37 : 0)
     tint.setRGB(brightness, brightness, brightness)
-    if (u.ace) tint.setRGB(brightness * 1.44, brightness * 0.91, brightness * 0.82)
+    if (u.elite) tint.setRGB(brightness * 0.81, brightness * 1.31, brightness * 0.573)
+    else if (u.ace) tint.setRGB(brightness * 1.44, brightness * 0.91, brightness * 0.82)
     // A sub-pixel silhouette is conveyed by the same engine glow and trail.
     // The pilot and all 39 AI entities continue to simulate at full rate.
     if (!lite || projected > 2.5 || u.ace || u.kind === 'gunship') batch.push(obj.matrixWorld, tint)
@@ -271,6 +329,15 @@ export class Squadrons {
       l.draw(4, at, end, u.radius * 0.38, u.radius * 0.18, color, 0.67)
     }
     l.glow(at, u.radius * (d2 > 760 ** 2 ? 2.2 : 0.93), color, 0.67)
+    if (u.elite && d2 < 1110 ** 2) {
+      // Twin outriders distinguish a Talon trail from ordinary red drives.
+      for (let s = -1; s <= 1; s += 2) {
+        at.set(s * 3.883, 0.59, 5.163).applyMatrix4(obj.matrixWorld)
+        end.set(s * 4.383, 0.59, u.boosting ? 23.202 : 16.34).applyMatrix4(obj.matrixWorld)
+        l.draw(4, at, end, 1.447, 0.258, 0xff9d1a, 1.32)
+        l.hot(at, 2.12, 0xffc142, 0.889)
+      }
+    }
     if (u.shieldFlash > 0) {
       l.ring(obj.position, u.radius * (1.98 - 0.65 * u.shieldFlash), color, u.shieldFlash * 0.64)
       l.glow(obj.position, u.radius * 2.45, color, 0.71 * u.shieldFlash)

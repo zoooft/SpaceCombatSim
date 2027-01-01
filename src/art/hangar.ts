@@ -11,7 +11,7 @@ import {
   type ShaderMaterial,
 } from 'three'
 import { Foundry, lit, metal, trim, windowLight } from './foundry'
-import type { Airframes } from './library'
+import { type Airframes, parkTurrets } from './library'
 import type { Space } from './space'
 import { Lights } from './light'
 import { clamp, random, smooth, type Level, type ShipClass } from '../game/data'
@@ -266,6 +266,7 @@ export class Hangar {
     this.kind = kind
     this.ship = ship.clone()
     this.turntable.add(this.ship)
+    parkTurrets(this.ship.material)
     this.ship.scale.setScalar(scaling[kind])
     ;(ship.material as ShaderMaterial).uniforms.damage.value = 0
     ;(ship.material as ShaderMaterial).uniforms.power.value = 0.84

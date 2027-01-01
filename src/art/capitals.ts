@@ -13,8 +13,10 @@ import {
 } from 'three'
 import type { Capital, Hardpoint, HullType } from '../game/capital'
 import { PULSE_LIMIT } from '../game/encounter'
-import { clamp } from '../game/data'
+import { ATLAS_Z, clamp } from '../game/data'
+import { hullPlans } from '../game/hullPlans'
 import { Batch } from './batches'
+import { coils, Rupture } from './destruction'
 import { coating } from './library'
 import { barrierShader, type PaintShop } from './materials'
 import { Shipyard, type Part } from './shipyard'
@@ -31,12 +33,54 @@ const sphere = new SphereGeometry(1, 44, 26)
 const lowSphere = new SphereGeometry(1, 24, 14)
 const kinds: Part[] = ['shield', 'engine', 'core', 'armor', 'bridge', 'battery', 'defense', 'hangar', 'wreck']
 type Racks = Record<Part, Batch>
+// Position on the outer rail, lamp radius, and blink phase. Local positions
+// mirror onto the second side without allocating per-frame scene objects.
+type Beacon = [number, number, number, number, number]
+const lamps: Record<HullType, Beacon[]> = {
+  dreadnought: [
+    [79, 52, -3760, 18, 0],
+    [395, 125, -1619, 18, 0.2],
+    [768, 143, 145, 17, 0.34],
+    [1321, 147, 1340, 24, 0.5],
+    [1454, 246, 2809, 28, 0.8],
+    [303, 664, 2024, 31, 0.85],
+    [953, 128, 3411, 25, 0.92],
+  ],
+  carrier: [
+    [238, 83, -893, 14, 0],
+    [327, 147, -707, 9, 0.16],
+    [446, 68, -6, 11, 0.45],
+    [471, 187, 421, 13, 0.78],
+    [316, 128, 673, 13, 0.98],
+  ],
+  corvette: [
+    [103, 45, -304, 6, 0],
+    [134, 43, -220, 5, 0.24],
+    [45, 149, 74, 7, 0.53],
+    [108, 104, 262, 8, 0.8],
+  ],
+  atlas: [
+    [32, 47, -500, 6, 0],
+    [92, 176, -340, 9, 0.25],
+    [143, 76, -166, 7, 0.4],
+    [44, 217, 184, 9, 0.2],
+    [139, 115, 441, 11, 0.75],
+  ],
+  citadel: [
+    [268, 131, 1530, 12, 0.37],
+    [261, 131, -1530, 12, 0.48],
+    [196, 352, -424, 19, 0.66],
+    [196, 352, 424, 19, 0.8],
+    [1540, 90, 177, 14, 0.91],
+  ],
+}
 interface Display {
   c: Capital
   group: Group
   halves: Mesh<BufferGeometry, ShaderMaterial>[]
   detail: BufferGeometry[]
   coarse: BufferGeometry[]
+  far: boolean
   skin: ShaderMaterial
   bubble: Mesh<SphereGeometry, ShaderMaterial>
 }
@@ -45,6 +89,7 @@ interface Display {
 export class Capitals {
   private surfaces = new Map<HullType, Promise<ShaderMaterial>>()
   readonly yard = new Shipyard()
+  private twin?: ShaderMaterial
   constructor(readonly paint: PaintShop) {}
   plated(c: Capital) {
     let result = this.surfaces.get(c.kind)
@@ -52,18 +97,30 @@ export class Capitals {
       result = coating(this.paint, c.kind, this.yard.hull(c))
       this.surfaces.set(c.kind, result)
     }
+    if (c.kind === 'carrier' && c.index === 2) {
+      return result.then((first) => {
+        if (!this.twin) {
+          this.twin = this.paint.make(!!first.defines.DETAIL, true)
+          this.twin.uniforms.occlusion.value = first.uniforms.occlusion.value
+        }
+        return this.twin
+      })
+    }
     return result
   }
 }
 
 export class Formation {
   readonly displays: Display[] = []
+  private readonly breakup: Rupture
   private racks: Racks[] = []
   private batches: Batch[] = []
   constructor(
     readonly library: Capitals,
     readonly scene: Scene,
-  ) {}
+  ) {
+    this.breakup = new Rupture(scene, library.paint)
+  }
   async init(fleet: Capital[]) {
     const caps = this.library
     for (let i = 0; i < 4; i++) {
@@ -87,7 +144,7 @@ export class Formation {
       bubble.scale.copy(c.shieldSize)
       bubble.material.uniforms.tint.value.set(c.team ? 1 : 0.085, c.team ? 0.15 : 0.64, c.team ? 0.21 : 1)
       group.add(...halves, bubble)
-      this.displays.push({ c, group, halves, bubble, detail, coarse, skin: caps.paint.hull })
+      this.displays.push({ c, group, halves, bubble, detail, coarse, far: false, skin: caps.paint.hull })
       this.scene.add(group)
     }
     await Promise.all(
@@ -98,6 +155,7 @@ export class Formation {
     )
   }
   frame(t: number, frustum: Frustum, lights: Lights, lite = false, eye?: Vector3, radius = 0) {
+    this.breakup.begin()
     for (const b of this.batches) b.begin()
     for (const d of this.displays) {
       const { group, c, bubble, halves } = d
@@ -108,23 +166,35 @@ export class Formation {
       if (!group.visible) continue
       group.position.copy(c.p)
       group.rotation.y = c.yaw
-      if (c.jump) this.warp(c, group, lights)
+      if (c.jump) this.warp(c, group, lights, lite)
       if (c.sinking) {
         const s = c.sinking
-        const crack = 0.017 * s + 0.17 * clamp((s - 2.3) / 3)
+        this.breakup.draw(c, lights, lite)
+        const crack = 0.036 * s + 0.186 * clamp((s - 1.98) / 3)
         for (let i = 0; i < 2; i++) {
           const sign = i * 2 - 1
-          halves[i].position.set(crack * c.bound * 0.58 * sign, -s * s * (i ? 9 : 5), sign * crack * c.bound)
+          halves[i].position.set(
+            crack * c.bound * 0.58 * sign,
+            -s * s * c.bound * (i ? 0.005 : 0.0024),
+            sign * crack * c.bound,
+          )
           halves[i].rotation.set(-sign * crack * 0.93, sign * crack * 0.79, crack * (i ? 1.69 : -1.42))
-          halves[i].scale.setScalar(1 - 0.64 * clamp((s - 3.11) / 3) ** 2)
+          halves[i].scale.setScalar(1 - 0.319 * clamp((s - 3.11) / 3) ** 2)
         }
       }
+      // Keep the two thresholds apart to avoid swapping LOD on every frame
+      // when crossing the carrier's orbital radius near a wing tip.
+      const distance = eye ? c.p.distanceToSquared(eye) : 0
+      d.far = !c.sinking && !c.jump && distance > ((d.far ? 8.2 : 9.15) * c.bound) ** 2
+      const reduced = lite || d.far
       for (let i = 0; i < halves.length; i++) {
-        halves[i].geometry = lite ? d.coarse[i] : d.detail[i]
-        halves[i].material = lite ? this.library.paint.cruise : d.skin
+        halves[i].geometry = reduced ? d.coarse[i] : d.detail[i]
+        halves[i].material = reduced ? this.library.paint.cruise : d.skin
       }
-      bubble.geometry = lite ? lowSphere : sphere
+      if (!reduced && d.skin.uniforms.marks) this.markHull(d)
+      bubble.geometry = reduced ? lowSphere : sphere
       group.updateMatrixWorld()
+      if (!c.jump && !c.sinking && !d.far) this.runningLights(c, t, lights, lite)
       const flux = bubble.material.uniforms
       bubble.visible = front || ((c.shield > 0 || c.warded) && !c.sinking && !c.jump)
       if (front) {
@@ -143,12 +213,34 @@ export class Formation {
         temp.center.copy(p.p)
         temp.radius = p.radius * 2
         if (c.sinking > 3.01 || (!(c.sinking || c.jump) && !frustum.intersectsSphere(temp))) continue
-        const scale = lite ? 10 : 68
+        const scale = lite ? (p.system === 'shield' ? 13 : 8) : 47
         const lod = eye && eye.distanceToSquared(p.p) > (p.radius * scale) ** 2
         this.part(p, d, t, lights, !!lod)
       }
     }
+    this.breakup.end()
     for (const b of this.batches) b.end()
+  }
+  private markHull(d: Display) {
+    const uniforms = d.skin.uniforms
+    const data = uniforms.damageSites.value as Float32Array
+    let offset = 0
+    for (const p of d.c.points) {
+      if (offset === 64) break
+      const scar = p.hp <= 0
+      if (!scar && (p.flash < 0.083 || p.system === 'shield')) continue
+      data[offset++] = p.local.x
+      data[offset++] = p.local.y
+      data[offset++] = p.local.z
+      data[offset++] = scar ? -1 / (p.radius * 2.36) : 1 / (p.radius * (1 + p.flash * 1.64))
+    }
+    uniforms.marks.value = offset / 4
+    uniforms.rupture.value = d.c.sinking
+    uniforms.splitAxis.value.set(
+      d.c.station || d.c.kind === 'atlas' ? 1 / d.c.bound : 0,
+      0,
+      d.c.station || d.c.kind === 'atlas' ? 0 : 1 / d.c.bound,
+    )
   }
   private part(p: Hardpoint, d: Display, t: number, lights: Lights, low: boolean) {
     const c = p.cap,
@@ -158,14 +250,17 @@ export class Formation {
     const friendly = !p.team || p.hacked > 0
     const beam = friendly ? 0x00cdff : 0xff311c
     const flare = friendly ? 0x59fcff : 0xff7133
-    const half = d.halves[x.x > 0 || (x.x === 0 && x.z > 0) ? 1 : 0]
+    const rear = hullPlans[c.kind] ? x.z > 0 : x.x > 0 || (x.x === 0 && x.z > 0)
+    const half = d.halves[rear ? 1 : 0]
     let yaw = p.bearing
-    if (type === 'battery') yaw = Math.atan2(p.p.x, p.p.z - 1390) - c.yaw + (p.team ? 0 : Math.PI)
+    if (type === 'battery') yaw = Math.atan2(p.p.x, p.p.z - (p.team ? ATLAS_Z : -2700)) - c.yaw
     if (type === 'hangar')
       yaw = c.station ? Math.PI : c.kind === 'corvette' || c.kind === 'dreadnought' ? Math.PI / 2 : 0
-    socket.makeRotationY(yaw).scale(at.setScalar(r)).setPosition(x)
+    if (type === 'wreck' && p.system === 'engine') socket.makeRotationX(Math.PI * 0.5)
+    else socket.makeRotationY(yaw)
+    socket.scale(at.setScalar(r)).setPosition(x)
     mat.multiplyMatrices(half.matrixWorld, socket)
-    const tint = 1 + p.flash * 0.78
+    const tint = 0.725 + 0.275 * p.ratio + p.flash * 0.78
     color.setRGB(tint, tint, tint)
     if (p.hacked > 0) color.setRGB(0.51, 1.79, 1.84)
     const rack = this.racks[c.team + (low ? 2 : 0)]
@@ -186,6 +281,15 @@ export class Formation {
         center.set(0, 0.54, 0).applyMatrix4(mat)
         lights.glow(center, r * 2.22, beam, 0.78 + 0.16 * Math.sin(t * 6.5 + p.id))
         lights.flare(center, r * 3.06, flare, 0.74)
+        if (!low)
+          for (let j = 0; j < 3; j++) {
+            const a = j * 2.09439 + t * 2
+            at.set(0.49 * Math.cos(a), 0.517 + 0.17 * Math.sin(3 * a + t), 0.49 * Math.sin(a)).applyMatrix4(
+              mat,
+            )
+            lights.hot(at, r * 0.168, flare, 0.78)
+            if (p.flash > 0.22) lights.ray(at, center, 1.6, flare, p.flash)
+          }
         if (c.shieldFlash > 0.02 && p.flash > 0) lights.ring(center, r * (2 - p.flash), flare, p.flash)
         break
       }
@@ -233,24 +337,98 @@ export class Formation {
         break
     }
     if (p.flash > 0) lights.glow(p.p, r * 2, 0xffb163, p.flash)
+    if (p.muzzleFlash > 0 && p.alive) {
+      const k = p.muzzleFlash,
+        rim = p.system === 'battery' ? 1.25 : 0.8
+      for (let j = -1; j <= 1; j += 2) {
+        at.set(j * 0.41, 0.53, -1.63).applyMatrix4(mat)
+        tip.set(j * 0.41, 0.74, -2.21).applyMatrix4(mat)
+        lights.hot(at, r * rim, flare, k * 1.6)
+        lights.glow(at, r * 2.31 * rim, beam, k * 0.85)
+        lights.draw(3, at, tip, r * 0.39, r * 0.12, flare, k)
+      }
+    }
+    if (p.seals > 0 && p.vulnerable && !low) this.seal(p, t, lights)
+    if (p.breachFlash > 0) {
+      lights.ring(p.p, r * (3.15 - p.breachFlash * 1.37), 0x6ffcfe, p.breachFlash * 0.76)
+      lights.flare(p.p, r * 4.6, 0x7eeaff, p.breachFlash * 0.77)
+    }
     if (p.hacked) lights.ring(p.p, r * 1.82, 0x5dffe5, 0.7)
   }
-  private warp(c: Capital, group: Group, lights: Lights) {
-    const t = c.jump,
-      k = clamp(t * 0.33),
-      warp = clamp((t - 3.33) / 0.31) ** 3
-    group.position.addScaledVector(at.set(-c.s, 0, -c.c), warp * 3370)
-    group.scale.set(1 - warp * 0.76, 1 - warp * 0.76, 1 + warp * 4.8)
-    for (let i = 0; i < 3; i++) {
-      const phase = (t * 0.84 + i / 3) % 1
-      at.copy(c.p).addScaledVector(tip.set(c.s, 0, c.c), (phase - 0.5) * 1410)
-      lights.ring(at, k * (463 + 366 * phase), 0x52aaff, Math.sin(phase * Math.PI) * 0.49 * k)
-      lights.glow(at, k * 797, 0x1359ff, k * 0.47)
+  private seal(p: Hardpoint, t: number, l: Lights) {
+    const hot = p.sealed
+    for (let j = 0; j < p.seals; j++) {
+      const sign = j % 2 ? -1 : 1
+      const h = 0.335 + j * 0.194
+      const start = sign * t * 1.31 + 0.8 * j
+      const radius = 1.204 - 0.087 * j
+      for (let i = 0; i <= 18; i++) {
+        const a = start + i * 0.349066
+        tip
+          .set(Math.cos(a) * radius, h + 0.107 * Math.sin(2 * a + start), Math.sin(a) * radius)
+          .applyMatrix4(mat)
+        if (i && i % 6 !== 0) {
+          l.ray(at, tip, p.radius * (hot ? 0.066 : 0.041), hot ? 0xffce62 : 0xff677a, hot ? 1.34 : 0.85)
+          if (i % 6 === 1) l.hot(tip, p.radius * 0.159, 0xffb768, 0.78)
+        }
+        at.copy(tip)
+      }
     }
-    lights.flare(c.p, 2860 * k, 0x80dbff, k * k * 1.75)
-    lights.glow(c.p, 1750, 0x266aff, k * k * 0.74)
+  }
+  private runningLights(c: Capital, t: number, l: Lights, lite: boolean) {
+    const lights = lamps[c.kind]
+    for (let i = 0; i < lights.length; i++) {
+      const b = lights[i]
+      const phase = (t * 0.52 + 1 - b[4]) % 1
+      const power =
+        0.16 +
+        0.84 * Math.max(0, 1 - Math.pow((phase - 0.1) * 13, 2)) +
+        0.47 * Math.max(0, 1 - Math.pow((phase - 0.19) * 26, 2))
+      if (lite && power < 0.43) continue
+      const color = c.team ? 0xff5639 : 0x3cf4ff
+      for (let s = -1; s <= 1; s += 2) {
+        c.toWorld(at.set(s * b[0], b[1], b[2]), at)
+        l.hot(at, b[3], color, power)
+        l.glow(at, b[3] * 3.37, color, power * 0.72)
+      }
+    }
+    if (c.kind === 'carrier' && c.live('hangar')) {
+      // A synchronized wavefront races out along both launches.
+      for (let i = 0; i < (lite ? 2 : 5); i++) {
+        const u = (t * 0.58 + 0.037 * i) % 1
+        const z = -135 - u * 745
+        const y = z < -744 ? 151 - (Math.abs(z) - 744) * 0.199 : 155
+        for (let s = -1; s <= 1; s += 2) {
+          c.toWorld(at.set(s * 229, y, z), at)
+          c.toWorld(tip.set(s * 229, y, z - 33), tip)
+          l.ray(at, tip, 9, 0xff6045, (1 - i * 0.17) * 0.86)
+          if (i === 0) l.glow(at, 82, 0xff4034, 0.77)
+        }
+      }
+    }
+    if (!c.live('engine') || (c.kind !== 'atlas' && c.kind !== 'corvette')) return
+    const home = c.kind === 'atlas'
+    const light = home ? 0x1ccaff : 0xff2412
+    for (let i = 0; i < 4; i++) {
+      const x = (i % 2 ? 1 : -1) * (home ? 107 : 95)
+      const y = (i < 2 ? 1 : -1) * (home ? 34 : 32) + (home ? 9 : 0)
+      const z = home ? 498 : 303
+      c.toWorld(at.set(x, y, z), at)
+      c.toWorld(tip.set(x, y, z + 68 + Math.sin(t * 8 + i) * 6), tip)
+      l.hot(at, 31, light, 1.43)
+      l.glow(at, 68, light, 0.98)
+      l.draw(3, at, tip, 26, 7, light, 1.36)
+    }
+  }
+  private warp(c: Capital, group: Group, lights: Lights, lite: boolean) {
+    const t = c.jump,
+      warp = clamp((t - 3.33) / 0.31) ** 3
+    group.position.addScaledVector(at.set(-c.s, 0, -c.c), warp * c.bound * 4.47)
+    group.scale.set(1 - warp * 0.76, 1 - warp * 0.76, 1 + warp * 4.8)
+    coils(c, lights, lite)
   }
   dispose() {
+    this.breakup.dispose()
     for (const b of this.batches) b.dispose()
     for (const d of this.displays) {
       d.group.removeFromParent()

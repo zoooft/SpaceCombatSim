@@ -1,5 +1,5 @@
 import { Group, Mesh, Scene, Vector3, type PerspectiveCamera, type ShaderMaterial } from 'three'
-import { Airframes } from './library'
+import { Airframes, parkTurrets } from './library'
 import { Space } from './space'
 import { Lights } from './light'
 import { smooth } from '../game/data'
@@ -47,6 +47,7 @@ export class Showcase {
     if (seq !== this.seq) return
     if (this.hero) this.squad.remove(this.hero)
     this.hero = next.clone()
+    parkTurrets(this.hero.material)
     this.kind = kind
     this.squad.add(this.hero)
   }

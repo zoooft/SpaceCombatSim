@@ -1,14 +1,14 @@
 import test from 'node:test'
+import { breakMount } from './fixtures'
 import assert from 'node:assert/strict'
 import { Battle } from '../src/game/battle'
 import type { Capital, System } from '../src/game/capital'
 import { visible } from '../src/game/aim'
 import { STEP } from '../src/game/data'
-import { LANCE_TIME } from '../src/game/encounter'
+import { LANCE_TIME, PULSE_SPEED, PULSE_LIMIT } from '../src/game/encounter'
 
 function disable(b: Battle, kind: System, cap: Capital = b.caps[1]) {
-  for (const p of cap.points)
-    if (p.system === kind && p.alive) b.damageCapital(cap, p, p.hp, b.player, 'laser', p.p)
+  for (const p of cap.points) if (p.system === kind && p.alive) breakMount(b, p)
 }
 
 test('a live twin carrier can repair existing emitters only until the opposing launch bay goes dark', () => {
@@ -47,7 +47,7 @@ test('Citadel ion wave crosses once, strips no hull and permits a timed dodge or
     e.pulseTime = 0.82
     e.tick(STEP)
     if (!e.sheltered) assert.ok(e.pulseETA < 3.8)
-    for (let i = 0; i < 202; i++) e.tick(STEP)
+    for (let i = 0; i < Math.ceil((1 + PULSE_LIMIT / PULSE_SPEED) / STEP); i++) e.tick(STEP)
   }
   p.invuln = 0
   p.p.copy(c.p)
@@ -66,7 +66,7 @@ test('Citadel ion wave crosses once, strips no hull and permits a timed dodge or
   assert.equal(p.shield, 52)
   p.evadeTime = 0
   p.p.copy(c.p)
-  p.p.z -= 319
+  p.p.z -= 514
   p.p.y += 96
   pulse()
   assert.equal(p.shield, 52)
@@ -77,7 +77,7 @@ test('Citadel ion wave crosses once, strips no hull and permits a timed dodge or
   p.ammo = 0
   e.tick(STEP)
   assert.ok(visible(p.p, c.find('core')!, g.caps))
-  p.p.z += 210
+  p.p.z += 411
   e.tick(STEP)
   assert.equal(g.record.points, points + 1)
   assert.equal(p.ammo, p.spec.payload)
@@ -173,6 +173,7 @@ test('a distinction requires victory and awards at most once, with validated loc
       const target = b.caps[2]
       disable(b, 'shield', target)
       disable(b, 'battery', target)
+      disable(b, 'engine', target)
       disable(b, 'core', target)
     }
     profile.save()
