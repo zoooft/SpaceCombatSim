@@ -7,6 +7,7 @@ export async function openGame({
   height = 900,
   debug = false,
   args = [],
+  setup,
 } = {}) {
   const executablePath = process.env.CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
   const mesa=process.env.MESA==='1'
@@ -28,6 +29,7 @@ export async function openGame({
     if(debug && msg.type()!=='error') console.log(msg.type(),msg.text().slice(0,800))
   })
   page.on('response', res=>{ if(res.status()>=400)errors.push(res.url()+' '+res.status()) })
+  if(setup)await setup(page)
   await page.goto(url,{waitUntil:'load'})
   mkdirSync('artifacts',{recursive:true})
   const capture=async(name, options={})=>{

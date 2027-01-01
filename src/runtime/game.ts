@@ -346,7 +346,12 @@ export class Game implements Signals,InputHost {
     const b=this.battle
     if(this.busy||this.paused||!b?.live)return
     if(readInput)this.input.read(STEP)
+    // Counters are throttled. Launch and craft availability must still
+    // change on the same simulation tick as the corresponding cooldown.
+    const respawning=b.inHangar&&b.player.respawn>0
+    const rebuilding=b.inHangar&&b.roster.rebuild[0]>0
     b.tick()
+    if((respawning&&!b.player.respawn)||(rebuilding&&!b.roster.rebuild[0]))this.refresh=0
     this.effects!.advance(b,STEP)
     this.hud.tick(b,STEP)
     this.sync()
@@ -415,7 +420,7 @@ export class Game implements Signals,InputHost {
     // and the live cockpit renders on every available refresh.
     const overlay=!['flight','home','hangar','outcome'].includes(this.page)
     const rapid=this.page==='flight'&&!this.manual||this.input.orbitDrag
-    if(!(this.wake||rapid||!overlay&&this.page!=='flight'&&now-this.appFrame>=30))return
+    if(!(this.wake||rapid||!this.manual&&!overlay&&this.page!=='flight'&&now-this.appFrame>=30))return
     this.appFrame=now
     this.draw(Math.min(.09,elapsed),advance?this.accum/STEP:1)
     if(advance&&this.page==='flight'&&delta>0&&b.controlsEnabled){

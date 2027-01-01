@@ -208,7 +208,8 @@ export class Flight {
     this.recall=i.recall?this.recall+dt:0
     if(this.recall>=recallTime){g.dock();return}
     this.lock(dt)
-    if(i.action||i.pulse)g.combat.special(p,i.pulse)
+    if(i.action)g.combat.special(p,false)
+    if(i.pulse&&p.kind==='gunship')g.combat.special(p,true)
     p.overheat=Math.max(0,p.overheat-dt)
     p.heat=clamp(p.heat-dt*(i.fire?.033:.42))
     if(i.fire&&p.fireCd<=0&&!p.overheat)g.combat.cannon(p)
