@@ -1,5 +1,5 @@
 import { asset } from '../assets'
-import { BufferAttribute, Mesh, TextureLoader, LinearFilter, type Texture } from 'three'
+import { BufferAttribute, Mesh, TextureLoader, LinearFilter } from 'three'
 import type { BufferGeometry } from 'three'
 import { ships, type ShipClass, type Side } from '../game/data'
 import { makeCraft, type Airframe, type Fidelity } from './fighters'
@@ -58,20 +58,30 @@ export class Airframes {
 export async function coating(paint: PaintShop, kind: string, surfaces: BufferGeometry[]) {
   const path = `textures/${kind}`
   const [uv, ao] = await Promise.all([
-    fetch(asset(path + '.uv')).then((r) => r.arrayBuffer()),
-    new TextureLoader().loadAsync(asset(path + '-ao.webp')),
+    fetch(asset(path + '.uv'))
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .catch(() => null),
+    new TextureLoader().loadAsync(asset(path + '-ao.webp')).catch(() => null),
   ])
+  // The mesh, panel coordinates and faction finish are procedural. Lose
+  // only baked shadows when a host omits binary files or returns an HTML
+  // fallback. The geometry tests still require exact vertex counts.
+  const bytes = surfaces.reduce((sum, mesh) => sum + mesh.getAttribute('position').count * 4, 0)
+  if (!ao || uv?.byteLength !== bytes) {
+    ao?.dispose()
+    console.warn('Using dynamic hull lighting without baked occlusion for ' + kind)
+    return paint.make(false)
+  }
   let offset = 0
   for (const mesh of surfaces) {
     const count = mesh.getAttribute('position').count * 2
     mesh.setAttribute('coatUV', new BufferAttribute(new Uint16Array(uv, offset, count), 2, true))
     offset += count * 2
   }
-  if (uv.byteLength !== offset) throw Error('Rebake occlusion for ' + kind + ' with scripts/occlusion.ts')
   const surface = paint.make(true)
   ao.flipY = false
   ao.generateMipmaps = false
   ao.minFilter = LinearFilter
-  surface.uniforms.occlusion.value = ao as Texture
+  surface.uniforms.occlusion.value = ao
   return surface
 }

@@ -109,4 +109,56 @@ await run(async ({ page, frame, press, snap, wait, checkCockpit, errors, warning
     'Recovered launch and combat with the original slot allocation, cooldowns, projectiles and save.',
   )
   console.log('WebGL image before and after', pixels, after, 'warnings', warnings)
+
+  // A misconfigured static server can return its HTML route for a missing
+  // texture. Force three such responses on the next sector. The single-file
+  // edition already has its graphics and deliberately makes no requests.
+  if (process.env.PORTABLE === '1') return
+  const faults = ['orbit-3.jpg', 'bomber.uv', 'citadel-ao.webp']
+  for (const asset of faults) {
+    await page.route('**/textures/' + asset, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<!doctype html><title>Missing map</title>',
+      }),
+    )
+  }
+  const first = warnings.length
+  await page.keyboard.press('KeyP')
+  await wait('pause')
+  await press('leave')
+  await press('home')
+  await wait('home')
+  await press('settings')
+  const quality = page.locator('[data-key=quality]')
+  await quality.click()
+  await quality.click()
+  await press('back')
+  await press('missions')
+  await press('mission', 3)
+  await wait('hangar')
+  await press('craft', 'bomber')
+  await press('launch')
+  await wait('flight')
+  await page.evaluate(() => {
+    for (let i = 0; i < 60; i++) game.step()
+  })
+  await frame('flight-fallback')
+  await checkCockpit()
+  const fallback = await snap()
+  assert.equal(fallback.device.quality, 'high')
+  assert.equal(fallback.battle.player.kind, 'bomber')
+  assert.equal(fallback.battle.tick, 60)
+  assert.ok((await sample()).fraction > 0.08)
+  assert.deepEqual(
+    warnings.slice(first).sort(),
+    [
+      'Using low-resolution sky in sector 3',
+      'Using dynamic hull lighting without baked occlusion for bomber',
+      'Using dynamic hull lighting without baked occlusion for citadel',
+    ].sort(),
+  )
+  assert.deepEqual(errors, [])
+  console.log('Launched with missing sky, fighter UV data and station shadows. All three fallbacks reported.')
 })

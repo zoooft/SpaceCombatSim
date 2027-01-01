@@ -14,8 +14,16 @@ import {
   Vector3,
 } from 'three'
 import { asset } from '../assets'
+import pelagos from './skies/orbit-1.webp?inline'
+import rings from './skies/orbit-2.webp?inline'
+import citadel from './skies/orbit-3.webp?inline'
+import eclipse from './skies/orbit-4.webp?inline'
 import type { Level } from '../game/data'
 import { random } from '../game/data'
+
+// A small copy travels with the script so a failed multi-megabyte transfer
+// still leaves the correct horizon, lighting and landmark for each sector.
+const backup = [pelagos, rings, citadel, eclipse]
 
 const bodies = [
   [
@@ -113,7 +121,11 @@ export class Space {
       return
     }
     const version = ++this.request
-    const tex = await new TextureLoader().loadAsync(asset(`textures/orbit-${level}.jpg`))
+    const loader = new TextureLoader()
+    const tex = await loader.loadAsync(asset(`textures/orbit-${level}.jpg`)).catch(() => {
+      console.warn('Using low-resolution sky in sector ' + level)
+      return loader.loadAsync(backup[level - 1])
+    })
     if (version !== this.request) {
       tex.dispose()
       return
