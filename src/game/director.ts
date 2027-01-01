@@ -335,7 +335,8 @@ export class Director {
     }
     // Short-horizon steering checks only large structures near the pilot.
     cast.copy(u.dir).multiplyScalar(57 + u.v.length() * 0.64)
-    for (const c of g.caps) {
+    for (let index = 0; index < g.caps.length; index++) {
+      const c = g.caps[index]
       if (!c.active || u.p.distanceToSquared(c.p) > (c.bound + 250) ** 2) continue
       const hit = c.cast(u.p, cast, u.radius * 1.5 + 13, normal)
       if (hit > 1) continue
@@ -350,7 +351,8 @@ export class Director {
     }
     // Small repulsion prevents squadrons on the same run merging visually.
     if ((g.tickCount + u.id) % 3 === 0) {
-      for (const v of g.units) {
+      for (let slot = 0; slot < g.units.length; slot++) {
+        const v = g.units[slot]
         if (u === v || !v.alive) continue
         const d = u.p.distanceToSquared(v.p)
         if (d > 47 * 47) continue

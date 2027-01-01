@@ -385,7 +385,8 @@ export class Combat {
       }
     }
     if (affectCarrier) {
-      for (const c of g.caps) {
+      for (let index = 0; index < g.caps.length; index++) {
+        const c = g.caps[index]
         if (c.team !== u.team || !c.active || c.surface(u.p) > radius || c.hull >= c.maxHull) continue
         const wasCritical = c.integrity < 0.5
         c.hull = Math.min(c.maxHull, c.hull + hull * 3.4)
@@ -592,7 +593,8 @@ export class Combat {
       cap: Capital | null = null,
       pt: Hardpoint | null = null
     const opponents = g.roster.teams[1 - q.team]
-    for (const u of opponents) {
+    for (let slot = 0; slot < opponents.length; slot++) {
+      const u = opponents[slot]
       if (!u.alive || u.invuln > 0 || u.evadeTime > 0.08) continue
       const d = u.p.distanceToSquared(q.p)
       if (d > 2350) continue
@@ -605,7 +607,8 @@ export class Combat {
         first = f
       }
     }
-    for (const c of g.caps) {
+    for (let index = 0; index < g.caps.length; index++) {
+      const c = g.caps[index]
       if (!c.active || q.p.distanceToSquared(c.p) > (c.bound + 28) ** 2) continue
       const own = q.team === c.team && !q.friendlyFire
       if (own && q.owner?.type === 'system' && q.owner.cap === c) continue
@@ -620,7 +623,8 @@ export class Combat {
         }
       }
       if (!own) {
-        for (const module of c.points) {
+        for (let point = 0; point < c.points.length; point++) {
+          const module = c.points[point]
           if (!module.alive) continue
           const f = sphereCast(q.p, delta, module.p, module.radius + q.size)
           if (f < first) {

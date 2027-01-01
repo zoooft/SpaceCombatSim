@@ -393,7 +393,8 @@ export class Capital {
       vy = d.y,
       vz = this.s * d.x + this.c * d.z
     let first = 2
-    for (const box of this.sections) {
+    for (let i = 0; i < this.sections.length; i++) {
+      const box = this.sections[i]
       const u = px - box.center.x,
         b = py - box.center.y,
         w = pz - box.center.z

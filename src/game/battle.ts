@@ -172,7 +172,8 @@ export class Battle {
     this.updateFleet(dt)
     if (this.phase !== 'combat') return
     this.directWaves(dt)
-    for (const u of this.units) {
+    for (let slot = 0; slot < this.units.length; slot++) {
+      const u = this.units[slot]
       if (!u.alive) continue
       u.snapshot()
       u.ttl += dt
@@ -249,7 +250,8 @@ export class Battle {
   }
 
   private updateFleet(dt: number) {
-    for (const c of this.caps) {
+    for (let index = 0; index < this.caps.length; index++) {
+      const c = this.caps[index]
       if (!c.active) {
         if (c.sinking > 0) this.breakup(c, dt)
         continue
@@ -275,7 +277,8 @@ export class Battle {
         this.bleed(c, (c.coreOpen ? 23 : 9) * dt)
         if (!c.active) continue
       }
-      for (const p of c.points) {
+      for (let i = 0; i < c.points.length; i++) {
+        const p = c.points[i]
         p.flash = Math.max(0, p.flash - dt * 4)
         if (p.hp <= 0) continue
         if (p.hacked > 0 && p.hacked <= dt) p.timer = p.system === 'battery' ? 6.8 : 1.4
@@ -513,7 +516,8 @@ export class Battle {
       if (!point || point.hp <= 0 || point.system !== 'shield') {
         let distance = Infinity
         point = null
-        for (const p of c.points) {
+        for (let i = 0; i < c.points.length; i++) {
+          const p = c.points[i]
           if (p.system !== 'shield' || p.hp <= 0) continue
           const d = p.p.distanceToSquared(at)
           if (d < distance) {

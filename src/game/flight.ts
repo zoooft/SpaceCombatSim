@@ -304,12 +304,14 @@ export class Flight {
     delta.copy(u.v).multiplyScalar(dt)
     const distance = delta.length()
     const padding = u.radius * (u.player ? 0.68 : 1.1)
-    for (const c of g.caps) {
+    for (let index = 0; index < g.caps.length; index++) {
+      const c = g.caps[index]
       if (!c.active || u.p.distanceToSquared(c.p) > (c.bound + distance + padding) ** 2) continue
       let f = c.cast(u.p, delta, padding, normal)
       // Generators, batteries and the large reactor are solid too. The
       // friendly aperture itself remains open, including after bay damage.
-      for (const module of c.points) {
+      for (let point = 0; point < c.points.length; point++) {
+        const module = c.points[point]
         if (module.system === 'hangar' || !module.alive) continue
         const hit = sphereCast(u.p, delta, module.p, 0.82 * module.radius + padding)
         if (hit >= f) continue
@@ -350,7 +352,8 @@ export class Flight {
     if (!p.alive) return
     this.eta = Infinity
     this.incoming = 0
-    for (const m of g.ordnance.active) {
+    for (let index = 0; index < g.ordnance.active.length; index++) {
+      const m = g.ordnance.active[index]
       if (m.target !== p || !m.tracking || m.team === p.team || m.life <= 0 || m.targetGen !== p.gen) continue
       this.incoming++
       this.eta = Math.min(this.eta, m.p.distanceTo(p.p) / m.speed)
