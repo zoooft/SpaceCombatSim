@@ -1,5 +1,5 @@
 import { icon, logo, mark } from './icons'
-export function title(resume:boolean,dev:boolean,muted:boolean) {
+export function title(resume:boolean,dev:boolean,muted:boolean,cleared=false) {
   return `<section class="home screen" aria-label="Main menu">
     <div class="top-tools">
       <button class="tool" data-action="mute" title="Toggle sound [M]" aria-label="${muted?'Unmute sound':'Mute sound'}">${icon(muted?'mute':'sound')}</button>
@@ -11,7 +11,7 @@ export function title(resume:boolean,dev:boolean,muted:boolean) {
         <div class="subtitle"><i></i>Fleet Assault<i></i></div>
       </div>
       <nav aria-label="Main">
-        <button data-action="start" class="main-link primary">${icon('start')}${resume?'Resume':'Start'} Campaign<span class="slashes"></span></button>
+        <button data-action="start" class="main-link primary">${icon('start')}${cleared?'Replay':resume?'Resume':'Start'} Campaign<span class="slashes"></span></button>
         <button data-action="missions" class="main-link">${icon('missions')}Mission Select</button>
         <button data-action="controls" class="main-link">${icon('keyboard')}Flight Controls</button>
         <button data-action="settings" class="main-link">${icon('settings')}Settings</button>

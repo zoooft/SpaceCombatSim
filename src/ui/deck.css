@@ -172,3 +172,9 @@ kbd.long {font-size:.95em;padding:.27em .65em}
   #flight-pad {left:19%;top:66%}
 }
 
+
+.power-up {position:absolute;inset:0;display:flex;flex-flow:column;align-items:center;justify-content:center;gap:20px;text-align:center;padding:24px;background:radial-gradient(ellipse at 50% 0%,#101f33,#030811 69%)}
+.power-up strong {font:800 clamp(18px,3vw,42px) var(--tech);text-transform:uppercase;letter-spacing:.14em}
+.power-up progress{height:4px;width:clamp(156px,20vw,350px);border:none;accent-color:var(--orange)}
+.power-up .main-link{left:0;justify-content:center}
+#meter {position:fixed;bottom:4px;right:6px;padding:4px 7px;background:#020912bd;color:var(--aqua);font:500 10px var(--mono);pointer-events:none;z-index:16}

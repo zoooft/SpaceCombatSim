@@ -1,30 +1,25 @@
-import { WebGLRenderer, PerspectiveCamera } from 'three'
-import { PaintShop } from './art/materials'
-import { Airframes } from './art/library'
-import { Showcase } from './art/showcase'
-import { title } from './ui/title'
+import { Game } from './runtime/game'
+import { instruments } from './runtime/diagnostics'
 import './ui/deck.css'
+import './ui/panels.css'
+import './ui/campaign.css'
+import './ui/talents.css'
+import './ui/options.css'
 
-const canvas=document.querySelector<HTMLCanvasElement>('#space')!
-const renderer=new WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
-const camera=new PerspectiveCamera(48,innerWidth/innerHeight,.2,8000)
-const paint=new PaintShop()
-const library=new Airframes(paint)
-const show=new Showcase(library)
-function resize(){
-  renderer.setSize(innerWidth,innerHeight,false)
-  camera.aspect=innerWidth/innerHeight
-  camera.updateProjectionMatrix()
+const deck=document.querySelector<HTMLElement>('#deck')!
+async function start(){
+  const game=new Game(document.querySelector('#space')!,document.querySelector('#instruments')!,deck)
+  Object.assign(window,{riftwing:instruments(game)})
+  // A deterministic manual clock is opt-in for the browser verification suite.
+  if(game.manual)Object.assign(window,{game})
+  await game.init()
 }
-resize()
-window.addEventListener('resize',resize)
-document.querySelector('#deck')!.innerHTML=title(false,false,false)
-await show.init()
-show.lightSet()
-function render(t=0) {
-  show.frame(camera,t,1/60,0,0,1,innerHeight)
-  renderer.render(show.scene,camera)
-  return renderer.info.render
-}
-Object.assign(window,{render,show,paint,camera,library,renderer})
-render()
+start().catch(error=>{
+  console.error(error)
+  deck.innerHTML=`<section class="screen power-up" role="alert">
+    <strong>Flight systems offline</strong>
+    <p>Riftwing needs WebGL 2. Enable hardware acceleration and reload this page.</p>
+    <button class="main-link" type="button">Retry</button>
+  </section>`
+  deck.querySelector('button')!.onclick=()=>location.reload()
+})

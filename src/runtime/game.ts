@@ -1,0 +1,434 @@
+import { PerspectiveCamera, type Vector3 } from 'three'
+import { PaintShop } from '../art/materials'
+import { Airframes } from '../art/library'
+import { Showcase } from '../art/showcase'
+import { Capitals } from '../art/capitals'
+import { BattleView } from '../art/battleview'
+import { Effects } from '../art/effects'
+import { Hangar } from '../art/hangar'
+import { Mixer } from '../sound/mixer'
+import type { Callout } from '../sound/radio'
+import { Profile, type Settings } from '../game/profile'
+import { Battle } from '../game/battle'
+import type { Effect, Signals, SoundCue } from '../game/actors'
+import { type ShipClass, type Side, type Level, STEP, clamp } from '../game/data'
+import { PilotInput, type InputHost } from '../input'
+import { HUD } from '../ui/hud'
+import { Screen } from './frames'
+import { Deck, type Page } from './menu'
+import { deploymentTick } from '../ui/deployment'
+import { touchPanel } from '../ui/touch'
+
+const launchCall:Record<Level,Callout>={1:'blockade',2:'carriers',3:'citadel',4:'reckoning'}
+
+/** Orchestrates presentation and input around the fixed-step simulation.
+ * In particular, a carrier visit is a menu change, never a new Battle. */
+export class Game implements Signals,InputHost {
+  readonly profile=new Profile()
+  readonly settings:Settings=this.profile.settings
+  readonly device:Screen
+  readonly paint=new PaintShop()
+  readonly frames=new Airframes(this.paint)
+  readonly yard=new Capitals(this.paint)
+  readonly gallery=new Showcase(this.frames)
+  readonly camera=new PerspectiveCamera(48,1,.2,8000)
+  readonly hud:HUD
+  readonly menu:Deck
+  readonly input:PilotInput
+  readonly audio=new Mixer(this.settings)
+  private hold?:Hangar
+  private effects?:Effects
+  private presentation:'title'|'deck'|'flight'='title'
+  private clock=0
+  private accum=0
+  private last=0
+  private refresh=0
+  private wake=true
+  private appFrame=0
+  private activeTime=0
+  private cycleId=0
+  private touch=false
+  private firstCall=false
+  private initialized=false
+  private cameraPreference=false
+  private lastPhase=''
+  private lastShip=0
+  private physicalTime=0
+  readonly manual:boolean
+  paused=false
+  ready=false
+  busy=false
+  level:Level=1
+  kind:ShipClass='strike'
+  battle?:Battle
+  view?:BattleView
+  constructor(canvas:HTMLCanvasElement,gauges:HTMLCanvasElement,deck:HTMLElement) {
+    this.device=new Screen(canvas,this.settings)
+    this.manual=new URLSearchParams(location.search).get('test')==='1'
+    this.hud=new HUD(gauges)
+    this.input=new PilotInput(canvas,this.settings,this)
+    this.menu=new Deck(deck,this)
+    this.resize()
+    window.addEventListener('resize',()=>this.resize())
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden&&this.battle?.live&&!this.manual)this.pause()
+      this.audio.hold(this.paused,document.hidden)
+      this.last=0
+    })
+    canvas.addEventListener('webglcontextlost',e=>{
+      e.preventDefault()
+      if(this.battle?.live)this.pause()
+    })
+    canvas.addEventListener('webglcontextrestored',()=>{this.wake=true})
+  }
+  get page(){return this.menu.page}
+  async init(){
+    const faces=['600 20px "Barlow Condensed"','700 32px "Barlow Condensed"','500 14px "IBM Plex Mono"','550 16px "Space Grotesk Variable"']
+    const fonts=Promise.all(faces.map(face=>document.fonts.load(face))).catch(()=>{})
+    await Promise.all([this.gallery.init(),fonts])
+    this.gallery.lightSet()
+    this.initialized=true
+    this.ready=true
+    this.menu.open('home')
+    this.draw(0,1)
+    this.last=0
+    requestAnimationFrame(this.loop)
+  }
+  private resize(){
+    const aspect=innerWidth/innerHeight
+    this.camera.aspect=aspect
+    this.camera.updateProjectionMatrix()
+    this.device.resize()
+    this.hud.resize()
+    this.hold?.resize(aspect)
+    this.view?.resize(aspect)
+    this.wake=true
+  }
+  gesture(){this.audio.unlock()}
+  persist(){this.profile.save()}
+  call(key:Callout){
+    if(this.firstCall&&key===launchCall[this.level])return
+    this.audio.call(key)
+  }
+  cue(name:SoundCue,p?:Vector3){
+    if(!this.firstCall)this.audio.cue(name,this.battle,p)
+  }
+  fx(type:Effect,p:Vector3,r:number,s:Side,target?:Vector3){
+    this.effects?.add(type,p,r,s,target,this.battle?.player.p)
+  }
+  notice(text:string,tone?:'danger'|'normal'|'reward'){this.hud.notice(text,tone)}
+  hurt(intensity:number,from:Vector3,shield:boolean){
+    if(this.effects)this.effects.shake=Math.max(this.effects.shake,intensity*.94)
+    if(this.battle)this.hud.hurt(intensity,from,shield,this.battle.player.p)
+  }
+  confirm(_amount:number,kill:boolean,system:boolean){
+    this.hud.confirm(kill)
+    this.cue(kill&&!system?'ace':'hit')
+  }
+  action(code:string){
+    if(code==='KeyV'&&this.view){
+      this.cameraPreference=!this.cameraPreference
+      this.view.chase.nose=this.cameraPreference
+      this.view.chase.reset()
+      this.notice(this.cameraPreference?'Nose camera':'Chase camera')
+    }
+    if(code==='KeyL'){
+      this.settings.autoLevel=!this.settings.autoLevel
+      this.persist()
+      this.notice('Auto-level  ·  '+(this.settings.autoLevel?'On':'Off'))
+    }
+    if(code==='F8') {
+      this.settings.stats=!this.settings.stats
+      this.persist()
+    }
+    if(code==='KeyM'){
+      this.menu.mute()
+      this.notice(this.settings.muted?'Sound muted':'Sound on')
+    }
+    if(code==='F11')this.menu.fullscreen()
+  }
+  menuKey(code:string,e?:KeyboardEvent){this.menu.key(code,e)}
+  private closeBattle() {
+    this.cycleId++
+    this.paused=false
+    this.audio.hold(false)
+    this.audio.clearRadio()
+    this.input.leave()
+    this.hud.canvas.hidden=true
+    this.effects=undefined
+    this.view?.dispose()
+    this.view=undefined
+    this.battle=undefined
+    this.firstCall=false
+    this.hud.reset()
+    this.busy=false
+    this.device.mode(false)
+    this.last=0
+  }
+  private useTitle(){
+    this.presentation='title'
+    this.gallery.scene.add(this.gallery.sky.root)
+    this.gallery.lightSet()
+    this.wake=true
+  }
+  lobby(page:'home'|'missions'){
+    this.closeBattle()
+    this.useTitle()
+    this.audio.score('overture')
+    void this.gallery.sky.load(1).then(()=>{this.wake=true})
+    this.menu.open(page)
+  }
+  async prep(level:Level,force?:ShipClass){
+    if(!this.ready||this.busy||level>this.profile.progress.unlocked)return
+    this.closeBattle()
+    this.busy=true
+    this.level=level
+    const saved=this.profile.progress
+    const opening=level===2&&!saved.results[2]?'gunship':saved.ship
+    this.kind=force||(level===1&&opening==='gunship'?'strike':opening)
+    this.audio.score('overture')
+    const scene=this.hold??=new Hangar(this.frames,this.gallery.sky)
+    scene.resize(innerWidth/innerHeight)
+    const id=this.cycleId
+    this.menu.open('hangar')
+    await scene.prepare(this.kind,level)
+    if(id!==this.cycleId)return
+    this.presentation='deck'
+    scene.enter()
+    this.wake=true
+    this.busy=false
+    this.last=0
+  }
+  async choose(kind:ShipClass){
+    if(this.busy||!this.hold||kind===this.kind||this.level===1&&kind==='gunship')return
+    if(this.battle&&!this.battle.roster.available(kind,0))return
+    this.kind=kind
+    this.menu.updateShip()
+    await this.hold.select(kind)
+    this.wake=true
+  }
+  async launch(){
+    if(this.busy||!this.ready||this.page!=='hangar')return
+    const current=this.battle
+    const kind=this.kind
+    if(current&&(!current.inHangar||current.player.respawn>0||!current.roster.available(kind,0)))return
+    this.busy=true
+    this.input.requestLock()
+    const version=this.cycleId
+    this.menu.open('loading')
+    if(!current){
+      this.hud.reset()
+      this.firstCall=true
+      this.audio.clearRadio()
+      const p=this.profile.progress
+      p.selected=this.level;p.ship=kind
+      this.persist()
+      const b=this.battle=new Battle(this.level,kind,p,this.settings,this)
+      this.effects=new Effects()
+      const v=this.view=new BattleView(b,this.frames,this.yard,this.gallery.sky,this.effects)
+      this.device.mode(true)
+      v.resize(innerWidth/innerHeight)
+      await v.init()
+      if(this.cycleId!==version)return
+      v.enter()
+      this.presentation='flight'
+      // Submit the first set of shader variants before giving the player control.
+      this.drawWorld(0,1)
+      this.firstCall=false
+      this.audio.score(this.level<=2?'sortie':'siege',this.level===2?25:this.level===4?48:0)
+      this.call(launchCall[this.level])
+      this.cue('deployed')
+      this.activeTime=0
+      this.device.log.reset()
+    }else{
+      await this.view!.squadrons.prepare(kind)
+      if(this.cycleId!==version)return
+      if(!current.launch(kind)){
+        this.busy=false
+        this.input.leave()
+        this.menu.open('hangar')
+        return
+      }
+      this.hud.reset()
+      this.view!.enter()
+      this.device.mode(true)
+    }
+    this.busy=false
+    this.lastShip=this.battle!.player.gen
+    this.lastPhase='combat'
+    this.switchToFlight()
+  }
+
+  private switchToFlight() {
+    const b=this.battle!,view=this.view!
+    this.presentation='flight'
+    this.paused=false
+    this.audio.hold(false)
+    this.device.mode(true)
+    view.chase.nose=this.cameraPreference
+    view.chase.reset()
+    if(!this.input.inControl)this.input.enter(b)
+    else this.input.clear()
+    this.menu.open('flight')
+    this.hud.canvas.hidden=false
+    this.touch=this.input.touch
+    this.menu.element.innerHTML=this.touch&&b.controlsEnabled?touchPanel(b.player.kind):''
+    this.wake=true
+    this.last=0
+    this.accum=0
+  }
+  private visit(){
+    const b=this.battle!
+    this.input.leave()
+    this.device.mode(false)
+    this.hud.canvas.hidden=true
+    this.kind=b.roster.available(b.player.kind,0)?b.player.kind:'strike'
+    const bay=this.hold!
+    this.presentation='deck'
+    bay.enter()
+    void bay.select(this.kind)
+    this.menu.open('hangar')
+    this.wake=true
+    this.refresh=0
+  }
+  pause(){
+    if(!this.battle?.live||this.busy||this.paused)return
+    this.paused=true
+    this.audio.hold(true)
+    this.input.leave()
+    this.hud.canvas.hidden=true
+    this.menu.open('pause')
+  }
+  resume(){
+    const b=this.battle
+    if(!this.paused||!b)return
+    this.paused=false
+    this.audio.hold(false)
+    if(b.inHangar)this.menu.open('hangar')
+    else {
+      this.input.requestLock()
+      this.switchToFlight()
+    }
+    this.last=0
+  }
+  private report(){
+    const b=this.battle!
+    this.input.leave()
+    this.hud.canvas.hidden=true
+    this.useTitle()
+    this.device.mode(false)
+    this.audio.score(b.won?'return':'overture')
+    this.menu.open('outcome')
+    this.wake=true
+  }
+  private sync(){
+    const b=this.battle
+    if(!b||this.busy||this.paused||this.page==='outcome')return
+    if(!b.live){this.report();return}
+    const entered=this.lastPhase!==b.phase
+    this.lastPhase=b.phase
+    if(b.inHangar&&this.presentation==='flight')this.visit()
+    else if(!b.inHangar&&(entered||this.lastShip!==b.player.gen)){
+      this.lastShip=b.player.gen
+      if(this.presentation!=='flight'){
+        this.view!.enter()
+        if(!this.input.inControl&&b.controlsEnabled)this.input.requestLock()
+      }
+      this.switchToFlight()
+    }
+    if(this.page==='hangar'&&b.time>=this.refresh) {
+      deploymentTick(this.kind,b)
+      this.refresh=b.time+.103
+    }
+  }
+  /** A single step follows the same order in production and diagnostics. */
+  step(readInput=true){
+    const b=this.battle
+    if(this.busy||this.paused||!b?.live)return
+    if(readInput)this.input.read(STEP)
+    b.tick()
+    this.effects!.advance(b,STEP)
+    this.hud.tick(b,STEP)
+    this.sync()
+  }
+  private drawWorld(dt:number,alpha:number){
+    const d=this.device,view=this.view!
+    view.chase.rear=this.input.rear
+    view.frame(this.activeTime,dt,alpha,d.height,d.ratio,d.lite)
+    d.renderer.render(view.scene,view.camera)
+  }
+  draw(dt:number,alpha:number) {
+    const d=this.device
+    if(!this.initialized)return
+    if(this.presentation==='flight'&&this.view){
+      this.drawWorld(dt,alpha)
+      if(this.page==='flight'){
+        if(this.touch!==this.input.touch){
+          this.touch=this.input.touch
+          this.menu.element.innerHTML=this.touch?touchPanel(this.kind):''
+        }
+        this.hud.draw(this.view,this.input,this.audio)
+      }
+    } else if(this.presentation==='deck'&&this.hold){
+      const h=this.hold,i=this.input
+      h.dragging=i.orbitDrag
+      if(i.orbitX||i.orbitY)h.drag(i.orbitX,i.orbitY)
+      i.orbitX=i.orbitY=0
+      h.frame(this.clock,dt,d.ratio,d.height)
+      d.renderer.render(h.scene,h.camera)
+    }else{
+      const hero=this.gallery
+      this.paint.tick(this.clock)
+      hero.frame(this.camera,this.clock,dt,this.input.mouseX,this.input.mouseY,d.ratio,d.height)
+      d.renderer.render(hero.scene,this.camera)
+    }
+    this.wake=false
+  }
+  private loop=(now:number)=>{
+    requestAnimationFrame(this.loop)
+    if(document.hidden||!this.initialized)return
+    const start=performance.now()
+    const delta=this.last?now-this.last:0
+    this.last=now
+    const elapsed=clamp(delta/1000,0,.24)
+    this.input.poll()
+    const b=this.battle
+    const playing=!this.paused&&!this.busy&&b?.live
+    const advance=!this.manual&&playing
+    this.physicalTime=0
+    this.audio.tick(b,elapsed)
+    if(advance){
+      const t0=performance.now()
+      const rate=b.hitStop>0?.26:this.input.tactical?.38:1
+      const dt=elapsed*rate
+      this.accum+=dt
+      this.activeTime+=dt
+      while(this.accum>=STEP) {
+        this.accum-=STEP
+        this.step()
+      }
+      this.physicalTime=performance.now()-t0
+    }
+    this.clock+=elapsed
+    if(this.busy&&this.page==='loading')return
+    // Static overlays reuse their last background. Menus idle at 30 Hz,
+    // and the live cockpit renders on every available refresh.
+    const overlay=!['flight','home','hangar','outcome'].includes(this.page)
+    const rapid=this.page==='flight'&&!this.manual||this.input.orbitDrag
+    if(!(this.wake||rapid||!overlay&&this.page!=='flight'&&now-this.appFrame>=30))return
+    this.appFrame=now
+    this.draw(Math.min(.09,elapsed),advance?this.accum/STEP:1)
+    if(advance&&this.page==='flight'&&delta>0&&b.controlsEnabled){
+      const r=this.device.renderer.info.render
+      const slots=b.roster.slots(0,false)+b.roster.slots(1,false)
+      this.device.log.append(delta,performance.now()-start,this.physicalTime,r.calls,r.triangles,slots,b.ordnance.active.length)
+    }
+    this.device.budget(delta,now)
+  }
+  renderSample(dt=1/60){
+    this.activeTime+=dt
+    this.draw(dt,1)
+  }
+  refreshBackground(){this.wake=true}
+  navigate(page:Page){this.menu.open(page)}
+}
