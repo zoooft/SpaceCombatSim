@@ -110,6 +110,8 @@ export interface Settings {
   volume: number
   radio: number
   shake: number
+  reducedMotion: boolean
+  rumble: boolean
   sensitivity: number
   autoLevel: boolean
   invert: boolean
@@ -147,6 +149,8 @@ export const defaults: Settings = {
   music: 0.48,
   radio: 0.84,
   shake: 0.65,
+  reducedMotion: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+  rumble: true,
   sensitivity: 1,
   autoLevel: true,
   invert: false,

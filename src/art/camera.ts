@@ -61,19 +61,25 @@ export class Chase {
     this.resetNeeded = false
     this.hidePilot = this.nose && !this.rear
     const speed = p.v.length() / p.spec.speed
-    const targetFov = (this.hidePilot ? 68 : 57) + speed * 5 + (p.boosting ? 8 : 0) - b.flight.skid * 2
+    const steady = b.settings.reducedMotion
+    const targetFov = steady
+      ? this.hidePilot
+        ? 69
+        : 62
+      : (this.hidePilot ? 68 : 57) + speed * 5 + (p.boosting ? 8 : 0) - b.flight.skid * 2
     this.lens = reset ? targetFov : lerp(this.lens, targetFov, smooth(5.82, dt))
     fov(cam, this.lens)
     if (reset) this.lagged.copy(this.facing)
     else this.lagged.slerp(this.facing, smooth(this.hidePilot ? 62 : 24, dt))
-    this.bank = reset ? 0 : lerp(this.bank, p.bank * (this.hidePilot ? 0.19 : 0.285), smooth(6.4, dt))
+    this.bank =
+      reset || steady ? 0 : lerp(this.bank, p.bank * (this.hidePilot ? 0.19 : 0.285), smooth(6.4, dt))
     cam.quaternion.copy(this.lagged)
     cam.rotateZ(this.bank)
     if (this.rear) cam.rotateY(Math.PI)
     const boost = p.boosting ? 0.096 : 0.032
     const k = this.effects.shake
-    const q = this.effects.recoil
-    const strength = (0.0098 * k + 0.0008 * q + 0.006 * boost) * b.settings.shake
+    const q = steady ? 0 : this.effects.recoil
+    const strength = steady ? 0 : (0.0098 * k + 0.0008 * q + 0.006 * boost) * b.settings.shake
     shake.set(
       (Math.sin(t * 121) + 0.63 * Math.cos(t * 87)) * strength - 0.0019 * q * b.settings.shake,
       Math.sin(t * 93) * strength * 0.76,
@@ -85,8 +91,8 @@ export class Chase {
       cam.position.copy(this.origin).addScaledVector(this.up, 0.83)
     } else {
       const length = pos[p.kind] * Math.max(1, 1.05 / cam.aspect)
-      const pull = (1 + 0.05 * clamp(speed) + q * 0.006) * length
-      const height = (0.254 - 0.016 * clamp(speed) + 0.009 * b.flight.skid) * length
+      const pull = (steady ? 1.04 : 1 + 0.05 * clamp(speed) + q * 0.006) * length
+      const height = (steady ? 0.242 : 0.254 - 0.016 * clamp(speed) + 0.009 * b.flight.skid) * length
       offset.set(0, height, pull).applyQuaternion(cam.quaternion)
       let clear = 1
       // Shorten the boom before it crosses a deck, drive or gun mount.
@@ -123,25 +129,28 @@ export class Chase {
     const c = jump ? b.caps[1] : b.finale || b.caps[1]
     const cam = this.camera,
       s = b.elapsed
-    const azimuth = jump ? c.yaw - 1.39 + 0.136 * s : c.yaw - 1.01 - 0.095 * s
+    const steady = b.settings.reducedMotion
+    const azimuth = steady ? c.yaw - 1.19 : jump ? c.yaw - 1.39 + 0.136 * s : c.yaw - 1.01 - 0.095 * s
     const size = c.bound
-    const radius = jump ? 1.91 - 0.081 * s : 1.74 + 0.102 * s
+    const radius = steady ? 1.98 : jump ? 1.91 - 0.081 * s : 1.74 + 0.102 * s
     const lift = c.station ? 0.84 : c.kind === 'corvette' ? 0.55 : 0.44
     cam.position
-      .set(Math.sin(azimuth) * radius, lift + 0.065 * s, Math.cos(azimuth) * radius)
+      .set(Math.sin(azimuth) * radius, lift + (steady ? 0.12 : 0.065 * s), Math.cos(azimuth) * radius)
       .multiplyScalar(size)
       .add(c.p)
     focus.copy(c.p)
     focus.y += size * (jump ? 0.07 : -s * s * 0.005)
-    if (jump) focus.addScaledVector(offset.set(-c.s, 0, -c.c), size * clamp((s - 3) / 1.1) * 0.68)
+    if (jump && !steady) focus.addScaledVector(offset.set(-c.s, 0, -c.c), size * clamp((s - 3) / 1.1) * 0.68)
     cam.up.copy(UP)
     cam.lookAt(focus)
-    const k = this.effects.shake * b.settings.shake * 0.016
+    const k = steady ? 0 : this.effects.shake * b.settings.shake * 0.016
     cam.rotateX(k * Math.sin(t * 66))
-    cam.rotateZ(0.062 + 0.014 * s + k * Math.sin(t * 51))
-    const lens = jump
-      ? 46 + (s > 3.3 ? Math.sin(clamp((s - 3.3) / 1.47) * Math.PI) * 16 : 0)
-      : 41 + Math.min(s * 0.5, 3.1)
+    if (!steady) cam.rotateZ(0.062 + 0.014 * s + k * Math.sin(t * 51))
+    const lens = steady
+      ? 46
+      : jump
+        ? 46 + (s > 3.3 ? Math.sin(clamp((s - 3.3) / 1.47) * Math.PI) * 16 : 0)
+        : 41 + Math.min(s * 0.5, 3.1)
     fov(cam, Math.max(lens, (lens * 1.15) / cam.aspect))
     cam.updateMatrixWorld()
   }

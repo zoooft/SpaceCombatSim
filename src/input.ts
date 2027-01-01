@@ -1,6 +1,8 @@
 import { clamp } from './game/data'
 import type { Battle } from './game/battle'
 import type { Settings } from './game/profile'
+import type { SoundCue } from './game/actors'
+import { Rumble } from './runtime/rumble'
 import type { Guide } from './ui/options'
 
 const down = (pad: Gamepad, i: number) => !!pad.buttons[i]?.pressed
@@ -123,6 +125,7 @@ export class PilotInput {
   private axisTouchY = 0
   private joystick?: HTMLElement
   private pad?: Gamepad
+  private rumble = new Rumble()
   mouseX = 0
   mouseY = 0
   guide: Guide = matchMedia('(pointer:coarse)').matches ? 'touch' : 'keyboard'
@@ -256,7 +259,12 @@ export class PilotInput {
     this.pointerReady = false
     this.lastMotion = 0
   }
+  feedback(cue: SoundCue) {
+    if (this.active && this.guide === 'controller' && this.settings.rumble)
+      this.rumble.pulse(cue, this.pad?.vibrationActuator)
+  }
   clear() {
+    this.rumble.stop()
     this.held.clear()
     this.contacts.clear()
     this.pressed.clear()
@@ -408,7 +416,10 @@ export class PilotInput {
     }
     const pad = (this.pad = pads[0] || pads[1] || pads[2] || pads[3] || undefined)
     if (!pad) {
-      if (this.guide === 'controller') this.guide = 'keyboard'
+      if (this.guide === 'controller') {
+        this.guide = 'keyboard'
+        this.rumble.stop()
+      }
       this.previousPad = 0
       return
     }

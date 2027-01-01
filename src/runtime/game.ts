@@ -130,7 +130,9 @@ export class Game implements Signals, InputHost {
     this.audio.call(key)
   }
   cue(name: SoundCue, p?: Vector3) {
-    if (!this.firstCall) this.audio.cue(name, this.battle, p)
+    if (this.firstCall) return
+    this.audio.cue(name, this.battle, p)
+    if (!p) this.input.feedback(name)
   }
   fx(type: Effect, p: Vector3, r: number, s: Side, target?: Vector3) {
     this.effects?.add(type, p, r, s, target, this.battle?.player.p)
@@ -453,7 +455,16 @@ export class Game implements Signals, InputHost {
     } else {
       const hero = this.gallery
       this.paint.tick(this.clock)
-      hero.frame(this.camera, this.clock, dt, this.input.mouseX, this.input.mouseY, d.ratio, d.height)
+      const parallax = this.settings.reducedMotion ? 0 : 1
+      hero.frame(
+        this.camera,
+        this.clock,
+        dt,
+        this.input.mouseX * parallax,
+        this.input.mouseY * parallax,
+        d.ratio,
+        d.height,
+      )
       d.renderer.render(hero.scene, this.camera)
     }
     this.wake = false

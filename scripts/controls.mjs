@@ -68,7 +68,18 @@ await run(
 
     // Poll the browser-facing Gamepad API using a test pad on the fourth slot.
     await page.evaluate(() => {
+      window.rumbles = []
       const pad = (window.pad = {
+        vibrationActuator: {
+          async playEffect(effect, options) {
+            window.rumbles.push([effect, options])
+            return 'complete'
+          },
+          async reset() {
+            window.rumbles.push(['reset'])
+            return 'complete'
+          },
+        },
         axes: [0, 0, 0, 0],
         buttons: Array.from({ length: 17 }, () => ({ pressed: false })),
       })
@@ -105,6 +116,8 @@ await run(
     assert.equal(analog.order, 'focus')
     assert.ok(analog.yaw > 0.6 && analog.pitch > 0.4 && analog.roll > 0.7 && analog.power > 0.53)
     assert.ok(analog.fire && analog.secondary && analog.boost && analog.rear)
+    const pulses = await page.evaluate(() => window.rumbles)
+    assert.ok(pulses.some(([type, e]) => type === 'dual-rumble' && e.strongMagnitude > 0))
     await page.evaluate(() => {
       pad.axes.fill(0)
       pad.buttons.forEach((b) => (b.pressed = false))
@@ -113,6 +126,7 @@ await run(
     await frame('input-pad')
     await pad(9)
     await wait('pause')
+    assert.equal(await page.evaluate(() => window.rumbles.at(-1)[0]), 'reset')
     await pad(9)
     await wait('flight')
     await key('KeyP')
@@ -125,6 +139,13 @@ await run(
     await page.setViewportSize({ width: 390, height: 844 })
     const tap = (name, id) => button(name, id).tap()
     await tap('settings')
+    for (const option of ['reducedMotion', 'rumble']) {
+      const toggle = page.locator('[data-key="' + option + '"]')
+      const current = await toggle.getAttribute('aria-checked')
+      await toggle.tap()
+      assert.notEqual(await toggle.getAttribute('aria-checked'), current)
+      await toggle.tap()
+    }
     const captions = page.locator('[data-key="captions"]')
     await captions.tap()
     assert.equal(await captions.getAttribute('aria-checked'), 'false')

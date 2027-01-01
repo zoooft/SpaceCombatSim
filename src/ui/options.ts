@@ -49,10 +49,12 @@ export function settings(profile: Profile) {
         ${row('Aim assist', 'aimAssist', 'Correct small misses and track the next fighter.')}
         ${row('Flight hints', 'hints')}
         ${row('Camera shake', 'shake')}
+        ${row('Controller rumble', 'rumble')}
       </div>
       <div class="options-column">
         ${barTitle('Video')}
         ${row('Quality', 'quality', 'Adaptive scales 3D resolution to maintain frame rate.')}
+        ${row('Reduced motion', 'reducedMotion')}
         ${row('Performance meter', 'stats')}
         ${barTitle('Audio')}
         ${row('Mute audio', 'muted')}

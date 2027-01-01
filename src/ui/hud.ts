@@ -76,7 +76,7 @@ export class HUD extends Scope {
     const b = view.battle,
       cam = view.camera
     this.begin(view.projection, cam.projectionMatrix.elements[5], input.touch)
-    if (view.effects.glare > 0)
+    if (view.effects.glare > 0 && !b.settings.reducedMotion)
       this.rect(0, 0, this.w, this.h, 'rgba(177,232,255,' + view.effects.glare.toFixed(3) + ')')
     if (b.phase !== 'combat') {
       this.cutscene(b, audio)
