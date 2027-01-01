@@ -8,6 +8,10 @@ Riftwing is an original Three.js arcade flight game. Its ships, hull layouts, st
 
 ## Launch
 
+**[Download Riftwing.html](https://github.com/zoooft/SpaceCombatSim/raw/refs/heads/work/release/Riftwing.html)** (29.45 MiB). Save the file and open it in a WebGL 2 browser. The game includes its own music, textures and fonts and works offline.
+
+### Run from source
+
 Use Node.js 22.12+ or 24 LTS and npm. The development build listens on the URL printed by Vite.
 
 ```sh

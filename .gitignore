@@ -7,4 +7,5 @@ test-results/
 .DS_Store
 *.log
 .env*
-release/
+/release/*
+!/release/Riftwing.html
