@@ -5,6 +5,7 @@ import {
 import type { Battle } from '../game/battle'
 import { type Craft, droneOffset } from '../game/actors'
 import { classes, clamp, lerp, type ShipClass } from '../game/data'
+import { onTail } from './chaseHull'
 import { Batch } from './batches'
 import type { Chase } from './camera'
 import type { Airframe } from './fighters'
@@ -32,6 +33,7 @@ function droneFrame(){
 interface Squadron {
   near:Batch
   far:Batch
+  small:Batch
   close:Airframe
   distant:Airframe
 }
@@ -76,6 +78,7 @@ export class Squadrons {
   private frames={} as Partial<Record<ShipClass,Mesh>>
   private ribbons=Array.from({length:40},()=>new Ribbon())
   visible=0
+  private focalLength=1
   constructor(readonly library:Airframes,readonly scene:Scene){
     for(let i=0;i<2;i++){
       const fleet={} as Record<ShipClass,Squadron>
@@ -84,8 +87,9 @@ export class Squadrons {
         const distant=library.get(kind,i===0?0:1,0)
         const near=new Batch(scene,close.mesh,library.paint.hull,20,true)
         const far=new Batch(scene,distant.mesh,library.paint.cruise,20,true)
-        this.list.push(near,far)
-        fleet[kind]={near,far,close,distant}
+        const small=new Batch(scene,library.outline(kind,i===0?0:1),library.paint.marking,20,true)
+        this.list.push(near,far,small)
+        fleet[kind]={near,far,small,close,distant}
       }
       this.wings.push(fleet)
     }
@@ -96,9 +100,12 @@ export class Squadrons {
     scene.add(this.hero,this.flagship)
   }
   async prepare(kind:ShipClass){
-    this.frames[kind]=await this.library.hero(kind)
+    const high=this.frames[kind]=await this.library.hero(kind)
+    this.library.tail(high.geometry,kind)
+    this.library.tail(this.library.get(kind,0,1).mesh,kind)
   }
-  frame(game:Battle,cam:PerspectiveCamera,chase:Chase,f:Frustum,l:Lights,t:number,alpha:number,lite:boolean){
+  frame(game:Battle,cam:PerspectiveCamera,chase:Chase,f:Frustum,l:Lights,t:number,alpha:number,lite:boolean,height:number){
+    this.focalLength=height*.5*cam.projectionMatrix.elements[5]
     for(const b of this.list)b.begin()
     this.visible=0
     this.hero.visible=this.flagship.visible=false
@@ -130,7 +137,8 @@ export class Squadrons {
     if(!chase.hidePilot){
       hero.visible=true
       const frame=this.library.get(kind,0,high&&!lite?2:1)
-      hero.geometry=frame.mesh
+      at.subVectors(chase.camera.position,chase.origin).applyQuaternion(q.copy(chase.ship).invert())
+      hero.geometry=onTail(at,p.radius)?this.library.tail(frame.mesh,kind):frame.mesh
       hero.material=high&&!lite?high.material:this.library.paint.cruise
       if(high&&!lite) {
         const paint=hero.material as ShaderMaterial
@@ -181,9 +189,10 @@ export class Squadrons {
     }
   }
   private aircraft(u:Craft,d2:number,l:Lights,t:number,ribbon:Ribbon,alpha:number,lite:boolean){
-    const detail=d2<(lite?61:206)**2*(u.kind==='gunship'?2.89:1)
+    const projected=this.focalLength*u.radius/Math.max(1,Math.sqrt(d2))
+    const detail=projected>(lite?30:23)
     const wing=this.wings[u.team][u.kind]
-    const batch=detail?wing.near:wing.far
+    const batch=detail?wing.near:projected<(lite?12:6)?wing.small:wing.far
     const frame=detail?wing.close:wing.distant
     const color=u.team?0xff1d32:0x18c2ff
     obj.position.copy(temp.center)
@@ -195,8 +204,8 @@ export class Squadrons {
     if(u.ace)tint.setRGB(brightness*1.44,brightness*.91,brightness*.82)
     // A sub-pixel silhouette is conveyed by the same engine glow and trail.
     // The pilot and all 39 AI entities continue to simulate at full rate.
-    if(!lite||d2<(u.radius*85)**2||u.ace||u.kind==='gunship')batch.push(obj.matrixWorld,tint)
-    if(d2<930*930) {
+    if(!lite||projected>2.5||u.ace||u.kind==='gunship')batch.push(obj.matrixWorld,tint)
+    if(d2<930*930&&(!lite||projected>4.7)) {
       l.engines(frame,obj,t,u.throttle,!!u.team,detail,detail?16:0)
     }
     const fwd=u.kind==='gunship'?11:6

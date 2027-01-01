@@ -30,10 +30,11 @@ export class Scope {
   y=0
   z=0
   pixels=0
+  private mask?:HTMLCanvasElement
   private fade!:CanvasGradient
   protected damage!:CanvasGradient
   protected shieldDamage!:CanvasGradient
-  constructor(readonly canvas:HTMLCanvasElement,software=false){
+  constructor(readonly canvas:HTMLCanvasElement,private readonly software=false){
     // Chromium's accelerated path competes for raster threads on an emulated
     // GPU. Keep the HUD in the CPU-backed canvas on that adapter.
     this.c=canvas.getContext('2d',{alpha:true,willReadFrequently:software})!
@@ -60,6 +61,14 @@ export class Scope {
     this.fade.addColorStop(.186,'rgba(0,5,17,0)')
     this.fade.addColorStop(.761,'rgba(0,5,17,0)')
     this.fade.addColorStop(1,'rgba(1,6,17,.79)')
+    if(this.software&&this.canvas.width*this.canvas.height<3.2e6){
+      const mask=this.mask??=document.createElement('canvas')
+      mask.width=this.canvas.width;mask.height=this.canvas.height
+      const ink=mask.getContext('2d',{willReadFrequently:true})!
+      ink.setTransform(this.ratio,0,0,this.ratio,0,0)
+      ink.fillStyle=this.fade
+      ink.fillRect(0,0,this.w,this.h)
+    }else this.mask=undefined
     const vignette=(tint:string)=>{
       const f=c.createRadialGradient(this.cx,this.cy,this.h*.31,this.cx,this.cy,Math.hypot(this.cx,this.cy))
       f.addColorStop(0,tint+'00')
@@ -73,6 +82,17 @@ export class Scope {
     this.clip.copy(projection)
     this.pixels=lens*this.cy
     this.touch=touch
+    if(this.mask){
+      // A source copy is a single full-surface overwrite, including the
+      // transparent center. No old target labels survive a new frame.
+      const c=this.c
+      c.resetTransform()
+      c.globalCompositeOperation='copy'
+      c.drawImage(this.mask,0,0)
+      c.globalCompositeOperation='source-over'
+      c.setTransform(this.ratio,0,0,this.ratio,0,0)
+      return
+    }
     this.c.clearRect(0,0,this.w,this.h)
     this.rect(0,0,this.w,this.h*.186,this.fade)
     this.rect(0,this.h*.761,this.w,this.h*.239,this.fade)

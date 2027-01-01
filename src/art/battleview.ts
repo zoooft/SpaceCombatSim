@@ -69,7 +69,7 @@ export class BattleView {
     l.begin()
     this.fleet.frame(t,this.frustum,l,lite,c.position,b.encounter.radius)
     signals(b,l,t,lite)
-    this.squadrons.frame(b,c,this.chase,this.frustum,l,t,alpha,lite)
+    this.squadrons.frame(b,c,this.chase,this.frustum,l,t,alpha,lite,height)
     this.debris.draw(b,l,lite,this.frustum)
     e.draw(this.frustum,c.position)
     l.endFrame(height)

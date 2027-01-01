@@ -34,13 +34,17 @@ const at=new Vector3(),end=new Vector3()
 export class Debris {
   private belt:{mesh:InstancedMesh,pieces:{sphere:Sphere,matrix:Matrix4}[]}[]=[]
   private grains=new Float32Array(540*3)
+  private outer?:ReturnType<typeof rock>
+  private inner?:ReturnType<typeof rock>
   constructor(readonly level:Level,paint:PaintShop,scene:Scene) {
     const rng=random(410+level)
     if(level===2){
       const obj=new Object3D()
+      this.inner=rock(0,2)
+      this.outer=rock(0,0)
       for(let i=0;i<3;i++){
         const count=i===0?68:169
-        const mesh=new InstancedMesh(rock(i,i===0?2:0),paint.cruise,count)
+        const mesh=new InstancedMesh(i===0?this.inner:rock(i,0),paint.marking,count)
         mesh.instanceMatrix.setUsage(DynamicDrawUsage)
         mesh.frustumCulled=false
         const pieces:{sphere:Sphere,matrix:Matrix4}[]=[]
@@ -67,6 +71,7 @@ export class Debris {
     for(let i=0;i<this.belt.length;i++){
       const {mesh,pieces}=this.belt[i]
       if(lite&&i>0){mesh.visible=false;continue}
+      if(i===0)mesh.geometry=lite?this.outer!:this.inner!
       let n=0
       for(const rock of pieces){
         if(frustum.intersectsSphere(rock.sphere))mesh.setMatrixAt(n++,rock.matrix)
@@ -97,6 +102,11 @@ export class Debris {
     }
   }
   dispose(){
-    for(const {mesh} of this.belt){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose()}
+    for(const {mesh} of this.belt){
+      mesh.removeFromParent()
+      if(mesh.geometry!==this.outer&&mesh.geometry!==this.inner)mesh.geometry.dispose()
+      mesh.dispose()
+    }
+    this.inner?.dispose();this.outer?.dispose()
   }
 }

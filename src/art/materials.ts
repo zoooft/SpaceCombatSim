@@ -284,6 +284,37 @@ export class PaintShop {
     rim:{value:new Vector3(.33,.76,1.2)},fog:{value:new Vector3(.12,.22,.38)},
     time:{value:0},exposure:{value:1}
   }
+  // Smaller than a targeting diamond, panel textures alias and the specular
+  // term is unstable. Preserve directional lighting, paint, and emissive tips.
+  readonly marking=new ShaderMaterial({
+    name:'Distant markings',
+    uniforms:this.env,
+    vertexShader:/* glsl */`
+      attribute vec4 paint;
+      uniform vec3 sun;
+      uniform vec3 key;
+      uniform vec3 fill;
+      uniform vec3 fog;
+      varying vec3 shade;
+      void main(){
+        vec4 p=instanceMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*modelViewMatrix*p;
+        vec3 n=normalize(mat3(instanceMatrix)*normal);
+        vec3 color=paint.rgb;
+        #ifdef USE_INSTANCING_COLOR
+          color*=instanceColor;
+        #endif
+        float irradiance=max(dot(n,sun),0.);
+        vec3 light=fill*(.45+.13*n.y)+key*(.81*irradiance);
+        vec3 surface=color*(paint.a>.01?vec3(1.45):light);
+        shade=mix(surface,fog,.78*smoothstep(180.,4300.,gl_Position.w));
+      }
+    `,
+    fragmentShader:/* glsl */`
+      varying vec3 shade;
+      void main(){gl_FragColor=vec4(shade,1.);}
+    `,
+  })
   readonly cruise=new ShaderMaterial({
     name:'Cruise armor',vertexShader:vertexCruise,fragmentShader:fragmentCruise,
     uniforms:{...this.env,damage:{value:0},power:{value:1}},

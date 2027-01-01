@@ -1,12 +1,16 @@
 import { BufferAttribute, Mesh, TextureLoader, LinearFilter, type Texture } from 'three'
 import type { BufferGeometry } from 'three'
-import type { ShipClass, Side } from '../game/data'
+import { ships, type ShipClass, type Side } from '../game/data'
 import { makeCraft, type Airframe, type Fidelity } from './fighters'
 import { PaintShop } from './materials'
+import { chaseHull } from './chaseHull'
+import { outline } from './silhouettes'
 
 /** Geometry and materials persist across launches, view changes and missions. */
 export class Airframes {
+  private trailing = new WeakMap<BufferGeometry,BufferGeometry>()
   private cache = new Map<string,Airframe>()
+  private profiles = new Map<string,BufferGeometry>()
   private detailed = new Map<ShipClass,Promise<Mesh>>()
   constructor(readonly paint:PaintShop) {}
   get(kind:ShipClass,side:Side,lod:Fidelity) {
@@ -17,6 +21,23 @@ export class Airframes {
       this.cache.set(id,frame)
     }
     return frame
+  }
+  tail(mesh:BufferGeometry,kind:ShipClass){
+    let geometry=this.trailing.get(mesh)
+    if(!geometry){
+      geometry=chaseHull(mesh,ships[kind].radius)
+      this.trailing.set(mesh,geometry)
+    }
+    return geometry
+  }
+  outline(kind:ShipClass,side:Side){
+    const key=kind+side
+    let geometry=this.profiles.get(key)
+    if(!geometry){
+      geometry=outline(kind,side)
+      this.profiles.set(key,geometry)
+    }
+    return geometry
   }
   async hero(kind:ShipClass) {
     let flight=this.detailed.get(kind)

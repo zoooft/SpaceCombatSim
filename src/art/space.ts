@@ -19,7 +19,7 @@ export class Space {
   private request=0
   private current:Level|0=0
   private sphere=new SphereGeometry(1,80,48)
-  private coarse=new SphereGeometry(1,32,22)
+  private coarse=new SphereGeometry(1,24,16)
   private sky=new Mesh(this.sphere,new ShaderMaterial({
     name:'Celestial field',depthWrite:false,side:DoubleSide,
     uniforms:{stars:{value:null as Texture|null},brightness:{value:1}},
