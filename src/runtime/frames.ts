@@ -82,6 +82,7 @@ export class Screen {
   width=0
   height=0
   gameplay=false
+  private cinematic=false
   lite=false
   private factor=1
   private desired=0
@@ -104,7 +105,11 @@ export class Screen {
     this.meter.hidden=true
     document.body.appendChild(this.meter)
   }
-  mode(gameplay:boolean) {
+  mode(gameplay:boolean,cinematic=gameplay&&this.cinematic) {
+    if(this.cinematic!==cinematic){
+      this.cinematic=cinematic
+      this.started=this.counter=this.bad=this.good=this.warm=0
+    }
     if(gameplay!==this.gameplay||this.settings.quality!==this.quality){
       this.gameplay=gameplay
       this.resetBudget()
@@ -124,17 +129,20 @@ export class Screen {
     const q=this.settings.quality
     const performance=q==='performance'
     const sw=this.software&&q==='auto'
-    const budget=game?(q==='ultra'?4.15e6:q==='high'?2.65e6:performance?(this.software?126000:750000):sw?205000:2.19e6):
+    // No controls or squadron passes are active in a cutaway. Reinvest
+    // that headroom in the exploding ship and retain the flight scaler.
+    const cutaway=sw&&this.cinematic
+    const budget=cutaway?322000:game?(q==='ultra'?4.15e6:q==='high'?2.65e6:performance?(this.software?126000:750000):sw?205000:2.19e6):
       (q==='ultra'?4.27e6:q==='performance'?1.24e6:2.5e6)
     const sampling=q==='ultra'?Math.max(this.device,1.5):!game&&this.software?Math.max(this.device,1.31):this.device
     this.desired=Math.min(sampling,Math.sqrt(budget/(innerWidth*innerHeight)))
-    this.ratio=this.desired*(game?this.factor:1)
+    this.ratio=this.desired*(game&&!cutaway?this.factor:1)
     this.height=Math.max(120,Math.round(innerHeight*this.ratio))
     this.width=Math.round(this.height*aspect)
     const precise=this.height/innerHeight
     this.ratio=precise
     if(this.canvas.width!==this.width||this.canvas.height!==this.height)this.renderer.setSize(this.width,this.height,false)
-    this.lite=sw||performance||this.factor<.71
+    this.lite=!cutaway&&(sw||performance||this.factor<.71)
   }
   /** Hysteresis keeps the adaptive scaler from oscillating at vsync. */
   budget(ms:number,t:number) {
@@ -149,7 +157,7 @@ export class Screen {
         this.meter.hidden=false
       }
     }else this.meter.hidden=true
-    if(!this.gameplay||this.quality!=='auto')return
+    if(!this.gameplay||this.cinematic||this.quality!=='auto')return
     if(this.warm<19){this.warm++;return}
     if(!this.started)this.started=t
     this.counter++

@@ -243,8 +243,16 @@ export class Game implements Signals,InputHost {
       // Compile hidden variants (especially gas and shield effects) while
       // the launch plate is still on screen. No physics tick runs here.
       const d=this.device
-      v.frame(0,0,1,d.height,d.ratio,d.lite)
       this.effects.gas.prime(d.renderer)
+      if(d.software&&d.lite&&this.settings.quality==='auto'){
+        // Jump and destruction cutaways switch to coated models. Compile
+        // and upload those buffers now to avoid a hitch at the first jump.
+        v.frame(0,0,1,d.height,d.ratio,false)
+        await d.renderer.compileAsync(v.scene,v.camera)
+        if(this.cycleId!==version)return
+        d.renderer.render(v.scene,v.camera)
+      }
+      v.frame(0,0,1,d.height,d.ratio,d.lite)
       await d.renderer.compileAsync(v.scene,v.camera)
       if(this.cycleId!==version)return
       this.presentation='flight'
@@ -279,7 +287,7 @@ export class Game implements Signals,InputHost {
     this.presentation='flight'
     this.paused=false
     this.audio.hold(false)
-    this.device.mode(true)
+    this.device.mode(true,b.phase!=='combat')
     view.chase.nose=this.cameraPreference
     view.chase.reset()
     if(!this.input.inControl)this.input.enter(b)

@@ -271,6 +271,7 @@ export class Battle {
     return chosen
   }
   refreshObjective(){
+    if(this.phase==='finale'||!this.live)return
     const cap=this.enemy
     this.currentObjective=this.pickObjective(this.player.p,cap)
     let objective='',tip=''
