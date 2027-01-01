@@ -3,7 +3,7 @@ import type { Level, ShipClass } from './data'
 
 export const tree = [
   { title: 'Siege', theme:'#ff9149', path:[
-    {id:'cascade',name:'Arc cascade',cost:1,description:'Your subsystem kills arc into two nearby systems for 330 damage each. Arcs can chain.'},
+    {id:'cascade',name:'Arc cascade',cost:1,description:'Destroy a subsystem to arc 330 damage into two nearby systems. Arc kills chain once at half power.'},
     {id:'swarm',name:'Split payload',cost:3,description:'Fire two extra homing warheads with every guided shot, including torpedoes.'},
     {id:'breach',name:'Hull breach',cost:6,description:'Overkill damage tears through armor. Destroying a module also removes 8% of the hull.'},
     {id:'rail',name:'Siege lance',cost:9,description:'Every eighth primary shot launches a lance that pierces the shield envelope and deals 410 damage to a vulnerable subsystem.'},

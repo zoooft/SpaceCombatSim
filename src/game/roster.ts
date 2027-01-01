@@ -30,6 +30,14 @@ export class Roster {
     }
     this.check()
   }
+  attachEscort(){
+    this.withEscort=true
+    for(let i=1;i<=2;i++){
+      const wing=this.units[i]
+      wing.role='wingman'
+      wing.decision=0
+    }
+  }
   private standard(u:Craft) {
     if(u.team&&this.level===2&&(u.slot===6||u.slot===11))return 'bomber'
     if(u.team&&this.level===4&&u.slot===17)return 'bomber'

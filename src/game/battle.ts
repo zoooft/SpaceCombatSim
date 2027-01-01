@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import { Controls, Craft, Ordnance, silent, type Signals, type Target, type AttackSource, type Weapon } from './actors'
 import { Capital, Hardpoint, sector, type System } from './capital'
 import { clamp, type Level, type ShipClass, random, STEP } from './data'
-import { type Settings, type Progress, type Talent, type RecordCard, complete, defaults, newCampaign } from './profile'
+import { type Settings, type Progress, type Talent, type RecordCard, complete, defaults, invest, newCampaign } from './profile'
 import { Roster } from './roster'
 import { Flight } from './flight'
 import { Combat } from './combat'
@@ -75,6 +75,13 @@ export class Battle {
     this.events.cue('deployed')
   }
   has(id:Talent){return this.talents.has(id)}
+  train(id:Talent){
+    if(!this.inHangar||!invest(this.progress,id))return false
+    this.talents.add(id)
+    if(id==='escort')this.roster.attachEscort()
+    this.events.persist()
+    return true
+  }
   get live(){return this.phase!=='lost'&&this.phase!=='won'}
   get controlsEnabled(){return this.phase==='combat'&&this.player.alive}
   get inHangar(){return this.phase==='combat'&&!this.player.alive}
@@ -334,7 +341,7 @@ export class Battle {
   }
 
   damageCapital(c:Capital,point:Hardpoint|null,damage:number,source:AttackSource,
-    mode:Weapon,at:Vector3,chain=false) {
+    mode:Weapon,at:Vector3,chain=0) {
     if(this.phase!=='combat'||!c.active||c.warded)return
     const player=source?.type==='craft'&&source.player
     if(point&&point.cap!==c)point=null
@@ -430,9 +437,9 @@ export class Battle {
       if(core)this.events.fx('shock',core.p,core.radius*3.4,1)
     }
     if(c.team&&credit&&this.has('breach'))this.bleed(c,damage-dealt+c.maxHull*.08)
-    if(c.team&&credit&&!chain&&this.has('cascade')&&c.active){
-      // Nearest surviving systems only. One level of secondary detonations
-      // avoids recursively consuming a complete capital in a single frame.
+    if(c.team&&credit&&chain<2&&this.has('cascade')&&c.active){
+      // Arc kills can propagate once more at half power. The depth limit
+      // bounds secondary effects even inside the most crowded trench.
       let nearest:Hardpoint|null=null,second:Hardpoint|null=null
       let d0=450*450,d1=d0
       for(const q of c.points){
@@ -441,16 +448,16 @@ export class Battle {
         if(d<d0){second=nearest;d1=d0;d0=d;nearest=q}
         else if(d<d1){d1=d;second=q}
       }
-      if(nearest)this.arc(point,nearest)
-      if(second)this.arc(point,second)
+      if(nearest)this.arc(point,nearest,chain)
+      if(second)this.arc(point,second,chain)
     }
     this.refreshObjective()
     if(this.player.alive&&!this.player.target&&this.phase==='combat')this.flight.target(this.currentObjective)
   }
-  private arc(from:Hardpoint,to:Hardpoint){
+  private arc(from:Hardpoint,to:Hardpoint,depth:number){
     if(!to.vulnerable||this.phase!=='combat')return
     this.events.fx('chain',from.p,4.6,0,to.p)
-    this.damageCapital(from.cap,to,330,this.player,'ion',to.p,true)
+    this.damageCapital(from.cap,to,depth?165:330,this.player,'turret',to.p,depth+1)
   }
   bleed(c:Capital,dmg:number) {
     if(!c.active||c.warded||this.phase!=='combat')return
