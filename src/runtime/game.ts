@@ -52,6 +52,7 @@ export class Game implements Signals,InputHost {
   private initialized=false
   private cameraPreference=false
   private lastPhase=''
+  private preparing?:Promise<void>
   private lastShip=0
   private physicalTime=0
   readonly manual:boolean
@@ -83,6 +84,7 @@ export class Game implements Signals,InputHost {
     canvas.addEventListener('webglcontextrestored',()=>{this.wake=true})
   }
   get page(){return this.menu.page}
+  get loading(){return this.busy||!!this.preparing}
   async init(){
     const faces=['600 20px "Barlow Condensed"','700 32px "Barlow Condensed"','500 14px "IBM Plex Mono"','550 16px "Space Grotesk Variable"']
     const fonts=Promise.all(faces.map(face=>document.fonts.load(face))).catch(()=>{})
@@ -162,14 +164,15 @@ export class Game implements Signals,InputHost {
     this.battle=undefined
     this.firstCall=false
     this.hud.reset()
+    this.preparing=undefined
     this.busy=false
     this.device.mode(false)
     this.last=0
   }
-  private useTitle(){
+  private useTitle(b?:Battle){
     this.presentation='title'
     this.gallery.scene.add(this.gallery.sky.root)
-    this.gallery.lightSet()
+    void this.gallery.present(!b?'title':b.won?'return':'loss',b?.player.kind??'strike').then(()=>{this.wake=true})
     this.wake=true
   }
   lobby(page:'home'|'missions'){
@@ -182,7 +185,6 @@ export class Game implements Signals,InputHost {
   async prep(level:Level,force?:ShipClass){
     if(!this.ready||this.busy||level>this.profile.progress.unlocked)return
     this.closeBattle()
-    this.busy=true
     this.level=level
     const saved=this.profile.progress
     const opening=level===2&&!saved.results[2]?'gunship':saved.ship
@@ -191,13 +193,16 @@ export class Game implements Signals,InputHost {
     const scene=this.hold??=new Hangar(this.frames,this.gallery.sky)
     scene.resize(innerWidth/innerHeight)
     const id=this.cycleId
-    this.menu.open('hangar')
-    await scene.prepare(this.kind,level)
-    if(id!==this.cycleId)return
+    // The deck is interactive throughout streaming. A pilot may choose a
+    // different airframe or launch before the orbital backdrop finishes.
     this.presentation='deck'
     scene.enter()
+    this.menu.open('hangar')
+    this.preparing=scene.prepare(this.kind,level)
+    await this.preparing
+    if(id!==this.cycleId)return
+    this.preparing=undefined
     this.wake=true
-    this.busy=false
     this.last=0
   }
   async choose(kind:ShipClass){
@@ -217,6 +222,8 @@ export class Game implements Signals,InputHost {
     this.input.requestLock()
     const version=this.cycleId
     this.menu.open('loading')
+    if(this.preparing)await this.preparing
+    if(this.cycleId!==version)return
     if(!current){
       this.hud.reset()
       this.firstCall=true
@@ -322,7 +329,7 @@ export class Game implements Signals,InputHost {
     const b=this.battle!
     this.input.leave()
     this.hud.canvas.hidden=true
-    this.useTitle()
+    this.useTitle(b)
     this.device.mode(false)
     this.audio.score(b.won?'return':'overture')
     this.menu.open('outcome')

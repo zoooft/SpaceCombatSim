@@ -41,6 +41,7 @@ export class Deck {
   open(page:Page) {
     this.page=page
     this.element.dataset.page=page
+    this.element.classList.remove('pad-focus')
     this.draw()
     this.g.refreshBackground()
   }
@@ -233,6 +234,7 @@ export class Deck {
     let i=list.findIndex(item=>item===document.activeElement)
     if(!list.length)return
     if(i<0)i=dir>0?-1:0
+    this.element.classList.toggle('pad-focus',this.g.input.guide==='controller')
     list[(i+dir+list.length)%list.length].focus()
   }
   private rotatePerk(dx:number,dy:number){
@@ -243,7 +245,7 @@ export class Deck {
   }
   private pick(){
     const item=document.activeElement as HTMLButtonElement
-    if(item?.matches('button:focus-visible')&&this.element.contains(item)&&
+    if(item?.matches('button')&&(item.matches(':focus-visible')||this.g.input.guide==='controller')&&this.element.contains(item)&&
        !['craft','perk','guide'].includes(item.dataset.action??'')){
       if(!item.disabled)this.click(item)
       return
@@ -279,6 +281,7 @@ export class Deck {
       return
     }
     if(code==='KeyY'&&this.page==='hangar'){this.chooseAction('talents');return}
+    if(code==='KeyY'&&this.page==='talents'&&!g.battle){this.chooseAction('reset');return}
     if(code==='Enter'||code==='NumpadEnter'||code==='Space'){
       e?.preventDefault()
       g.audio.ui('accept')

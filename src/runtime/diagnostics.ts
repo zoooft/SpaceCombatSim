@@ -18,7 +18,7 @@ export function instruments(g:Game) {
     const p=b?.player
     const t=p?.target
     return {
-      page:g.page,ready:g.ready,busy:g.busy,paused:g.paused,level:g.level,ship:g.kind,
+      page:g.page,ready:g.ready,busy:g.loading,paused:g.paused,level:g.level,ship:g.kind,
       dev:g.profile.dev,save:structuredClone(g.profile.progress),persistent:g.profile.persistent,
       audio:g.audio.info,device:g.device.info(),rebuild:REBUILD,respawn:RESPAWN,
       battle:b&&p?{

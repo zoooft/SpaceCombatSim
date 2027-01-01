@@ -72,6 +72,7 @@ export class PilotInput {
         return
       }
       if(!gameKeys.has(e.code))return
+      this.guide='keyboard'
       e.preventDefault()
       if(!e.repeat){
         this.held.add(e.code)
@@ -92,7 +93,24 @@ export class PilotInput {
     document.addEventListener('pointerlockerror',()=>{this.fallback=true;this.pointerReady=false})
     document.addEventListener('pointerdown',e=>this.start(e),true)
     document.addEventListener('pointerup',e=>this.release(e))
-    document.addEventListener('pointercancel',e=>this.release(e))
+    document.addEventListener('pointercancel',e=>{
+      this.release(e)
+      if(e.pointerType==='mouse')this.left=this.right=false
+    })
+    // A mouse emits pointerdown/up only on the first press and final release.
+    // Separate mouse events preserve both triggers when they are chorded.
+    document.addEventListener('mousedown',e=>{
+      if(!this.active||e.target!==this.canvas)return
+      this.guide='keyboard'
+      if(e.button===0)this.queueFire=this.left=true
+      if(e.button===2)this.queueSecondary=this.right=true
+      if(e.button===1)this.press('KeyQ')
+      e.preventDefault()
+    })
+    document.addEventListener('mouseup',e=>{
+      if(e.button===0)this.left=false
+      if(e.button===2)this.right=false
+    })
     // Locked browsers may suppress pointermove or coalesce it. movementX/Y
     // from mousemove works in both modes without double-reading input.
     document.addEventListener('mousemove',e=>this.move(e))
@@ -201,17 +219,8 @@ export class PilotInput {
       e.preventDefault()
       return
     }
-    if(el!==this.canvas)return
-    if(e.button===0)this.queueFire=this.left=true
-    if(e.button===2)this.queueSecondary=this.right=true
-    if(e.button===1)this.press('KeyQ')
-    e.preventDefault()
   }
   private release(e:PointerEvent){
-    if(e.pointerType==='mouse'){
-      if(e.button===0)this.left=false
-      if(e.button===2)this.right=false
-    }
     this.orbitDrag=false
     const code=this.contacts.get(e.pointerId)
     this.contacts.delete(e.pointerId)
@@ -275,14 +284,21 @@ export class PilotInput {
     if(!this.padAllowed||!navigator.getGamepads)return
     let pads:(Gamepad|null)[]
     try{pads=navigator.getGamepads()}catch{this.padAllowed=false;return}
-    const pad=this.pad=pads[0]||pads[1]||undefined
-    if(!pad){this.previousPad=0;return}
+    const pad=this.pad=pads[0]||pads[1]||pads[2]||pads[3]||undefined
+    if(!pad){
+      if(this.guide==='controller')this.guide='keyboard'
+      this.previousPad=0
+      return
+    }
     let mask=0
     const playing=this.active
     for(let i=0;i<Math.min(16,pad.buttons.length);i++)if(down(pad,i))mask|=1<<i
     const edge=mask&~this.previousPad
     this.previousPad=mask
-    if(!edge)return
+    if(!edge){
+      if(playing&&this.guide!=='controller'&&pad.axes.some(a=>Math.abs(a)>.3))this.guide='controller'
+      return
+    }
     this.guide='controller'
     this.host.gesture()
     for(let i=0;i<16;i++){

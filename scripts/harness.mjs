@@ -13,7 +13,7 @@ async function bundlePilot() {
   return (Array.isArray(built)?built[0]:built).output[0].code
 }
 
-export async function run(check,{manual=true,width=1280,height=720,args=[]}={}){
+export async function run(check,{manual=true,width=1280,height=720,args=[],touch=false}={}){
   let server,session
   const output=process.env.SHOTS!=='0'
   try{
@@ -28,7 +28,7 @@ export async function run(check,{manual=true,width=1280,height=720,args=[]}={}){
     }
     const location=new URL(url)
     if(manual)location.searchParams.set('test','1')
-    session=await openGame({url:location.href,width,height,args,debug:process.env.DEBUG_GAME==='1'})
+    session=await openGame({url:location.href,width,height,args,touch,debug:process.env.DEBUG_GAME==='1'})
     const {page,capture,errors}=session
     page.setDefaultTimeout(25000)
     const snap=()=>page.evaluate(()=>riftwing.snapshot())

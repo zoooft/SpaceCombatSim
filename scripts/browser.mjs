@@ -6,6 +6,7 @@ export async function openGame({
   width = 1440,
   height = 900,
   debug = false,
+  touch = false,
   args = [],
   setup,
 } = {}) {
@@ -17,7 +18,7 @@ export async function openGame({
     args: ['--enable-unsafe-swiftshader','--disable-dev-shm-usage',
       ...mesa?['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist','--disable-gpu-compositing']:[], ...args],
   })
-  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1})
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,hasTouch:touch})
   const errors=[],warnings=[]
   page.on('pageerror', e=>{errors.push(e.stack||e.message);console.error(e)})
   page.on('console', msg=>{
