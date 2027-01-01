@@ -1,14 +1,14 @@
 import { Euler, type PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { type Battle } from '../game/battle'
 import { type Craft, FORWARD, UP } from '../game/actors'
-import { clamp, lerp, smooth, type ShipClass } from '../game/data'
+import { clamp, lerp, smooth } from '../game/data'
+import { boom } from './chaseHull'
 import { sphereCast } from '../game/aim'
 import type { Effects } from './effects'
 
 const offset = new Vector3(),
   focus = new Vector3()
 const shake = new Euler()
-const pos: Record<ShipClass, number> = { interceptor: 30.1, strike: 32.1, bomber: 37.1, gunship: 54 }
 const tiny = new Quaternion()
 const axis = new Vector3(0, 0, 1)
 
@@ -90,7 +90,7 @@ export class Chase {
     if (this.hidePilot) {
       cam.position.copy(this.origin).addScaledVector(this.up, 0.83)
     } else {
-      const length = pos[p.kind] * Math.max(1, 1.05 / cam.aspect)
+      const length = boom[p.kind] * Math.max(1, 1.05 / cam.aspect)
       const pull = (steady ? 1.04 : 1 + 0.05 * clamp(speed) + q * 0.006) * length
       const height = (steady ? 0.242 : 0.254 - 0.016 * clamp(speed) + 0.009 * b.flight.skid) * length
       offset.set(0, height, pull).applyQuaternion(cam.quaternion)

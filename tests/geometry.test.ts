@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { type BufferGeometry, Vector3 } from 'three'
-import { chaseHull, onTail } from '../src/art/chaseHull'
+import { boom, centered, chaseHull, onTail } from '../src/art/chaseHull'
 import { makeCraft } from '../src/art/fighters'
 import { outline } from '../src/art/silhouettes'
 import { Shipyard } from '../src/art/shipyard'
@@ -77,55 +77,66 @@ test('capital LODs, sockets and hull breakup sections match the authored mesh da
   }
 })
 
-test('chase indices only omit back faces throughout the trailing camera volume', () => {
-  const a = new Vector3(),
-    u = new Vector3(),
-    v = new Vector3(),
-    n = new Vector3(),
-    eye = new Vector3()
-  for (const kind of classes) {
-    const r = ships[kind].radius
-    assert.ok(onTail(eye.set(0, r, 4 * r), r))
-    for (const xyz of [
-      [0, 1, -4],
-      [0, 0, 4],
-      [2, 1, 4],
-      [0, 3, 4],
-      [0, 0.3, 2],
-    ]) {
-      assert.equal(onTail(eye.fromArray(xyz).multiplyScalar(r), r), false)
-    }
-    for (const lod of [1, 2] as const) {
-      const source = makeCraft(kind, 0, lod).mesh
-      const cut = chaseHull(source, r)
-      const full = source.index!.array
-      const kept = cut.index!.array
-      const vertices = source.getAttribute('position')
-      assert.equal(cut.getAttribute('position'), vertices)
-      assert.ok(kept.length < full.length * 0.85)
-      let j = 0
-      for (let i = 0; i < full.length; i += 3) {
-        if (kept[j] === full[i] && kept[j + 1] === full[i + 1] && kept[j + 2] === full[i + 2]) {
-          j += 3
-          continue
+for (const narrow of [false, true])
+  test(
+    'chase indices only omit back faces in the ' + (narrow ? 'centered camera volume' : 'trailing wedge'),
+    () => {
+      const a = new Vector3(),
+        u = new Vector3(),
+        v = new Vector3(),
+        n = new Vector3(),
+        eye = new Vector3()
+      for (const kind of classes) {
+        const r = ships[kind].radius
+        assert.ok(onTail(eye.set(0, r, 4 * r), r))
+        for (const xyz of [
+          [0, 1, -4],
+          [0, 0, 4],
+          [2, 1, 4],
+          [0, 3, 4],
+          [0, 0.3, 2],
+        ]) {
+          assert.equal(onTail(eye.fromArray(xyz).multiplyScalar(r), r), false)
         }
-        a.fromBufferAttribute(vertices, full[i])
-        u.fromBufferAttribute(vertices, full[i + 1]).sub(a)
-        v.fromBufferAttribute(vertices, full[i + 2]).sub(a)
-        n.crossVectors(u, v)
-        for (const z of [2.5 * r, 8 * r, 120 * r])
-          for (const x of [-0.24, 0.24])
-            for (const y of [0.035, 0.5]) {
-              if (
-                eye
-                  .set(x * z, y * z, z)
-                  .sub(a)
-                  .dot(n) > 0
-              )
-                assert.fail('Visible triangle removed for ' + kind)
+        for (const lod of [1, 2] as const) {
+          const source = makeCraft(kind, 0, lod).mesh
+          const length = boom[kind]
+          assert.equal(centered(eye.set(0, 0.244 * length, length), length), true)
+          assert.equal(centered(eye.set(0, 0.244 * length, 1.09 * length), length), false)
+          assert.equal(centered(eye.set(0, 0.165 * length, length), length), false)
+          assert.equal(centered(eye.set(0.056 * length, 0.244 * length, length), length), false)
+          const wide = chaseHull(source, r)
+          const cut = narrow ? chaseHull(wide, r, length) : wide
+          const full = source.index!.array
+          const kept = cut.index!.array
+          const vertices = source.getAttribute('position')
+          assert.equal(cut.getAttribute('position'), vertices)
+          assert.ok(kept.length < full.length * (narrow ? 0.62 : 0.85))
+          let j = 0
+          for (let i = 0; i < full.length; i += 3) {
+            if (kept[j] === full[i] && kept[j + 1] === full[i + 1] && kept[j + 2] === full[i + 2]) {
+              j += 3
+              continue
             }
+            a.fromBufferAttribute(vertices, full[i])
+            u.fromBufferAttribute(vertices, full[i + 1]).sub(a)
+            v.fromBufferAttribute(vertices, full[i + 2]).sub(a)
+            n.crossVectors(u, v)
+            for (const z of narrow ? [0.969 * length, 1.078 * length] : [2.5 * r, 8 * r, 120 * r])
+              for (const x of narrow ? [-0.055, 0.055] : [-0.24, 0.24])
+                for (const y of narrow ? [0.18, 0.31] : [0.035, 0.5]) {
+                  const scale = narrow ? length : z
+                  if (
+                    eye
+                      .set(x * scale, y * scale, z)
+                      .sub(a)
+                      .dot(n) > 0
+                  )
+                    assert.fail('Visible triangle removed for ' + kind)
+                }
+          }
+          assert.equal(j, kept.length)
+        }
       }
-      assert.equal(j, kept.length)
-    }
-  }
-})
+    },
+  )

@@ -14,7 +14,7 @@ import {
 import type { Battle } from '../game/battle'
 import { type Craft, droneOffset } from '../game/actors'
 import { classes, clamp, lerp, type ShipClass } from '../game/data'
-import { onTail } from './chaseHull'
+import { boom, centered, onTail } from './chaseHull'
 import { Batch } from './batches'
 import type { Chase } from './camera'
 import type { Airframe } from './fighters'
@@ -189,7 +189,9 @@ export class Squadrons {
       hero.visible = true
       const frame = this.library.get(kind, 0, high && !lite ? 2 : 1)
       at.subVectors(chase.camera.position, chase.origin).applyQuaternion(q.copy(chase.ship).invert())
-      hero.geometry = onTail(at, p.radius) ? this.library.tail(frame.mesh, kind) : frame.mesh
+      hero.geometry = onTail(at, p.radius)
+        ? this.library.tail(frame.mesh, kind, centered(at, boom[kind]))
+        : frame.mesh
       hero.material = high && !lite ? high.material : this.library.paint.cruise
       if (high && !lite) {
         const paint = hero.material as ShaderMaterial

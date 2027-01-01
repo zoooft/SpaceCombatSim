@@ -4,12 +4,12 @@ import type { BufferGeometry } from 'three'
 import { ships, type ShipClass, type Side } from '../game/data'
 import { makeCraft, type Airframe, type Fidelity } from './fighters'
 import { PaintShop } from './materials'
-import { chaseHull } from './chaseHull'
+import { boom, chaseHull } from './chaseHull'
 import { outline } from './silhouettes'
 
 /** Geometry and materials persist across launches, view changes and missions. */
 export class Airframes {
-  private trailing = new WeakMap<BufferGeometry, BufferGeometry>()
+  private trailing = new WeakMap<BufferGeometry, { wide: BufferGeometry; center: BufferGeometry }>()
   private cache = new Map<string, Airframe>()
   private profiles = new Map<string, BufferGeometry>()
   private detailed = new Map<ShipClass, Promise<Mesh>>()
@@ -23,13 +23,15 @@ export class Airframes {
     }
     return frame
   }
-  tail(mesh: BufferGeometry, kind: ShipClass) {
+  tail(mesh: BufferGeometry, kind: ShipClass, centered = false) {
     let geometry = this.trailing.get(mesh)
     if (!geometry) {
-      geometry = chaseHull(mesh, ships[kind].radius)
+      const radius = ships[kind].radius
+      const wide = chaseHull(mesh, radius)
+      geometry = { wide, center: chaseHull(wide, radius, boom[kind]) }
       this.trailing.set(mesh, geometry)
     }
-    return geometry
+    return centered ? geometry.center : geometry.wide
   }
   outline(kind: ShipClass, side: Side) {
     const key = kind + side
