@@ -1,0 +1,159 @@
+import { clamp, levels, classes } from './data'
+import type { Level, ShipClass } from './data'
+
+export const tree = [
+  { title: 'Siege', theme:'#ff9149', path:[
+    {id:'cascade',name:'Arc cascade',cost:1,description:'Your subsystem kills arc into two nearby systems for 330 damage each. Arcs can chain.'},
+    {id:'swarm',name:'Split payload',cost:3,description:'Fire two extra homing warheads with every guided shot, including torpedoes.'},
+    {id:'breach',name:'Hull breach',cost:6,description:'Overkill damage tears through armor. Destroying a module also removes 8% of the hull.'},
+    {id:'rail',name:'Siege lance',cost:9,description:'Every eighth primary shot launches a lance that pierces the shield envelope and deals 410 damage to a vulnerable subsystem.'},
+  ]},
+  { title: 'Ace pilot', theme:'#61e2ff', path:[
+    {id:'skim',name:'Hull skimmer',cost:1,description:'Fly within 100 m of an enemy hull to double your fire rate and rapidly refill boost.'},
+    {id:'drift',name:'Slipstream',cost:3,description:'Enter a brake drift to reload two rounds and fire 70% faster for 3 seconds. Recharges in 9 seconds.'},
+    {id:'reflect',name:'Return to sender',cost:6,description:'Roll when a missile is within 240 m to hijack it and strike its launcher for triple damage.'},
+    {id:'revive',name:'Second sun',cost:9,description:'Once per deployment, fatal damage restores your shields and half your hull, with 5 seconds of immunity.'},
+  ]},
+  { title: 'Fleet command', theme:'#6cf2be', path:[
+    {id:'link',name:'Relay grid',cost:1,description:'Kills repair nearby allies. Gunship pulses reach 850 m and repair twice as much hull.'},
+    {id:'escort',name:'Linked wing',cost:3,description:'Two allied fighters form up on you and fire synchronized shots whenever you pull the trigger.'},
+    {id:'hack',name:'False orders',cost:6,description:'Secondary hits on damaged batteries or flak guns turn them against their own hull for 12 seconds.'},
+    {id:'drones',name:'Drone screen',cost:9,description:'Two repair drones orbit your ship, heal allies and shoot down nearby missiles. Works with every airframe.'},
+  ]},
+] as const
+export type Talent = typeof tree[number]['path'][number]['id']
+export type Quality = 'auto'|'performance'|'high'|'ultra'
+export type Controls = 'relative'|'stick'
+export interface Settings {
+  muted:boolean
+  music:number
+  volume:number
+  radio:number
+  shake:number
+  sensitivity:number
+  autoLevel:boolean
+  invert:boolean
+  quality:Quality
+  controls:Controls
+  hints:boolean
+  aimAssist:boolean
+  stats:boolean
+  captions:boolean
+}
+export interface RecordCard {
+  seconds:number
+  kills:number
+  aces:number
+  gunships:number
+  systems:number
+  saves:number
+  deaths:number
+  carrier:number
+  points:number
+}
+export interface Progress {
+  unlocked:Level
+  selected:Level
+  earned:number
+  cleared:boolean
+  talents:Talent[]
+  results:Partial<Record<Level, RecordCard>>
+  ship:ShipClass
+}
+export const defaults:Settings={muted:false,volume:.72,music:.48,radio:.84,shake:.65,sensitivity:1,autoLevel:true,invert:false,
+  quality:'auto',controls:'relative',hints:true,aimAssist:true,stats:false,captions:true}
+export function newCampaign():Progress{
+  return {unlocked:1,selected:1,earned:1,cleared:false,talents:[],results:{},ship:'strike'}
+}
+
+export function available(save:Progress) {
+  let remaining=save.earned
+  for(const branch of tree)for(const perk of branch.path)if(save.talents.includes(perk.id))remaining-=perk.cost
+  return remaining
+}
+export function canBuy(save:Progress,id:Talent) {
+  if(save.talents.includes(id))return false
+  for(const branch of tree){
+    const i=branch.path.findIndex(p=>p.id===id)
+    if(i>=0)return (!i||save.talents.includes(branch.path[i-1].id))&&available(save)>=branch.path[i].cost
+  }
+  return false
+}
+export function invest(save:Progress,id:Talent) {
+  if(!canBuy(save,id))return false
+  save.talents.push(id)
+  return true
+}
+export function complete(progress:Progress,level:Level,card:RecordCard) {
+  progress.results[level]={...card}
+  const next=Math.min(4,level+1) as Level
+  if(progress.unlocked<next)progress.unlocked=next
+  progress.selected=next
+  if(level===4)progress.cleared=true
+}
+
+const key='riftwing:campaign:v1'
+const configKey='riftwing:settings:v1'
+
+function readCampaign(raw:string|null):Progress{
+  const p=newCampaign()
+  if(!raw)return p
+  const obj=JSON.parse(raw)
+  if(!obj||!levels.includes(obj.unlocked))return p
+  p.unlocked=obj.unlocked
+  if(levels.includes(obj.selected)&&obj.selected<=p.unlocked)p.selected=obj.selected
+  if(classes.includes(obj.ship))p.ship=obj.ship
+  if(obj.cleared===true&&p.unlocked===4)p.cleared=true
+  if(Number.isSafeInteger(obj.earned))p.earned=clamp(obj.earned,1,1e6)
+  if(Array.isArray(obj.talents))for(const entry of obj.talents)invest(p,entry)
+  for(const id of levels){
+    const card=obj.results?.[id]
+    if(card && typeof card==='object'&&Number.isFinite(card.seconds)&&Number.isFinite(card.kills)) {
+      p.results[id]=card
+    }
+  }
+  return p
+}
+function readSettings(raw:string|null):Settings{
+  const result={...defaults}
+  if(!raw)return result
+  const settings=JSON.parse(raw)
+  for(const k of Object.keys(defaults) as (keyof Settings)[]){
+    const value=settings?.[k]
+    if(typeof value!==typeof defaults[k])continue
+    if(k==='quality'&&!['auto','high','performance','ultra'].includes(value))continue
+    if(k==='controls'&&!['relative','stick'].includes(value))continue
+    Object.assign(result,{[k]:typeof value==='number'?clamp(value,k==='sensitivity'?.2:0,k==='sensitivity'?2.5:1):value})
+  }
+  return result
+}
+
+/** A developer sortie uses an isolated copy so free select never skips campaign saves. */
+export class Profile {
+  private normal:Progress=newCampaign()
+  private sandbox?:Progress
+  settings={...defaults}
+  persistent=true
+  constructor(private storage?:Pick<Storage,'getItem'|'setItem'>){
+    try{
+      if(!storage && typeof window!=='undefined')this.storage=window.localStorage
+      this.normal=readCampaign(this.storage?.getItem(key)??null)
+    }catch{this.persistent=false}
+    try{this.settings=readSettings(this.storage?.getItem(configKey)??null)}catch{this.persistent=false}
+  }
+  get progress(){return this.sandbox??this.normal}
+  get dev(){return !!this.sandbox}
+  toggleDev(){
+    if(this.sandbox){this.sandbox=undefined;return}
+    this.sandbox={...structuredClone(this.normal),unlocked:4}
+  }
+  save(){
+    if(!this.storage)return
+    try{
+      if(!this.sandbox)this.storage.setItem(key,JSON.stringify(this.normal))
+      this.storage.setItem(configKey,JSON.stringify(this.settings))
+      this.persistent=true
+    }catch{this.persistent=false}
+  }
+}
+
