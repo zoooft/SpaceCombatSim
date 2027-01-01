@@ -1,6 +1,6 @@
 import { WebGLRenderer } from 'three'
 import type { Quality, Settings } from '../game/profile'
-import { clamp } from '../game/data'
+import { clamp, SLOTS } from '../game/data'
 
 const CAP = 7200
 const fallbackAdapter = /swiftshader|llvmpipe|software raster|lavapipe/i
@@ -46,6 +46,9 @@ export class FrameLog {
   private peakTris = 0
   private peakPilots = 0
   private peakRounds = 0
+  private totalUnits = 0
+  private totalRounds = 0
+  private fullFleetFrames = 0
   private over25 = 0
   private over50 = 0
   private total = 0
@@ -53,6 +56,7 @@ export class FrameLog {
   reset() {
     this.frames = this.peakCalls = this.peakTris = this.peakPilots = this.peakRounds = 0
     this.over25 = this.over50 = this.total = 0
+    this.totalUnits = this.totalRounds = this.fullFleetFrames = 0
   }
   append(
     ms: number,
@@ -74,6 +78,9 @@ export class FrameLog {
     this.peakTris = Math.max(triangles, this.peakTris)
     this.peakPilots = Math.max(units, this.peakPilots)
     this.peakRounds = Math.max(shots, this.peakRounds)
+    this.totalUnits += units
+    this.totalRounds += shots
+    if (units === 2 * SLOTS) this.fullFleetFrames++
     if (ms > 25) this.over25++
     if (ms > 50) this.over50++
     this.total += ms
@@ -88,6 +95,11 @@ export class FrameLog {
       physicsMs: distribution(this.sim, this.frames),
       calls: distribution(this.draw, this.frames),
       triangles: distribution(this.geometry, this.frames),
+      load: {
+        meanSlots: this.frames ? this.totalUnits / this.frames : 0,
+        meanProjectiles: this.frames ? this.totalRounds / this.frames : 0,
+        fullFleetFrames: this.fullFleetFrames,
+      },
       peak: {
         calls: this.peakCalls,
         triangles: this.peakTris,
@@ -208,7 +220,10 @@ export class Screen {
   budget(ms: number, t: number) {
     if (this.quality !== this.settings.quality) this.mode(this.gameplay)
     if (this.settings.stats) {
-      this.meterFrames++
+      if (!this.lastMeter || !ms || ms > 700) {
+        this.lastMeter = t
+        this.meterFrames = 0
+      } else this.meterFrames++
       if (t - this.lastMeter > 465) {
         const draw = this.renderer.info.render
         this.fps = Math.round((1000 * this.meterFrames) / (t - this.lastMeter))
@@ -218,7 +233,10 @@ export class Screen {
           this.fps + ' FPS  /  ' + draw.calls + ' DRAWS  /  ' + this.width + '×' + this.height
         this.meter.hidden = false
       }
-    } else this.meter.hidden = true
+    } else if (this.lastMeter) {
+      this.meter.hidden = true
+      this.lastMeter = 0
+    }
     if (!this.gameplay || this.cinematic || this.quality !== 'auto') return
     if (this.warm < 19) {
       this.warm++

@@ -11,10 +11,14 @@ const samples = []
 const number = (value) => Math.round(value * 100) / 100
 const args = process.env.UNLIMITED === '1' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []
 await run(
-  async ({ page, errors, snap, press, wait, button, checkCockpit }) => {
+  async ({ page, errors, warnings, snap, press, wait, button, checkCockpit, quality }) => {
+    await quality(process.env.QUALITY || 'auto')
     await press('dev')
     for (const level of levels) {
       const kind = process.env.SHIP || ['', 'strike', 'gunship', 'bomber', 'strike'][level]
+      assert.ok([1, 2, 3, 4].includes(level), 'LEVEL must be an unlocked sector number or all')
+      assert.ok(['strike', 'gunship', 'bomber', 'interceptor'].includes(kind), 'Unknown airframe')
+      assert.ok(level !== 1 || kind !== 'gunship', 'Gunships are unavailable in mission 1')
       await press('missions')
       await press('mission', level)
       await wait('hangar')
@@ -54,7 +58,12 @@ await run(
       const check = await page.evaluate(() => riftwing.check())
       assert.deepEqual(errors, [])
       assert.deepEqual(check, { contextLost: false, slotsValid: true, webglError: 0 })
-      assert.equal(start.battle.team[0].slots + start.battle.team[1].slots, 40)
+      for (const team of start.battle.team) {
+        assert.equal(team.slots, 20)
+        assert.equal(team.active, 20)
+      }
+      assert.equal(Math.max(cold.peak.slots, m.peak.slots), 40)
+      assert.ok(m.peak.slots <= 40 && m.load.meanSlots <= 40)
       assert.ok(m.peak.projectiles > 0)
       assert.ok(m.frames > 0)
       const seconds = wall * 0.001
@@ -75,8 +84,13 @@ await run(
         phases: [before.battle.phase, end.battle.phase],
         cold,
         measured: m,
+        warnings: [...warnings],
         coverage: m.milliseconds / wall,
-        passes: m.fps >= 59 && m.intervalMs.p95 <= 18.5 && m.milliseconds / wall >= 0.95,
+        passes:
+          m.fps >= 59 &&
+          m.intervalMs.p95 <= 18.5 &&
+          m.milliseconds / wall >= 0.95 &&
+          m.milliseconds / wall <= 1.05,
       }
       samples.push(reported)
       console.log(reported.adapter)
@@ -91,6 +105,7 @@ await run(
           'p95 ms': number(m.intervalMs.p95),
           'p99 ms': number(m.intervalMs.p99),
           'p95 CPU': number(m.cpuMs.p95),
+          'mean slots': number(m.load.meanSlots),
           'peak slots': reported.activeSlots,
           'peak shots': m.peak.projectiles,
           draws: m.peak.calls,

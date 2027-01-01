@@ -6,7 +6,8 @@ import { run } from './harness.mjs'
 // check compares composited WebGL pixels with every triangle enabled. Reading
 // the framebuffer deliberately synchronizes the GPU, so timing tests run apart.
 await run(
-  async ({ page, press, wait, frame, errors, warnings }) => {
+  async ({ page, press, wait, frame, errors, warnings, quality }) => {
+    await quality(process.env.QUALITY || 'high')
     const records = []
     await press('dev')
     for (const [level, kind] of [

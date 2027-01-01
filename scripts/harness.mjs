@@ -74,6 +74,20 @@ export async function run(
       )
     }
     const press = async (name, id = '') => button(name, id).click()
+    // Start each run with a fresh storage context. Change the preset through
+    // the regular settings menu so comparisons use the shipped code path.
+    const quality = async (preset) => {
+      const clicks = ['auto', 'performance', 'high', 'ultra'].indexOf(preset)
+      assert.ok(clicks >= 0, 'Unknown quality preset ' + preset)
+      if (clicks > 0) {
+        await press('settings')
+        const selector = page.locator('[data-key=quality]')
+        for (let i = 0; i < clicks; i++) await selector.click()
+        await press('back')
+        await wait('home')
+      }
+      assert.equal((await snap()).device.quality, preset)
+    }
     const frame = async (name, dt = 1 / 60) => {
       if (manual) await page.evaluate((dt) => game.renderSample(dt), dt)
       if (name && output) await capture(name)
@@ -109,7 +123,7 @@ export async function run(
       const pilot = await bundlePilot()
       await page.addScriptTag({ content: pilot + '\nwindow.TestPilot=Pilots.Pilot' })
     }
-    await check({ ...session, snap, button, wait, press, frame, checkCockpit })
+    await check({ ...session, snap, button, wait, press, frame, checkCockpit, quality })
     assert.deepEqual(errors, [])
   } catch (error) {
     if (session) {
