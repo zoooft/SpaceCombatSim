@@ -18,6 +18,7 @@ The browser suites start a local Vite server if no URL is supplied. To exercise 
 
 ```sh
 export GAME_URL=http://127.0.0.1:4173/
+npm run test:attrition
 npm run test:browser
 npm run test:input
 npm run test:campaign
@@ -36,6 +37,7 @@ On Linux machines without a physical GPU, `MESA=1` requests Chromium ANGLE over 
 | Suite | Coverage |
 | --- | --- |
 | `npm test` | Deterministic combat and progression, every legal class and sector combination, threat allocation, warning cadence, support, talent effects, movement, lead math, docking, defeat, mission events, geometry, save validation, audio queues and frame statistics. |
+| `test:attrition` | An unattended battle in each sector with normal AI and no damage overrides. The pilot holds Recall and stays docked. Checks that both fleets launch replacements, bombers attack Atlas, the unprotected fleet eventually loses and no mission unlocks. |
 | `test:browser` | Title through Victory in a real browser. A deterministic pilot supplies only flight controls for the campaign. The test checks all four ribbons, the jump and corvette handoff, class availability, mission records, reload and campaign backup. A separate fixture then forces difficult boundary cases including simultaneous heavy losses, support saves, missile screening, timed rebuild and Atlas defeat. |
 | `test:input` | Early launch while assets stream, left and right mouse chords in both orders, keyboard, a simulated fourth-slot gamepad and vibration actuator, multi-touch movement, pause and tactical orders. |
 | `test:live` / `test:campaign` | Real-time Playwright mouse and key events drive one mission or the full campaign. The test pilots read the public instruments for guidance. No mutable game handle, time stepping, injected damage or mission skips. A fresh browser context starts with Mission 1. |

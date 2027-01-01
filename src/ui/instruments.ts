@@ -2,6 +2,7 @@ import type { Battle } from '../game/battle'
 import { orderNames } from '../game/director'
 import { clamp, missions } from '../game/data'
 import { supportRecharge, overchargeRecharge } from '../game/combat'
+import { SIEGE, LINK_PERIOD, LANCE_TIME } from '../game/encounter'
 import { evadeCooldown } from '../game/flight'
 import {
   Scope,
@@ -67,19 +68,35 @@ export function objectives(d: Scope, b: Battle, pad = false) {
 
   const encounter = b.encounter
   const link = encounter.linked
-  const countdown = link ? encounter.linkTime : encounter.charging ? encounter.lanceTime : Infinity
+  const gun = encounter.siegeTime
+  const siege = Number.isFinite(gun)
+  const countdown = siege
+    ? gun
+    : link
+      ? encounter.linkTime
+      : encounter.charging
+        ? encounter.lanceTime
+        : Infinity
   if (Number.isFinite(countdown) && (!d.narrow || !d.touch)) {
     const ty = y + (move ? 85 : 87)
     const x1 = x + 14
-    const hue = link ? '#ff9fa1' : countdown < 9 ? red : hot
-    const title = link
-      ? 'BAY LINK   +' + Math.ceil(countdown) + 's'
-      : 'BRIDGE LANCE   ' + Math.ceil(countdown) + 's'
+    const hue = link ? '#ff9fa1' : countdown < (siege ? 3.6 : 9) ? red : hot
+    const title = siege
+      ? 'SIEGE GUN   ' + Math.ceil(countdown) + 's'
+      : link
+        ? 'BAY LINK   +' + Math.ceil(countdown) + 's'
+        : 'BRIDGE LANCE   ' + Math.ceil(countdown) + 's'
     d.text(title, x1, ty, sm, hue, 'left', true, textWidth * 0.58)
     const span = Math.min(128, textWidth * 0.32)
     const start = x1 + Math.min(164, textWidth * 0.59)
     d.rect(start, ty - 2, span, 4, '#273d53')
-    d.rect(start, ty - 2, clamp(1 - countdown / (link ? 16 : 34)) * span, 4, hue)
+    d.rect(
+      start,
+      ty - 2,
+      clamp(1 - countdown / (siege ? SIEGE.max : link ? LINK_PERIOD : LANCE_TIME)) * span,
+      4,
+      hue,
+    )
   }
 
   const compact = d.narrow || d.small

@@ -25,7 +25,7 @@ import { Roster } from './roster'
 import { Flight } from './flight'
 import { Combat } from './combat'
 import { Director } from './director'
-import { Encounter } from './encounter'
+import { Encounter, SIEGE } from './encounter'
 import { type Callout } from '../sound/radio'
 
 export type Phase = 'combat' | 'warp' | 'finale' | 'won' | 'lost'
@@ -326,18 +326,34 @@ export class Battle {
     }
     if (p.timer > 0) return
     p.charge = 0
-    p.timer = cap.team ? 17.7 - this.level * 0.73 + this.rng() * 6 : 10 + this.rng() * 8
+    // Sable's single siege battery has to sustain pressure after Harbinger
+    // jumps. Its faster broadside ends as soon as the player takes it out.
+    const siege = this.level === 1 && cap.kind === 'corvette'
+    p.timer = siege
+      ? SIEGE.min + this.rng() * (SIEGE.max - SIEGE.min)
+      : cap.team
+        ? 17.7 - this.level * 0.73 + this.rng() * 6
+        : 10 + this.rng() * 8
     const victim = target
     const t =
       victim.find('shield') ||
       victim.find('battery') ||
       victim.find('engine') ||
       victim.find('bridge') ||
+      (!victim.coreOpen && (victim.find('hangar') || victim.find('defense'))) ||
       victim.find('core')
     const pos = t ? t.p : victim.p
     this.events.fx('beam', p.p, cap.kind === 'dreadnought' ? 13 : 8, p.team, pos)
     this.events.cue('beam', p.p)
-    const dmg = !cap.team ? 82 : cap.kind === 'dreadnought' ? 284 : cap.station ? 230 : 135
+    const dmg = !cap.team
+      ? 82
+      : siege
+        ? SIEGE.damage
+        : cap.kind === 'dreadnought'
+          ? 284
+          : cap.station
+            ? 230
+            : 135
     this.damageCapital(victim, t, dmg, p, 'turret', pos)
   }
   /** The selected target and the mission marker are independent. */
@@ -787,6 +803,9 @@ export class Battle {
     }
     if (this.elapsed >= JUMP_TIME) {
       this.caps[2].warded = false
+      // No free shot from a timer that elapsed while Sable was warded.
+      const battery = this.caps[2].find('battery')
+      if (battery) battery.timer = SIEGE.initial
       this.phase = 'combat'
       this.elapsed = 0
       this.inputs.clear()

@@ -43,7 +43,7 @@ Missiles have turn limits and use target generations to distinguish a respawn fr
 
 | Sector | Trigger | Effect |
 | --- | --- | --- |
-| Blockade Ambush | Last Harbinger generator fails | Enter `warp` immediately. Harbinger leaves at 3.64 s. At 5.4 s the corvette becomes vulnerable, the target changes and control returns. |
+| Blockade Ambush | Last Harbinger generator fails | Enter `warp` immediately. Harbinger leaves at 3.64 s. At 5.4 s the corvette becomes vulnerable, the target changes and control returns. The siege battery fires 10.5 seconds later, then every 9.25 to 12.25 seconds until disabled. |
 | Twin Carriers | Both launch bays survive | A transfer repairs a damaged generator and nearby shields at 12 s, then every 16 s. A bay kill breaks the link. Both carriers must sink. |
 | Orbital Citadel | Pylons fail | The flak grid sends out ion waves until the trench opens. The sheltered channel protects pilots. Crossing from an entrance to the middle with the reactor exposed earns a rearm. |
 | Dreadnought Reckoning | Shield collapses | The bridge begins a 34-second lance charge. Destroying it cancels the beam and suppresses batteries. Required systems expose the reactor. Warden is an optional kill. |

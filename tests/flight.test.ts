@@ -55,7 +55,9 @@ test('manual roll, brake, boost, cinematic shield collapse, withdrawal and corve
   assert.equal(b.phase, 'combat')
   assert.ok(!dread.active && dread.jumped && !dread.visible && !corvette.warded)
   assert.equal(b.enemy, corvette)
+  assert.ok(corvette.broadside > 10 && corvette.broadside <= 10.5)
   for (const t of corvette.points) if (t.required) b.damageCapital(corvette, t, 5000, b.player, 'laser', t.p)
+  assert.equal(corvette.broadside, Infinity)
   const core = corvette.find('core')!
   assert.ok(core.vulnerable)
   b.damageCapital(corvette, core, 5000, b.player, 'laser', core.p)

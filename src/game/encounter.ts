@@ -3,6 +3,7 @@ import type { Battle } from './battle'
 import type { Capital, Hardpoint } from './capital'
 import { clamp } from './data'
 
+export const SIEGE = { initial: 10.5, min: 9.25, max: 12.25, damage: 315 } as const
 export const LINK_PERIOD = 16
 export const PULSE_SPEED = 464
 export const PULSE_LIMIT = 1090
@@ -34,6 +35,10 @@ export class Encounter {
     this.g = game
   }
 
+  get siegeTime() {
+    const g = this.g
+    return g.level === 1 && g.caps[2].active && !g.caps[2].warded ? g.caps[2].broadside : Infinity
+  }
   get linked() {
     const g = this.g
     return g.level === 2 && !!g.caps[1].find('hangar')?.alive && !!g.caps[2].find('hangar')?.alive

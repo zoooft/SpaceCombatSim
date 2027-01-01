@@ -334,7 +334,7 @@ export class Capital {
     if (!this.station && this.kind !== 'corvette' && !this.live('bridge')) return Infinity
     let remaining = Infinity
     for (const p of this.points)
-      if (p.system === 'battery' && p.hp > 0) remaining = Math.min(remaining, p.timer)
+      if (p.system === 'battery' && p.hp > 0 && p.hacked <= 0) remaining = Math.min(remaining, p.timer)
     return remaining
   }
   recompute() {

@@ -92,6 +92,7 @@ export function instruments(g: Game) {
                 .filter((u) => u.alive && b.ai.commanded(u))
                 .map((u) => ({ id: u.id, kind: u.kind, target: u.target?.id ?? null })),
               encounter: {
+                siegeTime: b.encounter.siegeTime,
                 linked: b.encounter.linked,
                 transfers: b.encounter.linkPulses,
                 ionRadius: b.encounter.radius,

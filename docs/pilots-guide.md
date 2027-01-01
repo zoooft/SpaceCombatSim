@@ -58,7 +58,7 @@ The following section reveals the mission escalations. Each sector has a ribbon 
 
 ### 01 · Blockade Ambush
 
-Drop the dreadnought’s shields. Energy arcs around the drives signal its escape. Once it jumps out, switch to the remaining corvette Sable. Strip its shield, knock out the heavy battery and destroy the reactor. For **Ace Hunter**, cycle threats early and look for an ace marker.
+Drop the dreadnought’s shields. Energy arcs around the drives signal its escape. Once it jumps out, switch to the remaining corvette Sable. Strip its shield, knock out the heavy battery and destroy the reactor. **Siege Gun** counts down to the next broadside against Atlas. The timer turns red in the final 3.6 seconds of charging. For **Ace Hunter**, cycle threats early and look for an ace marker.
 
 ![Harbinger spooling up for the jump](screens/jump.webp)
 

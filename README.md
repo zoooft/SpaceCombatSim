@@ -68,6 +68,7 @@ Normal progress saves in the browser's local storage. Moving between origins, ch
 
 ```sh
 npm test
+npm run test:attrition
 npx playwright install chromium
 npm run test:browser
 npm run test:input

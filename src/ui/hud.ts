@@ -223,7 +223,7 @@ export class HUD extends Scope {
       ? this.h * 0.248
       : this.touch
         ? this.h * 0.283
-        : b.encounter.charging || b.encounter.linked
+        : b.encounter.charging || b.encounter.linked || Number.isFinite(b.encounter.siegeTime)
           ? 154
           : 137
     let i = 0

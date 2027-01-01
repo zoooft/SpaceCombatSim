@@ -110,6 +110,7 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
         elapsed: b.elapsed,
         dock: b.inHangar,
         respawn: b.player.respawn,
+        handoff: phase === 'warp' && b.phase === 'combat',
         jumped: b.caps[1].jumped,
         active: b.caps[1].active,
         open: b.caps[1].coreOpen,
@@ -130,6 +131,13 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
     } else if (event.phase === 'finale') {
       if (event.elapsed > 2.4 && event.elapsed < 4.1) name = 'detonation-' + level
     } else if (event.phase === 'combat') {
+      if (event.handoff) {
+        const { encounter, capitals } = (await snap()).battle
+        assert.equal(level, 1)
+        assert.ok(capitals[1].jumped && !capitals[2].warded)
+        assert.ok(encounter.siegeTime > 10 && encounter.siegeTime <= 10.5)
+        name = 'siege-clock'
+      }
       if (event.dock) {
         if (event.respawn > 0) continue
         await wait('hangar')
