@@ -8,21 +8,12 @@ import { recallTime } from '../game/flight'
 import { Scope, bright, body, cool, dark, font, hot, line, md, mint, red, sm, steel, white } from './scope'
 import { Targeting } from './targeting'
 import { armament, flight, objectives } from './instruments'
+import { flightHint } from './guidance'
 import { tactical } from './tactical'
 
 const radio=body(16),tip=body(14),toast=font(22),warning=font(23),cine=font(32)
 const area='#030b18cc'
 const message='#c9def2'
-const buttons=[
-  'LMB   Fire      RMB   Secondary      Q   Target      H   System',
-  'SHIFT   Boost       SPACE   Drift       E   Evade       V   View',
-  'T   Threat      C   Wing orders      G   Hold to dock      ESC   Pause',
-]
-const padTips=[
-  'RT   Fire     LT   Secondary     Y   Reticle     ←   System',
-  'RB   Boost      LB   Drift      A   Evade      →   Switch view',
-  '↑   Threat     L3   Wing orders     ↓   Hold to dock     MENU   Pause',
-]
 type Tone='danger'|'normal'|'reward'
 type Flash={msg:string,tone:Tone,life:number}
 const direction=new Vector3()
@@ -42,12 +33,10 @@ export class HUD extends Scope {
   private lastLine=''
   private lineWidth=0
   private help=''
-  private hintCount=0
   readonly sight=new Targeting()
   reset(){
     this.hit=this.kill=this.injury=this.critical=this.clock=this.lastHelp=0
     this.lastLine=this.help=''
-    this.hintCount=0
     for(const f of this.notices)f.life=0
   }
   notice(msg:string,tone:Tone='normal'){
@@ -213,21 +202,9 @@ export class HUD extends Scope {
   private tips(b:Battle,input:PilotInput) {
     if(this.touch||!b.settings.hints)return
     const small=this.w<1260
-    const age=b.time-b.launched
-    const idx=Math.floor(age/5.6)%3
-    if(this.clock-this.lastHelp>.3||!this.help) {
+    if(this.clock-this.lastHelp>.25||!this.help) {
       this.lastHelp=this.clock
-      this.hintCount=idx
-      const pad=input.guide==='controller'
-      if(!b.player.target||age>18&&idx===0){
-        this.help=pad?'Y   Reticle    ↑   Threat    ←   System':'Q   Reticle       T   Threat       H   Hardpoint'
-      }else if(b.flight.obscured&&b.player.focusAngle>.6){
-        this.help='Fly around the hull to clear your shot'
-      }else if(age>19&&idx===1&&b.player.kind==='gunship'){
-        this.help=pad?'X   Repair    B   Overcharge':'F   Repair       R   Overcharge'
-      }else{
-        this.help=(pad?padTips:buttons)[this.hintCount]
-      }
+      this.help=flightHint(b,input.guide==='controller',input.steering)
     }
     if(this.narrow)return
     const y=this.h-(small?14:35)

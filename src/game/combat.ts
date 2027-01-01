@@ -20,6 +20,7 @@ export const overchargeRecharge=21
  * defensive and homing shots share the same bounded ordnance pool. */
 export class Combat {
   interceptions=0
+  private readonly recipients={radius:0,wing:0,hurt:0,critical:0,carrier:false}
   private droneClock=0
   private droneGuns=0
   private droneShield=0
@@ -28,6 +29,22 @@ export class Combat {
   private lastLockHint=-10
   constructor(private g:Battle) {}
   get radius(){return this.g.has('link')?850:pulseRadius}
+
+  /** The pulse also restores its operator. Report teammates separately so
+   * the pilot can judge whether to spend a cooldown or close the distance. */
+  support(){
+    const g=this.g,p=g.player,r=this.recipients
+    const radius=r.radius=this.radius
+    r.wing=r.hurt=r.critical=0
+    for(const ally of g.roster.teams[0]){
+      if(ally===p||!ally.alive||ally.p.distanceToSquared(p.p)>radius*radius)continue
+      r.wing++
+      if(ally.hp<ally.maxHp||ally.shield<ally.maxShield)r.hurt++
+      if(ally.ratio<.38)r.critical++
+    }
+    r.carrier=g.atlas.active&&g.atlas.hull<g.atlas.maxHull&&g.atlas.surface(p.p)<=radius
+    return r
+  }
 
   // Assistance only trims a small angular miss around the actual lead pip.
   // The pilot still has to put the reticle at the intercept point.
@@ -248,9 +265,10 @@ export class Combat {
     if(affectCarrier){
       for(const c of g.caps){
         if(c.team!==u.team||!c.active||c.surface(u.p)>radius||c.hull>=c.maxHull)continue
+        const wasCritical=c.integrity<.5
         c.hull=Math.min(c.maxHull,c.hull+hull*3.4)
         restored++
-        if(u.player&&c===g.atlas&&c.integrity<.5&&u.coverSaves<1){
+        if(u.player&&c===g.atlas&&wasCritical&&u.coverSaves<1){
           u.coverSaves++
           g.record.saves++
           g.grant(1,'Carrier stabilized')

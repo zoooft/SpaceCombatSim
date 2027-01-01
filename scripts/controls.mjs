@@ -115,6 +115,15 @@ await run(async({page,wait,press,frame,snap,button})=>{
     assert.ok(box)
     return {id,x:box.x+box.width/2,y:box.y+box.height/2}
   }
+  await touch('touchStart',await point('KeyT',0))
+  await touch('touchEnd')
+  await step()
+  assert.ok(['strike','gunship','interceptor','bomber'].includes((await snap()).battle.player.target))
+  await touch('touchStart',await point('KeyF',0))
+  await touch('touchEnd')
+  await step()
+  await frame('touch-repair',.15)
+  assert.match(await page.locator('[data-hold="KeyF"] span').textContent(),/^1[34]s$/)
   const joystick={id:0,x:87,y:464}
   await touch('touchStart',joystick)
   const stick={id:0,x:136,y:426}

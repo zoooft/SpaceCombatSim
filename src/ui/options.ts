@@ -36,7 +36,7 @@ export function settings(profile:Profile){
         ${row('Sensitivity','sensitivity')}
         ${row('Invert pitch','invert')}
         ${row('Auto-level','autoLevel','Return to the horizon when you release roll.')}
-        ${row('Aim assist','aimAssist','Correct small misses around the lead pip.')}
+        ${row('Aim assist','aimAssist','Correct small misses and track the next fighter.')}
         ${row('Flight hints','hints')}
         ${row('Camera shake','shake')}
       </div>
@@ -72,7 +72,7 @@ const controller=[
 ]
 const touch=[
   ['Flight','Left•pad|Steer','＋ −|Throttle up / down','Boost|Afterburners','Brake|Drift','Evade|Roll & flares'],
-  ['Weapons','Fire|Cannons','Missile|Secondary','Target|Cycle in sight','System|Capital targets','Ability|Ship power','Charge|Overcharge','Wing|Cycle wing orders'],
+  ['Weapons','Fire|Cannons','Missile|Secondary weapon','Target|Cycle in sight','Threat|Cycle enemy craft','System|Capital targets','Ability|Ship power','Charge|Overcharge','Wing|Cycle wing orders'],
   ['Systems','Dock|Hold to return','View|Chase / nose','Map|Tactical display','Ⅱ|Pause'],
 ]
 export type Guide='keyboard'|'controller'|'touch'

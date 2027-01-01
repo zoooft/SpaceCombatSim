@@ -1,6 +1,10 @@
+import type { Craft } from '../game/actors'
 import type { ShipClass } from '../game/data'
 import { icon } from './icons'
 const key=(code:string,label:string,symbol='',cls='')=>`<button aria-label="${label}" class="${cls}" data-hold="${code}">${symbol?icon(symbol):''}<span>${label}</span></button>`
+
+const actionName={interceptor:'Surge',strike:'Salvo',bomber:'Cluster',gunship:'Repair'}
+const ordnance={interceptor:'Ion',strike:'Missile',bomber:'Torpedo',gunship:'Rocket'}
 
 export function touchPanel(kind:ShipClass){
   return `<section class="touch-deck" aria-label="Touch controls">
@@ -8,8 +12,25 @@ export function touchPanel(kind:ShipClass){
     <div id="flight-pad"><i></i></div>
     <div class="touch-power">${key('KeyW','+')}${key('KeyS','−')}</div>
     <div class="touch-move">${key('ShiftLeft','Boost')}${key('Space','Brake')}${key('KeyE','Evade')}</div>
-    <div class="touch-lock">${key('KeyH','System')}${key('KeyQ','Target')}</div>
-    <div class="touch-fire">${key('KeyK','Missile','secondary','alt-gun')}${key('KeyJ','Fire','target','main-gun')}</div>
-    <div class="touch-ability">${key('KeyF','Ability')}${kind==='gunship'?key('KeyR','Charge'):''}</div>
+    <div class="touch-lock">${key('KeyH','System')}${key('KeyT','Threat')}${key('KeyQ','Target')}</div>
+    <div class="touch-fire">${key('KeyK',ordnance[kind],'secondary','alt-gun')}${key('KeyJ','Fire','target','main-gun')}</div>
+    <div class="touch-ability">${key('KeyF',actionName[kind])}${kind==='gunship'?key('KeyR','Charge'):''}</div>
   </section>`
+}
+
+/** The elements are replaced on deployment or control-method changes.
+ * Only change cooldown text when the visible number changes. */
+export function updateTouch(root:Element,p:Craft){
+  const ability=(code:string,seconds:number,ready:string)=>{
+    const hi=Math.max(0,Math.ceil(seconds))
+    const label=root.querySelector<HTMLElement>('[data-hold="'+code+'"] span')
+    if(!label)return
+    const text=hi?hi+'s':ready
+    if(text===label.textContent)return
+    label.textContent=text
+    label.parentElement?.classList.toggle('recharging',!!hi)
+  }
+  ability('KeyE',p.evadeCd,'Evade')
+  ability('KeyF',p.specialCd,actionName[p.kind])
+  if(p.kind==='gunship')ability('KeyR',p.pulseCd,'Charge')
 }

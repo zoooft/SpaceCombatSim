@@ -53,6 +53,9 @@ export async function lifecycle({page,press,frame,wait,snap,button}){
     window.incoming=b.ordnance.active.find(q=>q.target===a)
     if(!incoming?.tracking)throw Error('No live missile in test setup')
   })
+  const beforePulse=(await snap()).battle.support
+  assert.ok(beforePulse.carrier&&beforePulse.critical>0&&beforePulse.hurt>0)
+  await frame('wing-save')
   await key('KeyF')
   await key('KeyR')
   // An idle point-defense system scans every 120 ms. Allow a full scan.

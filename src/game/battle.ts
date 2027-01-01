@@ -354,7 +354,7 @@ export class Battle {
       this.ai.detachPlayer()
     }
     this.roster.lose(u)
-    if(this.player.target===u)this.flight.clearLock()
+    if(this.player.target===u)this.flight.lostContact()
   }
 
   damageCapital(c:Capital,point:Hardpoint|null,damage:number,source:AttackSource,

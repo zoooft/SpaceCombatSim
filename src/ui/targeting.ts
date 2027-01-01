@@ -100,6 +100,14 @@ export class Targeting {
         d.diamond(x,y-4,important?5:4,hostile?important?amber:red:mint,1.6)
         if(important&&dist<820*820)d.text(e.ace?'ACE':'HEAVY',x,y-21,xs,amber,'center',true)
       }
+      if(!hostile&&p.kind==='gunship'&&e.ratio<.38){
+        const ready=dist<=b.combat.radius**2
+        const hue=ready?mint:hot
+        c.globalAlpha=.98
+        d.arc(x,y-12,7,dark,5)
+        d.line(x,y-17,x,y-7,hue,2.8)
+        d.line(x-5,y-12,x+5,y-12,hue,2.8)
+      }
       const commanded=b.ai.order!=='auto'&&b.ai.commanded(e)
       path(d,hostile?marker:friendly,x,y+1,hostile?1.08:commanded?1.19:.89,hostile?red:commanded||e.role==='wingman'?mint:cool,1.88,1.66)
     }

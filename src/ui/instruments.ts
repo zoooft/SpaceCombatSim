@@ -89,7 +89,9 @@ function radar(d:Scope,b:Battle,x:number,y:number,r:number) {
   const p=b.player,c=d.c
   d.dot(x,y,r,'#020a17ae')
   d.arc(x,y,r,'#79b8da7a',1.2)
-  d.arc(x,y,r*.54,'#70b2da54',1)
+  const support=p.kind==='gunship'?b.combat.radius:0
+  if(support)d.arc(x,y,(r-5)*Math.sqrt(support/1430),'#6cf7cc91',1.6)
+  else d.arc(x,y,r*.54,'#70b2da54',1)
   d.line(x-r+2,y,x+r-2,y,'#779abb50')
   d.line(x,y,x-r*.53,y-r*.83,'#6b9abe81')
   d.line(x,y,x+r*.53,y-r*.83,'#6b9abe81')
@@ -110,7 +112,11 @@ function radar(d:Scope,b:Battle,x:number,y:number,r:number) {
     const k=((r-5)*clamp(Math.sqrt(mag/1430)))/Math.max(.01,mag)
     const px=x+relative[0]*k,py=y+relative[1]*k
     if(locked)d.arc(px,py,5,white,1.34)
-    if(u.ace||u.kind==='gunship')d.diamond(px,py,3.4,u.team?hot:cool,1,true)
+    if(support&&!u.team&&u.ratio<.38){
+      const color=dist<=support*support?mint:hot
+      d.line(px-3.5,py,px+3.5,py,color,2.2)
+      d.line(px,py-3.5,px,py+3.5,color,2.2)
+    }else if(u.ace||u.kind==='gunship')d.diamond(px,py,3.4,u.team?hot:cool,1,true)
     else d.dot(px,py,u.target===p?2.71:1.91,u.team?red:cool)
   }
   const home=b.atlas.bay
@@ -186,6 +192,23 @@ function ability(d:Scope,keycode:string,label:string,x:number,y:number,w:number,
   d.text(cooldown>0?Math.ceil(cooldown)+'s':label,x+w*.5+shift,y+17,sm,shade,'center')
 }
 
+function supportLine(d:Scope,b:Battle,x:number,y:number,w:number){
+  const r=b.combat.support(),p=b.player
+  const compact=w<225
+  const ready=p.specialCd<=0
+  const priority=ready&&(r.critical>0||r.carrier&&b.atlas.integrity<.5)
+  const accent=priority?hot:mint
+  d.slant(x,y-13,w,26,'#041721cc',8,true)
+  const icon=x+16
+  d.line(icon,y-4.5,icon,y+4.5,accent,2.4)
+  d.line(icon-4.5,y,icon+4.5,y,accent,2.4)
+  d.text(r.radius+' M',x+(compact?25:30),y,compact?xs:sm,accent)
+  const middle=r.wing+(r.wing===1?' ALLY':' ALLIES')
+  d.text(middle,x+w*(compact?.48:.45),y,compact?xs:sm,bright,'center',false,w*.29)
+  const call=r.carrier?'ATLAS':r.critical?r.critical+' CRITICAL':r.hurt?r.hurt+' HURT':'STABLE'
+  d.text(call,x+w-(compact?6:11),y,compact?xs:sm,priority?hot:r.hurt||r.carrier?mint:steel,'right',false,w*.32)
+}
+
 export function armament(d:Scope,b:Battle,pad=false) {
   const p=b.player,gun=p.kind==='gunship'
   const name=actionName[p.kind]
@@ -199,6 +222,7 @@ export function armament(d:Scope,b:Battle,pad=false) {
     d.text('AMMO  '+p.ammo,x,y1-36,md,color,'left',true)
     d.ticks(x,y1-17,w,8,p.ammo,p.spec.payload,color)
     d.rect(x,y1,w*clamp(1-p.heat),3,p.heat>.7?orange:bright)
+    if(gun)supportLine(d,b,x,y1-64,w)
     if(!d.narrow)d.text(p.evadeCd>0?'EVADE '+Math.ceil(p.evadeCd)+'s':'EVADE OK',x+w,y1-36,sm,steel,'right',true)
     return
   }
@@ -220,6 +244,7 @@ export function armament(d:Scope,b:Battle,pad=false) {
   d.rect(offset,y-28,x+w-20-offset,6,'#273d53')
   if(p.overdrive>0)d.rect(offset,y-28,(x+w-20-offset)*clamp(p.overdrive/8),6,mint)
   else d.rect(offset,y-28,(x+w-20-offset)*p.heat,6,p.heat>.72?red:orange)
+  if(gun)supportLine(d,b,x,y-175,w)
   const space=gun?(w-14)/3:(w-7)/2
   ability(d,pad?'A':'E','EVADE',x,y-157,space,p.evadeCd,evadeCooldown)
   ability(d,pad?'X':'F',name,x+space+7,y-157,space,p.specialCd,charge[p.kind],gun)

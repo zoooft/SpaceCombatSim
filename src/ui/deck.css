@@ -140,6 +140,7 @@ kbd.long {font-size:.95em;padding:.27em .65em}
   border:1px solid #99ccedad;border-radius:.59em;background:#030c1b8f;
   pointer-events:auto;-webkit-touch-callout:none
 }
+.touch-deck button.recharging {color:#a9c4d5;border-color:#7b8d9f9c;background:#02081899}
 .touch-deck button>* {pointer-events:none}
 .touch-deck .touched {background:#076985d9;box-shadow:0 0 0 2px #8ce2ff}
 .touch-deck .ico {width:2.01em;height:2.01em}
@@ -160,6 +161,7 @@ kbd.long {font-size:.95em;padding:.27em .65em}
 .touch-fire button {border-radius:50%;border-color:#ffae7cf0;color:#ffdebc;background:#3614028a}
 .touch-fire button.touched {background:#b44b13e0}
 .touch-fire .main-gun {height:calc(var(--d)*2.11);width:calc(var(--d)*2.11);font-size:1.23em}
+.touch-fire .alt-gun span {font-size:.87em}
 .touch-fire .alt-gun {height:calc(var(--d)*1.63);width:calc(var(--d)*1.63)}
 .touch-ability {right:2.41vw;bottom:2.78vh}
 @media (max-aspect-ratio:109/100) {

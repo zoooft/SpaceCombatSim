@@ -213,3 +213,29 @@ test('all 15 allowed airframe and mission combinations can finish with flight co
   }
 })
 
+
+test('losing a fighter drops homing progress and hands off to a clear forward target only with assistance',()=>{
+  for(const assist of [true,false]){
+    const b=new Battle(1)
+    b.settings.aimAssist=assist
+    const p=b.player
+    const [lost,near,flank]=b.roster.teams[1]
+    for(const u of b.roster.teams[1])u.p.copy(p.p).addScaledVector(p.dir,-100)
+    lost.p.copy(p.p).addScaledVector(p.dir,144)
+    near.p.copy(p.p).addScaledVector(p.dir,403)
+    flank.p.copy(p.p).addScaledVector(p.dir,130).addScaledVector(p.right,59)
+    b.flight.target(lost)
+    p.lock=1
+    lost.invuln=0
+    b.hurtUnit(lost,1e4,p,p.p,'laser')
+    assert.equal(p.lock,0)
+    assert.ok(assist?p.target===near:p.target===null)
+    if(assist){
+      near.invuln=0
+      flank.p.copy(p.p).addScaledVector(p.dir,-42)
+      b.hurtUnit(near,1e4,p,p.p,'laser')
+      assert.ok(p.target===b.objective)
+    }
+  }
+})
+

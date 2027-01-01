@@ -150,3 +150,29 @@ test('Drone Screen heals, intercepts and fires separately from a bomber tail gun
   b.roster.check()
 })
 
+
+test('Gunship readout matches real repair range, including a carrier brought back above 50%',()=>{
+  for(const relay of [false,true]){
+    const b=relay?build(2,'gunship',1):new Battle(2,'gunship')
+    const p=b.player,r=relay?850:530
+    p.p.copy(b.atlas.bay)
+    const outside=b.units[3],hull=b.units[1],shield=b.units[2]
+    for(const f of b.roster.teams[0])if(f.alive&&!f.player){
+      f.p.copy(p.p)
+      f.p.x+=r+1
+    }
+    outside.hp=hull.hp=8
+    shield.shield=0
+    hull.p.copy(p.p);hull.p.x+=r
+    shield.p.copy(p.p);shield.p.z-=r/2
+    b.atlas.hull=b.atlas.maxHull*.5-1
+    assert.deepEqual(b.combat.support(),{radius:r,wing:2,hurt:2,critical:1,carrier:true})
+    b.combat.special(p,false)
+    assert.ok(shield.shield>0&&hull.hp>8)
+    assert.equal(outside.hp,8)
+    assert.equal(b.combat.support().critical,0)
+    assert.ok(b.atlas.integrity>.5)
+    assert.equal(b.record.saves,2)
+  }
+})
+

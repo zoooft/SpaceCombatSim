@@ -17,7 +17,7 @@ import { HUD } from '../ui/hud'
 import { Screen } from './frames'
 import { Deck, type Page } from './menu'
 import { deploymentTick } from '../ui/deployment'
-import { touchPanel } from '../ui/touch'
+import { touchPanel,updateTouch } from '../ui/touch'
 
 const launchCall:Record<Level,Callout>={1:'blockade',2:'carriers',3:'citadel',4:'reckoning'}
 
@@ -48,6 +48,7 @@ export class Game implements Signals,InputHost {
   private activeTime=0
   private cycleId=0
   private touch=false
+  private refreshTouch=0
   private firstCall=false
   private initialized=false
   private cameraPreference=false
@@ -285,6 +286,7 @@ export class Game implements Signals,InputHost {
     else this.input.clear()
     this.menu.open('flight')
     this.hud.canvas.hidden=false
+    this.refreshTouch=0
     this.touch=this.input.touch
     this.menu.element.innerHTML=this.touch&&b.controlsEnabled?touchPanel(b.player.kind):''
     this.wake=true
@@ -383,10 +385,18 @@ export class Game implements Signals,InputHost {
       this.drawWorld(dt,alpha)
       if(this.page==='flight'){
         if(this.touch!==this.input.touch){
+          this.refreshTouch=0
           this.touch=this.input.touch
           this.menu.element.innerHTML=this.touch?touchPanel(this.kind):''
         }
-        if(this.touch)this.menu.element.firstElementChild?.classList.toggle('reading',this.input.tactical)
+        if(this.touch){
+          const panel=this.menu.element.firstElementChild
+          panel?.classList.toggle('reading',this.input.tactical)
+          if(panel&&this.activeTime>=this.refreshTouch){
+            updateTouch(panel,this.view.battle.player)
+            this.refreshTouch=this.activeTime+.09
+          }
+        }
         this.hud.draw(this.view,this.input,this.audio)
       }
     } else if(this.presentation==='deck'&&this.hold){

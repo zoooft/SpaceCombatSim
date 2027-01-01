@@ -59,6 +59,28 @@ export class Flight {
     p.targetGen=t?.type==='craft'?t.gen:0
     if(t)this.game.events.cue('lock')
   }
+  /** A downed fighter cannot carry its lock through the replacement's
+   * launch. Assisted pilots get a fresh, empty lock on a visible contact
+   * ahead, or guidance back to the mission when the attack lane clears. */
+  lostContact(){
+    const g=this.game,p=g.player
+    this.clearLock()
+    this.lastMethod=''
+    if(!g.settings.aimAssist||!g.controlsEnabled)return
+    let next:Craft|null=null,best=Infinity
+    for(const other of g.roster.teams[1]){
+      if(!other.alive)continue
+      const d=p.p.distanceToSquared(other.p)
+      if(d>1400**2)continue
+      const dot=dotTarget(p.p,p.dir,other.p)
+      if(dot<.81)continue
+      const score=(1-dot)*7+d/1400**2
+      if(score>=best||!visible(p.p,other,g.caps))continue
+      best=score
+      next=other
+    }
+    this.target(next??g.objective)
+  }
   select(mode:string){
     const g=this.game,p=g.player
     const old=this.lastMethod===mode&&g.time-this.lastSelect<2.4?p.target:null
@@ -96,7 +118,11 @@ export class Flight {
     const g=this.game,p=g.player
     if(g.inputs.select)this.select(g.inputs.select)
     const t=p.target
-    if(!t||!t.alive||t.type==='craft'&&p.targetGen!==t.gen||t.type==='system'&&!t.vulnerable){
+    if(t?.type==='craft'&&(!t.alive||p.targetGen!==t.gen)){
+      this.lostContact()
+      return
+    }
+    if(!t||!t.alive||t.type==='system'&&!t.vulnerable){
       this.clearLock()
       return
     }
