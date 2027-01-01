@@ -11,10 +11,12 @@
 | Simulation and mission transitions | [Battle](../src/game/battle.ts), [Encounter](../src/game/encounter.ts) |
 | Ship data and fleet capacity | [Data](../src/game/data.ts), [Actors](../src/game/actors.ts), [Roster](../src/game/roster.ts) |
 | Input, motion, aiming and guidance | [Input](../src/input.ts), [Flight](../src/game/flight.ts), [Aim](../src/game/aim.ts), [Approach](../src/game/approach.ts) |
-| AI and weapons | [Director](../src/game/director.ts), [Combat](../src/game/combat.ts) |
-| Capital systems and collisions | [Capital](../src/game/capital.ts), [Shipyard](../src/art/shipyard.ts) |
+| AI, air cover and weapons | [Director](../src/game/director.ts), [AirCover](../src/game/airCover.ts), [Arsenal](../src/game/arsenal.ts), [Combat](../src/game/combat.ts) |
+| Capital systems and collisions | [Capital](../src/game/capital.ts), [hull plans](../src/game/hullPlans.ts), [Loft](../src/game/loft.ts), [Collisions](../src/game/collisions.ts) |
+| Hull models and destruction | [Shipyard](../src/art/shipyard.ts), [Warships](../src/art/warships.ts), [Formation](../src/art/capitals.ts), [Rupture](../src/art/destruction.ts) |
 | Live rendering and camera | [BattleView](../src/art/battleview.ts), [Chase](../src/art/camera.ts), [Screen](../src/runtime/frames.ts) |
-| Flight instruments and tactical map | [HUD](../src/ui/hud.ts), [Scope](../src/ui/scope.ts) |
+| Flight instruments and tactical map | [HUD](../src/ui/hud.ts), [Cockpit](../src/art/cockpit.ts), [Tactical](../src/ui/tactical.ts), [Map cursor](../src/ui/mapCursor.ts) |
+| Briefing and debrief | [Recon](../src/ui/recon.ts), [Survey](../src/art/survey.ts), [Recorder](../src/game/recorder.ts), [Flight report](../src/ui/flightReport.ts) |
 | Audio and tactile feedback | [Mixer](../src/sound/mixer.ts), [Synthesis](../src/sound/synthesis.ts), [Rumble](../src/runtime/rumble.ts) |
 
 ## One sortie, two clocks
@@ -33,11 +35,28 @@ Each team has 20 fixed actor positions. A normal pilot consumes one position. A 
 
 The director separates attack, screen, escort, support and defense assignments. At most two hostile pilots can pursue the player. Flak comes from surviving gun mounts and can still hit a ship that lingers inside their arcs. A crossing fighter can also be struck by a projectile that was fired at a different target.
 
+Talon pilots take over three existing interceptor positions. Their first deployment is at 32, 24, 24 and 18 seconds across the four levels. They hunt bomber formations. Clearing a wave with at least one pilot-assisted kill refills the surviving allied bombers, boosts them for 14 seconds and resets the fleet salvo cooldown. Three charges buy a volley. A salvo needs the Atlas battery or a surviving AI bomber within 2,950 m. With six charges a bomber can reach a flagship mount from 4,530 m.
+
 ### Aim and cover
 
 Projectiles have fixed inertial speeds. For a shooter at the origin, relative position **r**, target velocity **v** and bolt speed *s*, the lead calculation solves `|r + vt|² = s²t²` for the earliest nonnegative time. A degenerate linear case and impossible intercepts are handled explicitly. The pip and the weapons use the same solution. A target can still accelerate away from the prediction.
 
 Missiles have turn limits and use target generations to distinguish a respawn from a surviving pilot. The collision pass sweeps each round’s segment against the hull sections, shields and hit volumes. Hull geometry also constrains pilot motion and the chase-camera boom. For an obscured subsystem the hint system looks for a firing position with both ship clearance on the way there and line of sight to the mount. It follows the moving hull until the pilot has a shot.
+
+### Armor and collision
+
+One world unit represents one meter. The combat boundary has a 10,400 m radius. The dreadnought is 7,250 m long. Its longitudinal sections are shared with the render meshes, map outlines and tapered collision volumes. The station uses rotated volumes for its rings, spokes and trench. The collision sweep includes mount collars and skips the hangar opening. It checks relative velocity against a moving deck, sweeps pilot pairs and resolves mass, closing speed and surface orientation. At most 68% of an impact goes to shields. Flares and Gunship bracing do not absorb physical impacts after launch protection expires.
+
+The weapon keeps its launching class even if its owner respawns in a new craft. At close range, the primary gun’s base multiplier depends on both ships. Flak emplacements have lighter plating, open hangars are particularly vulnerable to Strike Fighters and torpedoes carry a penetrator. Cannon damage starts tapering beyond 55% of gun range. A glancing shot on the capital shield passes 9.5% of the resulting damage to a generator.
+
+| Attacker | Corvette | Fleet carrier | Citadel | Harbinger |
+| --- | ---: | ---: | ---: | ---: |
+| Interceptor | 12.2% | 3.6% | 2.3% | 0.6% |
+| Strike Fighter | 79% | 43% | 35% | 24.5% |
+| Torpedo Bomber | 86% | 81% | 77% | 69% |
+| Assault Gunship | 59% | 48% | 42% | 36% |
+
+Each flagship seal protects 17% of its mount’s original HP. Each generator starts with two seals, and the reactor has three. A strike from Atlas or an allied bomber torpedo removes one. The same rule applies to a fleet salvo directed by a fighter. Pilot fire, overkill and damage cascades cannot bypass the remaining protection.
 
 ## Mission transitions
 
@@ -45,7 +64,7 @@ Missiles have turn limits and use target generations to distinguish a respawn fr
 | --- | --- | --- |
 | Blockade Ambush | Last Harbinger generator fails | Enter `warp` immediately. Harbinger leaves at 3.64 s. At 5.4 s the corvette becomes vulnerable, the target changes and control returns. The siege battery fires 10.5 seconds later, then every 9.25 to 12.25 seconds until disabled. |
 | Twin Carriers | Both launch bays survive | A transfer repairs a damaged generator and nearby shields at 12 s, then every 16 s. A bay kill breaks the link. Both carriers must sink. |
-| Orbital Citadel | Pylons fail | The flak grid sends out ion waves until the trench opens. The sheltered channel protects pilots. Crossing from an entrance to the middle with the reactor exposed earns a rearm. |
+| Orbital Citadel | Pylons fail | The flak grid sends out ion waves until all four flak mounts fail. Evading, bracing or sheltering in the channel protects pilots. Two heavy batteries must also go down. Crossing from an entrance to the middle with the reactor exposed earns a rearm. |
 | Dreadnought Reckoning | Shield collapses | The bridge begins a 34-second lance charge. Destroying it cancels the beam and suppresses batteries. Required systems expose the reactor. Warden is an optional kill. |
 
 Critical missions gate structural damage so an indirect cascade cannot skip the jump or a required reactor assault. Destroying Atlas triggers defeat. A decisive kill commits the result exactly once before the 6.3-second breakup sequence, followed by debrief or Victory.
@@ -53,6 +72,8 @@ Critical missions gate structural damage so an indirect cascade cannot skip the 
 ## Rendering
 
 **Build the mesh once.** [Foundry](../src/art/foundry.ts) lofts sections, extrudes planar outlines, lathes engine bells and mirrors subassemblies in local coordinates. The nose points down −Z and +Y is up. All opaque surfaces contribute to a packed geometry with paint and material attributes. UV, paint and normal seams survive index reuse. [Fighters](../src/art/fighters.ts) also exports the gun and exhaust sockets. The two halves of each capital share their layout with its collision sections. Independent mounts can rotate, become scorched wrecks and stop emitting light.
+
+The briefing's 3D survey uses a separate orthographic camera with the same plated hull buffers and hardpoint sockets as the battle. It fits a set of support points to the visible rectangle, projects mount markers into that space and restores the renderer viewport before any launch. The flight recorder uses typed arrays for eight synchronized tracks. It retains up to 1,536 samples, halving sample density in place when a flight continues beyond capacity.
 
 **Choose detail by projected size.** The turntable and player can use the coated model. The chase view chooses one of two conservative index subsets according to camera position. A tight box covers ordinary flight and a wider wedge accommodates banking and long booms. Outside both regions the full mesh returns. Nearby AI, distant aircraft and very small silhouettes have separate instanced batches. Turrets and shield modules also share batches. The culler tests visibility before submitting aircraft, debris and particle records.
 
@@ -90,6 +111,6 @@ The sky baker also accepts sector numbers. The occlusion baker unwraps panel cha
 
 ## Persistence and shipping
 
-Normal progress and preferences have separate local storage records. Purchases, rewards, ship choice and completion persist. A battle in progress restarts on refresh. Dev Mode uses a copy of progress. Leaving Dev Mode drops that copy. Import validates the campaign envelope, talent prerequisites, earned points and records before replacing the saved campaign.
+Normal progress and preferences have separate local storage records. Purchases, rewards, ship choice, equipped talents and completion persist. Each of four tiers can equip one purchased talent. A save without a loadout uses the last purchase at each tier. Buying or swapping Linked Wing while docked reassigns existing allied pilots. A battle in progress restarts on refresh. Dev Mode uses a copy of progress. Leaving Dev Mode drops that copy. Import validates the campaign envelope, talent prerequisites, earned points and records before replacing the saved campaign.
 
 `npm run build` emits a static site with relative asset paths. `npm run portable` produces one self-contained HTML file. The portable loader lazily decodes assets from inert data blocks and caches their object URLs for the page lifetime. Its test permits a single document request with browser networking offline. See [packaging](../README.md#packaging) for hosting and file-origin behavior.

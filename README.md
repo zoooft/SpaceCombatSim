@@ -2,13 +2,13 @@
 
 ![Riftwing flight deck with a Meridian strike fighter over Pelagos](docs/screens/title.webp)
 
-Fly from the carrier **ACS Atlas** in a four-mission space battle campaign. Hunt the flagship Harbinger, fight through two linked carriers, cut a path into an orbital fortress and stop the flagship from escaping again.
+Launch from **ACS Atlas** in a four-mission campaign. Hunt a 7.25 km dreadnought, separate two linked carriers, dive into a fortress trench and fight through a total eclipse. Each fleet gets 20 combat slots. Expect roughly five to ten minutes per battle, plus time in the Hangar.
 
 Riftwing is an original Three.js arcade flight game. Its ships, hull layouts, star systems, controls, music and radios were built for this campaign. It runs locally in a WebGL 2 browser. No game server, account or external asset service is needed.
 
 ## Launch
 
-**[Download Riftwing.html](https://github.com/zoooft/SpaceCombatSim/raw/refs/heads/work/release/Riftwing.html)** (29.45 MiB). Save the file and open it in a WebGL 2 browser. The game includes its own music, textures and fonts and works offline.
+**[Download Riftwing.html](https://github.com/zoooft/SpaceCombatSim/raw/refs/heads/work/release/Riftwing.html)** (34.23 MiB). Save the file and open it in a WebGL 2 browser. The game includes its own music, textures and fonts and works offline.
 
 ### Run from source
 
@@ -25,25 +25,39 @@ npm run dev
 - **Flight Controls** has keyboard, controller and touch layouts. Settings include steering mode, sensitivity, assistance, reduced motion, shake, controller vibration, captions, audio levels and graphics quality.
 - **Release builds** can run from a static web host or a single portable HTML file. See [Packaging](#packaging).
 
+## Pick your role
+
+![Compare the four ships against Harbinger’s armor in the sortie briefing](docs/screens/briefing.webp)
+
+Press **I** in the Hangar to compare armor penetration, turn speed and weapon range against each capital ship. Press **V** there for a rotatable 3D view of the fleet. Switch frames for free when you dock.
+
+- **Interceptor**. Hunt Talon aces with **X**. Each kill can call a fleet salvo against armor that your own repeaters barely dent.
+- **Strike Fighter**. Protect Atlas from bombers, then hunt the corvette or pick off flak guns.
+- **Torpedo Bomber**. Lock heavy torpedoes from 2.12 km. Bank out early to avoid striking the hull.
+- **Assault Gunship**. Available from Mission 2. Trade speed and rolls for armor, strafing, a defensive brace and repair pulses. A loss puts this three-slot ship in drydock for 55 seconds.
+
 ## First sortie
 
 ![Bastion flanked by both carriers in the ring plane](docs/screens/carriers.webp)
 
-The first locked target is already a shield generator. Move the mouse to steer and fire at the red shield. When the lock ring fills, use your secondary weapon. On a fighter, follow the green lead pip. A blue **Flank** cue suggests a firing position if the hull blocks a subsystem.
+Start with the Strike Fighter. **Hold Shift without firing** to cruise toward the selected generator. Use your guided missiles when the lock ring fills. Bring the guns in below 1.55 km and aim directly at the generator. Glancing hits on the shield bubble do little. Follow the blue **Flank** cue if the ship blocks your shot.
+
+**Gold seals require the fleet.** Keep allied bombers and Atlas batteries alive. They break the seals on Harbinger’s generators and reactor. Three ordinary fighter kills or one Talon kill earn a salvo. Select a vulnerable mount to direct the strike.
 
 | Action | Keyboard and mouse |
 | --- | --- |
 | Steer | Mouse or arrow keys |
-| Throttle and roll | W / S or scroll wheel, A / D |
+| Throttle and roll or Gunship strafe | W / S or scroll wheel, A / D |
 | Afterburner and brake drift | Shift, Space |
-| Evasive roll and flares | E |
+| Evasive roll and flares or Gunship brace | E when a missile closes |
 | Fire primary and secondary | Left / right mouse button or J / K |
-| Cycle reticle, threat or capital targets | Q or middle click, T, H |
+| Cycle reticle, threat, priority or capital targets | Q or middle click, T, X, H |
 | Class ability and Gunship overcharge | F, R |
 | Order four wingmates | C cycles Focus Fire, Guard Atlas and Free Hunt |
-| Look around | V switches chase and nose views, hold B for rear view |
+| Look around | V switches chase and cockpit views, hold B for rear view |
 | Toggle auto-level | L |
-| Tactical schematics | Hold Tab |
+| Tactical map | Hold Tab. Left click to target, right click to direct your wing. Pick Atlas to defend it. |
+| Briefing, fleet recon and flight recorder | I in the Hangar, V in the briefing, I in the debrief |
 | Repair, rearm or change ship | Fly through the blue Atlas bay or hold G for 1.8 seconds |
 | Pause, mute, frame meter, fullscreen | Esc or P, M, F8, F11 |
 
@@ -73,18 +87,21 @@ Normal progress saves in the browser's local storage. Moving between origins, ch
 ```sh
 npm test
 npm run test:attrition
+ENFORCE=1 npm run test:balance
 npx playwright install chromium
 npm run test:browser
 npm run test:input
+npm run test:flightdeck
 npm run test:campaign
 npm run test:recovery
 npm run test:visibility
 npm run test:soak
 LEVEL=all npm run benchmark
 FLEET_STRESS=1 LEVEL=all npm run benchmark
+ENGAGED=1 LEVEL=all npm run benchmark
 ```
 
-The browser checks start their own server by default. They use a local Chromium executable when available. Set `CHROMIUM` for a custom path or `GAME_URL` to check a running build. An optional `MESA=1` path selects llvmpipe on supported Linux hosts without a GPU.
+The browser checks start their own server by default. They use a local Chromium executable when available. Set `CHROMIUM` for a custom path or `GAME_URL` to check a running build. After `npm run portable`, use `PORTABLE=1` to test the standalone file with networking disabled. An optional `MESA=1` path selects llvmpipe on supported Linux hosts without a GPU.
 
 - [Engineering guide](docs/engineering.md) covers simulation, steering, rendering, asset generation and sound.
 - [Verification notes](docs/verification.md) explain each test, what runs in real time, performance budgets and measured results.
