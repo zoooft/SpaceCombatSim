@@ -7,8 +7,10 @@ const width = Number(process.env.WIDTH || 1280),
 const duration = Number(process.env.BENCH_MS || 12000)
 const warmup = Number(process.env.WARM_MS || 4500)
 const levels = process.env.LEVEL === 'all' ? [1, 2, 3, 4] : [Number(process.env.LEVEL || 1)]
+const stress = process.env.FLEET_STRESS === '1'
 const samples = []
 const number = (value) => Math.round(value * 100) / 100
+const report = stress ? 'artifacts/benchmark-stress.json' : 'artifacts/benchmark.json'
 const args = process.env.UNLIMITED === '1' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []
 await run(
   async ({ page, errors, warnings, snap, press, wait, button, checkCockpit, quality }) => {
@@ -26,11 +28,33 @@ await run(
       assert.equal((await snap()).ship, kind)
       await press('launch')
       await wait('flight')
+      if (stress) {
+        console.log('Synthetic stress test. Destroyed AI slots launch replacements on the same tick.')
+        await page.evaluate(() => {
+          // Only the opt-in test fixture can access game. Keep combat, pilot
+          // cooldowns, heavy reservations and heavy rebuilds intact. Run the
+          // normal animation clock, with no manual rendering or time steps.
+          const b = game.battle
+          const step = b.tick.bind(b)
+          b.tick = () => {
+            step()
+            let pending = false
+            for (const u of b.units) {
+              if (u.active || u.reserved || u.player) continue
+              u.respawn = 0
+              pending = true
+            }
+            if (pending) b.roster.tick(0)
+            b.roster.check()
+          }
+          game.manual = false
+        })
+      } else assert.equal(await page.evaluate(() => typeof window.game), 'undefined')
       const start = await snap()
       const hudPixels = await checkCockpit()
       assert.ok(start.audio.state === 'running' && !start.audio.muted)
       // Coast toward the front line. Keep weapons and the complete HUD live.
-      // No game-state edits, slow motion, pause, or manual frame stepping.
+      // Use the regular animation loop and controller in both modes.
       await page.keyboard.down('KeyS')
       await page.keyboard.down('KeyJ')
       await page.keyboard.down('KeyK')
@@ -66,10 +90,17 @@ await run(
       assert.ok(m.peak.slots <= 40 && m.load.meanSlots <= 40)
       assert.ok(m.peak.projectiles > 0)
       assert.ok(m.frames > 0)
+      if (stress) {
+        assert.equal(m.load.fullFleetFrames, m.frames)
+        assert.equal(m.load.meanSlots, 40)
+        assert.equal(end.page, 'flight')
+        assert.equal(end.battle.phase, 'combat')
+      }
       const seconds = wall * 0.001
       const reported = {
         level,
         kind,
+        sameTickReplacements: stress,
         hudPixels,
         viewport: [width, height],
         wallSeconds: seconds,
@@ -114,21 +145,22 @@ await run(
         },
       ])
       if (!reported.passes)
-        console.warn('Below the 60 Hz pacing target. See artifacts/benchmark.json for the distribution.')
+        console.warn('Below the 60 Hz pacing target. See ' + report + ' for the distribution.')
       if (level !== levels.at(-1)) {
         await page.keyboard.press('KeyP')
         await wait('pause')
         await press('leave')
         await button('home').click()
         await wait('home')
+        if (stress) await page.evaluate(() => (game.manual = true))
       }
     }
-    writeFileSync('artifacts/benchmark.json', JSON.stringify(samples, null, 2) + '\n')
+    writeFileSync(report, JSON.stringify(samples, null, 2) + '\n')
     if (process.env.STRICT_FPS === '1')
       assert.ok(
         samples.every((s) => s.passes),
         'One or more framesets missed the 60 Hz target',
       )
   },
-  { manual: false, width, height, args },
+  { manual: stress, width, height, args },
 )

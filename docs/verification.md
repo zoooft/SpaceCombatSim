@@ -53,6 +53,7 @@ The browser harness records page exceptions, failed HTTP responses, console erro
 ```sh
 LEVEL=all npm run benchmark
 LEVEL=all UNLIMITED=1 npm run benchmark
+LEVEL=all FLEET_STRESS=1 npm run benchmark
 LEVEL=4 QUALITY=high WIDTH=1920 HEIGHT=1080 BENCH_MS=15000 npm run benchmark
 LEVEL=all STRICT_FPS=1 npm run benchmark
 ```
@@ -64,6 +65,12 @@ The benchmark uses the shipped flight loop and mouse/keyboard interface. Each ru
 - **Uncapped** launches Chromium with the frame limit and GPU vsync disabled. It measures available throughput. Its intervals can vary even when average throughput exceeds 60 FPS.
 - **Load** includes deployed slot and projectile averages, peaks and the number of sampled frames at full deployed capacity. Replacement queues remain part of the 20-slot allocation through casualties.
 - **Configuration** accepts `LEVEL=1` through `4` or `all`, `QUALITY=auto`, `performance`, `high` or `ultra`, `WIDTH`, `HEIGHT`, `WARM_MS`, `BENCH_MS` and an optional legal `SHIP`. Copy `artifacts/benchmark.json` between runs to retain multiple captures.
+
+### Sustained 20 versus 20
+
+`FLEET_STRESS=1` is an optional synthetic test. The test harness launches replacements from their bays on the same tick an AI pilot dies. This holds the deployed count at 40 even as pilots are shot down. It keeps the normal flight clock, rendering, player rules, damage, effects, three-slot reservations and separate Gunship rebuild. The GPU must continue to render combat while explosions and fresh launches overlap. Every timed frame must have 40 deployed slots and the pilot must finish the sample in combat. The fixture is confined to a test page and writes `artifacts/benchmark-stress.json`.
+
+Use the default mode to measure the campaign with its actual rebuild and launch delays. That mode also checks for an absent mutable game handle.
 
 ## Public instruments
 
