@@ -1,89 +1,119 @@
 import assert from 'node:assert/strict'
-import {writeFileSync} from 'node:fs'
-import {run} from './harness.mjs'
+import { writeFileSync } from 'node:fs'
+import { run } from './harness.mjs'
 
-const width=Number(process.env.WIDTH||1280),height=Number(process.env.HEIGHT||720)
-const duration=Number(process.env.BENCH_MS||12000)
-const warmup=Number(process.env.WARM_MS||4500)
-const levels=process.env.LEVEL==='all'?[1,2,3,4]:[Number(process.env.LEVEL||1)]
-const samples=[]
-const number=value=>Math.round(value*100)/100
-const args=process.env.UNLIMITED==='1'?['--disable-frame-rate-limit','--disable-gpu-vsync']:[]
-await run(async({page,errors,snap,press,wait,button,checkCockpit})=>{
-  await press('dev')
-  for(const level of levels){
-    const kind=process.env.SHIP||['','strike','gunship','bomber','strike'][level]
-    await press('missions')
-    await press('mission',level)
-    await wait('hangar')
-    await press('craft',kind)
-    assert.equal((await snap()).ship,kind)
-    await press('launch')
-    await wait('flight')
-    const start=await snap()
-    const hudPixels=await checkCockpit()
-    assert.ok(start.audio.state==='running'&&!start.audio.muted)
-    // Coast toward the front line. Keep weapons and the complete HUD live.
-    // No game-state edits, slow motion, pause, or manual frame stepping.
-    await page.keyboard.down('KeyS')
-    await page.keyboard.down('KeyJ')
-    await page.keyboard.down('KeyK')
-    await page.waitForTimeout(550)
-    await page.keyboard.up('KeyS')
-    await page.waitForTimeout(Math.min(1740,Math.max(100,warmup-550)))
-    // Keep the dreadnought's jump cinematic outside the timing sample.
-    if(level===1)await page.keyboard.up('KeyK')
-    await page.waitForTimeout(Math.max(0,warmup-2290))
-    const before=await snap()
-    assert.equal(before.page,'flight')
-    const cold=await page.evaluate(()=>riftwing.metrics())
-    await page.evaluate(()=>riftwing.resetMetrics())
-    const startTime=performance.now()
-    await page.waitForTimeout(Math.round(duration*.4))
-    if(level!==1)await page.keyboard.press('KeyF')
-    else await page.keyboard.press('KeyT')
-    if(kind==='gunship')await page.keyboard.press('KeyR')
-    await page.waitForTimeout(Math.round(duration*.6))
-    const wall=performance.now()-startTime
-    const m=await page.evaluate(()=>riftwing.metrics())
-    const end=await snap()
-    await page.keyboard.up('KeyJ')
-    await page.keyboard.up('KeyK')
-    const check=await page.evaluate(()=>riftwing.check())
-    assert.deepEqual(errors,[])
-    assert.deepEqual(check,{contextLost:false,slotsValid:true,webglError:0})
-    assert.equal(start.battle.team[0].slots+start.battle.team[1].slots,40)
-    assert.ok(m.peak.projectiles>0)
-    assert.ok(m.frames>0)
-    const seconds=wall*.001
-    const reported={
-      level,kind,hudPixels,viewport:[width,height],wallSeconds:seconds,adapter:end.device.gpu,
-      software:end.device.software,vsync:args.length===0,
-      startResolution:[before.device.width,before.device.height],
-      endResolution:[end.device.width,end.device.height],
-      quality:end.device.quality,activeSlots:Math.max(cold.peak.slots,m.peak.slots),
-      audioCues:end.audio.total-before.audio.total,phases:[before.battle.phase,end.battle.phase],
-      cold,measured:m,coverage:m.milliseconds/wall,
-      passes:m.fps>=59&&m.intervalMs.p95<=18.5&&m.milliseconds/wall>=.95,
+const width = Number(process.env.WIDTH || 1280),
+  height = Number(process.env.HEIGHT || 720)
+const duration = Number(process.env.BENCH_MS || 12000)
+const warmup = Number(process.env.WARM_MS || 4500)
+const levels = process.env.LEVEL === 'all' ? [1, 2, 3, 4] : [Number(process.env.LEVEL || 1)]
+const samples = []
+const number = (value) => Math.round(value * 100) / 100
+const args = process.env.UNLIMITED === '1' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []
+await run(
+  async ({ page, errors, snap, press, wait, button, checkCockpit }) => {
+    await press('dev')
+    for (const level of levels) {
+      const kind = process.env.SHIP || ['', 'strike', 'gunship', 'bomber', 'strike'][level]
+      await press('missions')
+      await press('mission', level)
+      await wait('hangar')
+      await press('craft', kind)
+      assert.equal((await snap()).ship, kind)
+      await press('launch')
+      await wait('flight')
+      const start = await snap()
+      const hudPixels = await checkCockpit()
+      assert.ok(start.audio.state === 'running' && !start.audio.muted)
+      // Coast toward the front line. Keep weapons and the complete HUD live.
+      // No game-state edits, slow motion, pause, or manual frame stepping.
+      await page.keyboard.down('KeyS')
+      await page.keyboard.down('KeyJ')
+      await page.keyboard.down('KeyK')
+      await page.waitForTimeout(550)
+      await page.keyboard.up('KeyS')
+      await page.waitForTimeout(Math.min(1740, Math.max(100, warmup - 550)))
+      // Keep the dreadnought's jump cinematic outside the timing sample.
+      if (level === 1) await page.keyboard.up('KeyK')
+      await page.waitForTimeout(Math.max(0, warmup - 2290))
+      const before = await snap()
+      assert.equal(before.page, 'flight')
+      const cold = await page.evaluate(() => riftwing.metrics())
+      await page.evaluate(() => riftwing.resetMetrics())
+      const startTime = performance.now()
+      await page.waitForTimeout(Math.round(duration * 0.4))
+      if (level !== 1) await page.keyboard.press('KeyF')
+      else await page.keyboard.press('KeyT')
+      if (kind === 'gunship') await page.keyboard.press('KeyR')
+      await page.waitForTimeout(Math.round(duration * 0.6))
+      const wall = performance.now() - startTime
+      const m = await page.evaluate(() => riftwing.metrics())
+      const end = await snap()
+      await page.keyboard.up('KeyJ')
+      await page.keyboard.up('KeyK')
+      const check = await page.evaluate(() => riftwing.check())
+      assert.deepEqual(errors, [])
+      assert.deepEqual(check, { contextLost: false, slotsValid: true, webglError: 0 })
+      assert.equal(start.battle.team[0].slots + start.battle.team[1].slots, 40)
+      assert.ok(m.peak.projectiles > 0)
+      assert.ok(m.frames > 0)
+      const seconds = wall * 0.001
+      const reported = {
+        level,
+        kind,
+        hudPixels,
+        viewport: [width, height],
+        wallSeconds: seconds,
+        adapter: end.device.gpu,
+        software: end.device.software,
+        vsync: args.length === 0,
+        startResolution: [before.device.width, before.device.height],
+        endResolution: [end.device.width, end.device.height],
+        quality: end.device.quality,
+        activeSlots: Math.max(cold.peak.slots, m.peak.slots),
+        audioCues: end.audio.total - before.audio.total,
+        phases: [before.battle.phase, end.battle.phase],
+        cold,
+        measured: m,
+        coverage: m.milliseconds / wall,
+        passes: m.fps >= 59 && m.intervalMs.p95 <= 18.5 && m.milliseconds / wall >= 0.95,
+      }
+      samples.push(reported)
+      console.log(reported.adapter)
+      console.table([
+        {
+          mission: level,
+          ship: kind,
+          frames: m.frames,
+          seconds: number(m.milliseconds * 0.001),
+          fps: number(m.fps),
+          'p50 ms': number(m.intervalMs.median),
+          'p95 ms': number(m.intervalMs.p95),
+          'p99 ms': number(m.intervalMs.p99),
+          'p95 CPU': number(m.cpuMs.p95),
+          'peak slots': reported.activeSlots,
+          'peak shots': m.peak.projectiles,
+          draws: m.peak.calls,
+          viewport: width + '×' + height,
+          render: reported.endResolution.join('×'),
+        },
+      ])
+      if (!reported.passes)
+        console.warn('Below the 60 Hz pacing target. See artifacts/benchmark.json for the distribution.')
+      if (level !== levels.at(-1)) {
+        await page.keyboard.press('KeyP')
+        await wait('pause')
+        await press('leave')
+        await button('home').click()
+        await wait('home')
+      }
     }
-    samples.push(reported)
-    console.log(reported.adapter)
-    console.table([{
-      mission:level,ship:kind,frames:m.frames,seconds:number(m.milliseconds*.001),
-      fps:number(m.fps),'p50 ms':number(m.intervalMs.median),'p95 ms':number(m.intervalMs.p95),
-      'p99 ms':number(m.intervalMs.p99),'p95 CPU':number(m.cpuMs.p95),
-      'peak slots':reported.activeSlots,'peak shots':m.peak.projectiles,'draws':m.peak.calls,
-      viewport:width+'×'+height,render:reported.endResolution.join('×'),
-    }])
-    if(!reported.passes)console.warn('Below the 60 Hz pacing target. See artifacts/benchmark.json for the distribution.')
-    if(level!==levels.at(-1)){
-      await page.keyboard.press('KeyP')
-      await wait('pause')
-      await press('leave')
-      await button('home').click()
-      await wait('home')
-    }
-  }
-  writeFileSync('artifacts/benchmark.json',JSON.stringify(samples,null,2)+'\n')
-  if(process.env.STRICT_FPS==='1')assert.ok(samples.every(s=>s.passes),'One or more framesets missed the 60 Hz target')
-},{manual:false,width,height,args})
+    writeFileSync('artifacts/benchmark.json', JSON.stringify(samples, null, 2) + '\n')
+    if (process.env.STRICT_FPS === '1')
+      assert.ok(
+        samples.every((s) => s.passes),
+        'One or more framesets missed the 60 Hz target',
+      )
+  },
+  { manual: false, width, height, args },
+)

@@ -1,294 +1,1097 @@
 /* Shared flight-deck instruments */
 .page {
-  --pad:clamp(24px,4.66vw,148px);
-  --y:4.3vh;
-  --u:min(1vh,.701vw);
-  --ui:clamp(14px,2.18*var(--u),34px);
-  --space:clamp(12px,1.8*var(--u),24px);
-  font-size:var(--ui);
-  background:linear-gradient(90deg,#040b16ed,#040c18d9 39%,#03091583),linear-gradient(0deg,#030915de,transparent);
-  overflow:hidden;
+  --pad: clamp(24px, 4.66vw, 148px);
+  --y: 4.3vh;
+  --u: min(1vh, 0.701vw);
+  --ui: clamp(14px, 2.18 * var(--u), 34px);
+  --space: clamp(12px, 1.8 * var(--u), 24px);
+  font-size: var(--ui);
+  background:
+    linear-gradient(90deg, #040b16ed, #040c18d9 39%, #03091583), linear-gradient(0deg, #030915de, transparent);
+  overflow: hidden;
 }
-.spacer {flex:1 1 auto}
-.page :is(h1,h2,h3) {text-transform:uppercase}
-.page h1,.page h2,.action,.mast strong,.skill-route,.choice strong,.weapons strong {
-  font-family:var(--title);font-weight:600;text-transform:uppercase;letter-spacing:.052em;line-height:1
+.spacer {
+  flex: 1 1 auto;
 }
-.page h1 {font-size:clamp(27px,5.04*var(--u),94px);font-weight:700;letter-spacing:.018em}
+.page :is(h1, h2, h3) {
+  text-transform: uppercase;
+}
+.page h1,
+.page h2,
+.action,
+.mast strong,
+.skill-route,
+.choice strong,
+.weapons strong {
+  font-family: var(--title);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.052em;
+  line-height: 1;
+}
+.page h1 {
+  font-size: clamp(27px, 5.04 * var(--u), 94px);
+  font-weight: 700;
+  letter-spacing: 0.018em;
+}
 .mast {
-  position:absolute;top:var(--y);left:var(--pad);right:var(--pad);
-  display:flex;gap:.72em;align-items:center;height:5.33vh;
-  color:var(--pale);z-index:6
+  position: absolute;
+  top: var(--y);
+  left: var(--pad);
+  right: var(--pad);
+  display: flex;
+  gap: 0.72em;
+  align-items: center;
+  height: 5.33vh;
+  color: var(--pale);
+  z-index: 6;
 }
-.mast:after {content:'';position:absolute;left:0;right:0;height:1px;bottom:-1.7vh;
-  background:linear-gradient(90deg,var(--line),#bedfff12 56%,var(--line));pointer-events:none}
-.mast .tool {font-size:calc(.916*var(--ui));height:2.4em;width:2.4em;background:#06102099}
-.mast-dash {height:1.27em;width:1px;background:var(--line);margin:0 .54em}
-.mast .emblem {color:var(--orange);width:1.79em}
-.mast strong {color:white;font-size:1.48em;letter-spacing:.085em}
-.mast .micro {margin-left:1.07em;color:var(--steel)}
+.mast:after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  bottom: -1.7vh;
+  background: linear-gradient(90deg, var(--line), #bedfff12 56%, var(--line));
+  pointer-events: none;
+}
+.mast .tool {
+  font-size: calc(0.916 * var(--ui));
+  height: 2.4em;
+  width: 2.4em;
+  background: #06102099;
+}
+.mast-dash {
+  height: 1.27em;
+  width: 1px;
+  background: var(--line);
+  margin: 0 0.54em;
+}
+.mast .emblem {
+  color: var(--orange);
+  width: 1.79em;
+}
+.mast strong {
+  color: white;
+  font-size: 1.48em;
+  letter-spacing: 0.085em;
+}
+.mast .micro {
+  margin-left: 1.07em;
+  color: var(--steel);
+}
 .dev-flag {
-  text-transform:uppercase;color:var(--orange);letter-spacing:.15em;
-  font:500 .6em/1.5 var(--mono);padding:.13em .45em;border:1px solid #ff914853
+  text-transform: uppercase;
+  color: var(--orange);
+  letter-spacing: 0.15em;
+  font: 500 0.6em/1.5 var(--mono);
+  padding: 0.13em 0.45em;
+  border: 1px solid #ff914853;
 }
 .actions {
-  height:7.06vh;display:flex;gap:1em;align-items:center;
-  position:absolute;bottom:var(--y);left:var(--pad);right:var(--pad);z-index:4
+  height: 7.06vh;
+  display: flex;
+  gap: 1em;
+  align-items: center;
+  position: absolute;
+  bottom: var(--y);
+  left: var(--pad);
+  right: var(--pad);
+  z-index: 4;
 }
-.actions:before {content:'';position:absolute;left:0;right:0;height:1px;top:-1.83vh;
-  background:linear-gradient(to right,var(--line),#bfe3ff19 37%,var(--line))}
-.actions .micro,.legends {color:var(--steel)}
-.legends,.legend {display:flex;align-items:center;gap:1.66em}
-.legend {gap:.68em}
-.legend kbd+kbd {margin-left:-.49em}
+.actions:before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  top: -1.83vh;
+  background: linear-gradient(to right, var(--line), #bfe3ff19 37%, var(--line));
+}
+.actions .micro,
+.legends {
+  color: var(--steel);
+}
+.legends,
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 1.66em;
+}
+.legend {
+  gap: 0.68em;
+}
+.legend kbd + kbd {
+  margin-left: -0.49em;
+}
 .action {
-  height:100%;min-height:38px;min-width:9em;padding:0 1.56em 0 1.07em;
-  font-size:1.26em;font-weight:700;gap:.76em;letter-spacing:.1em;transition:color .17s,background-color .17s,border-color .17s,filter .17s
+  height: 100%;
+  min-height: 38px;
+  min-width: 9em;
+  padding: 0 1.56em 0 1.07em;
+  font-size: 1.26em;
+  font-weight: 700;
+  gap: 0.76em;
+  letter-spacing: 0.1em;
+  transition:
+    color 0.17s,
+    background-color 0.17s,
+    border-color 0.17s,
+    filter 0.17s;
 }
-.action kbd {font:500 .52em/1.2 var(--mono);padding:.24em .57em}
-.action.primary kbd {border-color:#16080966;color:#241203}
-.action .ico {width:1.04em;height:1.04em}
-.action:disabled,.action.primary:disabled {cursor:not-allowed;filter:grayscale(.76);opacity:.61}
-.action.primary:focus-visible {box-shadow:inset 0 0 0 3px white}
-.outline {font-weight:600;color:var(--pale);background:#0e1b2b9e;border:1px solid var(--line)}
-.outline:hover {border-color:var(--cyan);color:white;background:#122d42}
-.page .overline {color:var(--orange);display:flex;align-items:center;gap:1.13em;font-size:clamp(10px,1.45*var(--u),22px);letter-spacing:.186em}
-.overline:before {content:'';display:inline-block;width:1.83em;height:4px;background:currentColor;transform:skew(-26deg)}
-.page p {line-height:1.53;font-size:clamp(13px,1.81*var(--u),30px);color:var(--pale)}
-.page .bar-title {display:flex;align-items:center;gap:1.21em;color:var(--steel);font-weight:500}
-.page .bar-title .rule {opacity:.65}
-.chunks {display:flex;gap:2px;flex:1;height:.68em}
-.chunks b {display:block;flex:1;background:#53677e73;transform:skew(-11deg)}
-.chunks .active {background:currentColor}
+.action kbd {
+  font: 500 0.52em/1.2 var(--mono);
+  padding: 0.24em 0.57em;
+}
+.action.primary kbd {
+  border-color: #16080966;
+  color: #241203;
+}
+.action .ico {
+  width: 1.04em;
+  height: 1.04em;
+}
+.action:disabled,
+.action.primary:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.76);
+  opacity: 0.61;
+}
+.action.primary:focus-visible {
+  box-shadow: inset 0 0 0 3px white;
+}
+.outline {
+  font-weight: 600;
+  color: var(--pale);
+  background: #0e1b2b9e;
+  border: 1px solid var(--line);
+}
+.outline:hover {
+  border-color: var(--cyan);
+  color: white;
+  background: #122d42;
+}
+.page .overline {
+  color: var(--orange);
+  display: flex;
+  align-items: center;
+  gap: 1.13em;
+  font-size: clamp(10px, 1.45 * var(--u), 22px);
+  letter-spacing: 0.186em;
+}
+.overline:before {
+  content: '';
+  display: inline-block;
+  width: 1.83em;
+  height: 4px;
+  background: currentColor;
+  transform: skew(-26deg);
+}
+.page p {
+  line-height: 1.53;
+  font-size: clamp(13px, 1.81 * var(--u), 30px);
+  color: var(--pale);
+}
+.page .bar-title {
+  display: flex;
+  align-items: center;
+  gap: 1.21em;
+  color: var(--steel);
+  font-weight: 500;
+}
+.page .bar-title .rule {
+  opacity: 0.65;
+}
+.chunks {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+  height: 0.68em;
+}
+.chunks b {
+  display: block;
+  flex: 1;
+  background: #53677e73;
+  transform: skew(-11deg);
+}
+.chunks .active {
+  background: currentColor;
+}
 
 /* Atlas hangar */
 .flight-deck {
-  --left:min(27.9vw,53vh);
-  --inset:calc(var(--left) + var(--pad) + 5.1vw);
-  background:linear-gradient(90deg,#040a13f0,#030a15dc calc(var(--left) - 10vw),#030a15c2 var(--left),transparent var(--inset)),
-    linear-gradient(0deg,#020912 0%,#010711f7 11.5%,#040b18db 20%,#030b1873 29%,transparent 37%,transparent 61%,#030a1594 77%,#030817ef 95%),
-    linear-gradient(270deg,#020816a1,transparent 31%)
+  --left: min(27.9vw, 53vh);
+  --inset: calc(var(--left) + var(--pad) + 5.1vw);
+  background:
+    linear-gradient(
+      90deg,
+      #040a13f0,
+      #030a15dc calc(var(--left) - 10vw),
+      #030a15c2 var(--left),
+      transparent var(--inset)
+    ),
+    linear-gradient(
+      0deg,
+      #020912 0%,
+      #010711f7 11.5%,
+      #040b18db 20%,
+      #030b1873 29%,
+      transparent 37%,
+      transparent 61%,
+      #030a1594 77%,
+      #030817ef 95%
+    ),
+    linear-gradient(270deg, #020816a1, transparent 31%);
 }
-.flight-deck #orbit-glass {position:absolute;left:calc(var(--pad) + var(--left));right:0;top:11.5%;bottom:28%;cursor:grab;touch-action:none}
-.flight-deck #orbit-glass:active {cursor:grabbing}
+.flight-deck #orbit-glass {
+  position: absolute;
+  left: calc(var(--pad) + var(--left));
+  right: 0;
+  top: 11.5%;
+  bottom: 28%;
+  cursor: grab;
+  touch-action: none;
+}
+.flight-deck #orbit-glass:active {
+  cursor: grabbing;
+}
 .skill-route {
-  gap:.67em;padding:0 1em;height:2.2em;font-size:1em;
-  letter-spacing:.134em;color:var(--paper);
-  border:1px solid #729bc66b;background:#0c182baf;transition:.18s
+  gap: 0.67em;
+  padding: 0 1em;
+  height: 2.2em;
+  font-size: 1em;
+  letter-spacing: 0.134em;
+  color: var(--paper);
+  border: 1px solid #729bc66b;
+  background: #0c182baf;
+  transition: 0.18s;
 }
-.skill-route .ico {color:var(--cyan)}
-.skill-route:hover {border-color:var(--cyan);background:#102439}
-.skill-route .micro {color:var(--hot);padding-left:1.1em;margin:0;border-left:1px solid var(--line)}
-.flight-deck .brief {position:absolute;top:15.23vh;left:var(--pad);width:calc(var(--left) + 2vw);pointer-events:none}
-.brief h1 {margin-top:.22em;font-size:clamp(24px,min(4.6vh,2.86vw),80px);line-height:1.03;letter-spacing:.022em}
-.brief p {margin-top:.76em;max-width:var(--left);text-shadow:0 1px 5px #000}
-.roster {position:absolute;left:var(--pad);top:35vh;width:var(--left)}
-#airframes {display:grid;gap:.83vh;margin-top:1.35vh}
+.skill-route .ico {
+  color: var(--cyan);
+}
+.skill-route:hover {
+  border-color: var(--cyan);
+  background: #102439;
+}
+.skill-route .micro {
+  color: var(--hot);
+  padding-left: 1.1em;
+  margin: 0;
+  border-left: 1px solid var(--line);
+}
+.flight-deck .brief {
+  position: absolute;
+  top: 15.23vh;
+  left: var(--pad);
+  width: calc(var(--left) + 2vw);
+  pointer-events: none;
+}
+.brief h1 {
+  margin-top: 0.22em;
+  font-size: clamp(24px, min(4.6vh, 2.86vw), 80px);
+  line-height: 1.03;
+  letter-spacing: 0.022em;
+}
+.brief p {
+  margin-top: 0.76em;
+  max-width: var(--left);
+  text-shadow: 0 1px 5px #000;
+}
+.roster {
+  position: absolute;
+  left: var(--pad);
+  top: 35vh;
+  width: var(--left);
+}
+#airframes {
+  display: grid;
+  gap: 0.83vh;
+  margin-top: 1.35vh;
+}
 .choice {
-  gap:.92em;height:7.54vh;padding:0 1.06em 0 .87em;border-left:2px solid #5f7994;
-  background:linear-gradient(90deg,#213346c9,#0c192aa8);color:#aec5df;
-  text-align:left;justify-content:flex-start;transition:background .16s;
+  gap: 0.92em;
+  height: 7.54vh;
+  padding: 0 1.06em 0 0.87em;
+  border-left: 2px solid #5f7994;
+  background: linear-gradient(90deg, #213346c9, #0c192aa8);
+  color: #aec5df;
+  text-align: left;
+  justify-content: flex-start;
+  transition: background 0.16s;
 }
-.choice:hover {color:white;border-color:#c3e1ff;background-color:#183e61}
-.choice.selected,.choice.selected:hover {background:linear-gradient(90deg,#d7571e78,#91412171 73%,#ff742530);color:#ff8a4b;border-color:var(--orange)}
-.choice.selected:before {content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 1px #fd864a75}
-.choice .profile-mark {width:min(4.1vw,6.8vh);flex:none;filter:drop-shadow(0 2px 2px #040916cf)}
-.choice-main {display:grid;gap:.32em;flex:1}
-.choice strong {letter-spacing:.057em;font-size:clamp(15px,2.51*var(--u),40px);color:var(--paper)}
-.choice .micro {font-size:clamp(9px,1.21*var(--u),19px);color:#9aafc7}
-.choice.selected .micro {color:#ffb98f}
-.choice .ico {width:1em}
-.choice kbd {font:500 .65em/1.25 var(--mono);opacity:.65;color:inherit}
-.choice:disabled {cursor:default;background:#0c1523b8;color:#6f859c;border-left-color:#293b4e}
-.choice:disabled strong {color:#8297ad}
-.choice:disabled .micro {color:#8797ab}
-.choice .unlock {color:#151618;background:var(--orange);padding:.22em .47em}
-.choice.selected .unlock {color:#140e09;background:#ffa96f}
-#nameplate {position:absolute;top:15.18vh;left:var(--inset);pointer-events:none;width:38%;text-shadow:0 1px 8px #010612,0 1px 3px #01060c}
-.callsign .micro {color:var(--cyan);letter-spacing:.194em}
-.callsign h2 {letter-spacing:.064em;margin-top:.19em;font-size:clamp(30px,4.31*var(--u),74px)}
-.callsign .description {font-size:clamp(12px,1.66*var(--u),27px);line-height:1.42;color:#cfdded;max-width:27em;margin-top:.5em}
-.callsign .commissioned {display:inline-block;margin-top:.7em;padding:.17em .55em;border:1px solid #ff9253;color:#ffc299;background:#451907a6}
-#specs {position:absolute;top:15.1%;right:var(--pad);pointer-events:none;text-shadow:0 1px 4px #01050b}
-.specs {display:flex;gap:1.56em;list-style:none}
-.specs .stat {display:grid;grid-template-columns:auto 1fr;align-items:start;gap:.39em;width:5.11em}
-.stat .ico {color:#99b5cb;width:.97em;height:.97em;margin-top:.18em}
-.stat strong {display:block;font:600 1.24em/1 var(--title);letter-spacing:.046em}
-.stat small {font:500 .53em var(--mono);color:var(--pale)}
-.stat .micro {font-size:clamp(9px,1.09*var(--u),17px);color:#b2c5de}
-.stat .chunks {grid-column:span 2;height:.205em;color:var(--cyan);gap:2px}
-.inspect {position:absolute;right:var(--pad);bottom:30.1vh;display:flex;gap:.6em;align-items:center;pointer-events:none;text-shadow:0 1px 4px #000;color:#d1e7f7}
-.deployment-belt {position:absolute;bottom:16.4vh;left:var(--pad);right:var(--pad);display:grid;grid-template-columns:var(--left) 1fr;gap:5.1vw}
-#strength {display:grid;margin-top:1.42vh;gap:1.01vh}
-.fleet-line {display:flex;align-items:center;gap:1.24em;color:var(--cyan);font:500 .72em/1.16 var(--mono)}
-.fleet-line .micro {width:5.1em;font-size:.9em}
-.fleet-line.hostile {color:#ff7976}
-.fleet-line>b {font-weight:500;width:4.42em;white-space:nowrap;text-align:right;color:#d8e2f0}
-.fleet-line .chunks b:nth-child(5n+1):not(:first-child) {margin-left:2px}
-#systems {align-self:stretch;display:flex;align-items:center;position:relative;padding-top:1.81vh}
-.loadout-title {position:absolute;left:0;top:0;color:var(--steel);width:100%;display:flex;align-items:center;gap:1em}
-.loadout-title:after{content:'';background:var(--line);opacity:.44;flex:1;height:1px}
-.weapons {list-style:none;width:100%;display:flex;justify-content:space-between;gap:1em;margin-top:1.13vh}
-.weapons li {display:flex;align-items:center;gap:.91em}
-.weapons .ico {color:#8dccff;width:1.54em;height:1.54em}
-.weapons .micro {color:#a7bed6;display:block;font-size:clamp(9px,1.23*var(--u),19px)}
-.weapons strong {font-size:clamp(14px,2.38*var(--u),38px);font-weight:600;display:block;margin-top:.25em}
-.launch {min-width:min(32vh,33vw)}
-.actions .launch-state {color:var(--hot);margin-right:.96em}
-.mast .battle-live {color:#ffae76;display:flex;gap:.8em;align-items:center}
-.battle-live i {width:6px;height:6px;border-radius:50%;background:var(--orange);box-shadow:0 0 8px var(--orange)}
-@media(min-aspect-ratio:109/100) and (max-aspect-ratio:145/100) {
-  .flight-deck {--left:31vw;--inset:40vw}
-  .roster {top:34vh}
-  .brief h1 {font-size:3.02vw}
-  .page p {font-size:1.39vw}
-  .specs {gap:.94em}
-  .specs .stat {width:4.2em}
-  .weapons .ico {display:none}
-  .callsign .description {max-width:22em}
-  .flight-deck #nameplate {width:30%}
-  .mast .dock-title {display:none}
-  .choice {gap:.77em}
+.choice:hover {
+  color: white;
+  border-color: #c3e1ff;
+  background-color: #183e61;
 }
-
-
-@media (max-aspect-ratio:109/100) {
-  .page {--pad:4.5vw;--y:2.4vh;--ui:clamp(13px,min(3.65vw,2.31vh),23px);--u:min(1.36vw,1vh)}
-  .mast {height:5vh;gap:2.3vw}
-  .mast:after {bottom:-1vh}
-  .mast .dock-title,.mast .mast-dash,.mast .dev-flag,.mast .battle-live,.mast .emblem {display:none}
-  .mast .tool {width:2.12em;height:2.12em}
-  .mast strong {font-size:1.23em}
-  .skill-route {font-size:1em;padding:0 .68em;gap:.51em}
-  .skill-route .micro {padding-left:.53em;font-size:clamp(8px,2.35vw,15px)}
-  .actions {bottom:2.5vh;height:6.5vh;gap:.6em}
-  .actions:before {top:-1.2vh}
-  .actions kbd,.legends {display:none}
-  .action {font-size:1.16em;min-width:6.72em;gap:.6em}
+.choice.selected,
+.choice.selected:hover {
+  background: linear-gradient(90deg, #d7571e78, #91412171 73%, #ff742530);
+  color: #ff8a4b;
+  border-color: var(--orange);
+}
+.choice.selected:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px #fd864a75;
+}
+.choice .profile-mark {
+  width: min(4.1vw, 6.8vh);
+  flex: none;
+  filter: drop-shadow(0 2px 2px #040916cf);
+}
+.choice-main {
+  display: grid;
+  gap: 0.32em;
+  flex: 1;
+}
+.choice strong {
+  letter-spacing: 0.057em;
+  font-size: clamp(15px, 2.51 * var(--u), 40px);
+  color: var(--paper);
+}
+.choice .micro {
+  font-size: clamp(9px, 1.21 * var(--u), 19px);
+  color: #9aafc7;
+}
+.choice.selected .micro {
+  color: #ffb98f;
+}
+.choice .ico {
+  width: 1em;
+}
+.choice kbd {
+  font: 500 0.65em/1.25 var(--mono);
+  opacity: 0.65;
+  color: inherit;
+}
+.choice:disabled {
+  cursor: default;
+  background: #0c1523b8;
+  color: #6f859c;
+  border-left-color: #293b4e;
+}
+.choice:disabled strong {
+  color: #8297ad;
+}
+.choice:disabled .micro {
+  color: #8797ab;
+}
+.choice .unlock {
+  color: #151618;
+  background: var(--orange);
+  padding: 0.22em 0.47em;
+}
+.choice.selected .unlock {
+  color: #140e09;
+  background: #ffa96f;
+}
+#nameplate {
+  position: absolute;
+  top: 15.18vh;
+  left: var(--inset);
+  pointer-events: none;
+  width: 38%;
+  text-shadow:
+    0 1px 8px #010612,
+    0 1px 3px #01060c;
+}
+.callsign .micro {
+  color: var(--cyan);
+  letter-spacing: 0.194em;
+}
+.callsign h2 {
+  letter-spacing: 0.064em;
+  margin-top: 0.19em;
+  font-size: clamp(30px, 4.31 * var(--u), 74px);
+}
+.callsign .description {
+  font-size: clamp(12px, 1.66 * var(--u), 27px);
+  line-height: 1.42;
+  color: #cfdded;
+  max-width: 27em;
+  margin-top: 0.5em;
+}
+.callsign .commissioned {
+  display: inline-block;
+  margin-top: 0.7em;
+  padding: 0.17em 0.55em;
+  border: 1px solid #ff9253;
+  color: #ffc299;
+  background: #451907a6;
+}
+#specs {
+  position: absolute;
+  top: 15.1%;
+  right: var(--pad);
+  pointer-events: none;
+  text-shadow: 0 1px 4px #01050b;
+}
+.specs {
+  display: flex;
+  gap: 1.56em;
+  list-style: none;
+}
+.specs .stat {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 0.39em;
+  width: 5.11em;
+}
+.stat .ico {
+  color: #99b5cb;
+  width: 0.97em;
+  height: 0.97em;
+  margin-top: 0.18em;
+}
+.stat strong {
+  display: block;
+  font: 600 1.24em/1 var(--title);
+  letter-spacing: 0.046em;
+}
+.stat small {
+  font: 500 0.53em var(--mono);
+  color: var(--pale);
+}
+.stat .micro {
+  font-size: clamp(9px, 1.09 * var(--u), 17px);
+  color: #b2c5de;
+}
+.stat .chunks {
+  grid-column: span 2;
+  height: 0.205em;
+  color: var(--cyan);
+  gap: 2px;
+}
+.inspect {
+  position: absolute;
+  right: var(--pad);
+  bottom: 30.1vh;
+  display: flex;
+  gap: 0.6em;
+  align-items: center;
+  pointer-events: none;
+  text-shadow: 0 1px 4px #000;
+  color: #d1e7f7;
+}
+.deployment-belt {
+  position: absolute;
+  bottom: 16.4vh;
+  left: var(--pad);
+  right: var(--pad);
+  display: grid;
+  grid-template-columns: var(--left) 1fr;
+  gap: 5.1vw;
+}
+#strength {
+  display: grid;
+  margin-top: 1.42vh;
+  gap: 1.01vh;
+}
+.fleet-line {
+  display: flex;
+  align-items: center;
+  gap: 1.24em;
+  color: var(--cyan);
+  font: 500 0.72em/1.16 var(--mono);
+}
+.fleet-line .micro {
+  width: 5.1em;
+  font-size: 0.9em;
+}
+.fleet-line.hostile {
+  color: #ff7976;
+}
+.fleet-line > b {
+  font-weight: 500;
+  width: 4.42em;
+  white-space: nowrap;
+  text-align: right;
+  color: #d8e2f0;
+}
+.fleet-line .chunks b:nth-child(5n + 1):not(:first-child) {
+  margin-left: 2px;
+}
+#systems {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  position: relative;
+  padding-top: 1.81vh;
+}
+.loadout-title {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--steel);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+.loadout-title:after {
+  content: '';
+  background: var(--line);
+  opacity: 0.44;
+  flex: 1;
+  height: 1px;
+}
+.weapons {
+  list-style: none;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  margin-top: 1.13vh;
+}
+.weapons li {
+  display: flex;
+  align-items: center;
+  gap: 0.91em;
+}
+.weapons .ico {
+  color: #8dccff;
+  width: 1.54em;
+  height: 1.54em;
+}
+.weapons .micro {
+  color: #a7bed6;
+  display: block;
+  font-size: clamp(9px, 1.23 * var(--u), 19px);
+}
+.weapons strong {
+  font-size: clamp(14px, 2.38 * var(--u), 38px);
+  font-weight: 600;
+  display: block;
+  margin-top: 0.25em;
+}
+.launch {
+  min-width: min(32vh, 33vw);
+}
+.actions .launch-state {
+  color: var(--hot);
+  margin-right: 0.96em;
+}
+.mast .battle-live {
+  color: #ffae76;
+  display: flex;
+  gap: 0.8em;
+  align-items: center;
+}
+.battle-live i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--orange);
+  box-shadow: 0 0 8px var(--orange);
+}
+@media (min-aspect-ratio: 109/100) and (max-aspect-ratio: 145/100) {
   .flight-deck {
-    background:linear-gradient(0deg,#020a13 0%,#05101af8 34%,#041020ce 55%,#03101d9c 58%,transparent 62%,transparent 76%,#040c18e6 85%,#020915 100%);
-    --left:100%
+    --left: 31vw;
+    --inset: 40vw;
   }
-  .flight-deck .brief {top:10.2vh;width:calc(100% - 2*var(--pad))}
-  .brief .overline {font-size:clamp(9px,1.15vh,15px);display:inline-flex;float:right;margin:.58em 0 0 1em}
-  .brief .overline:before {display:none}
-  .brief h1 {font-size:clamp(19px,3.1vh,38px);margin:0;line-height:1}
-  .brief p {font-size:clamp(11px,1.49vh,21px);margin-top:.53em;line-height:1.34}
-  .flight-deck #orbit-glass {inset:17vh 0 56vh}
-  .inspect {top:35.9vh;bottom:auto;right:var(--pad);font-size:clamp(8px,1.02vh,13px)}
-  #nameplate {top:40.04vh;left:var(--pad);width:44%}
-  .callsign .micro {font-size:clamp(8px,1.12vh,13px);letter-spacing:.082em}
-  .callsign h2 {font-size:clamp(20px,3.14vh,36px)}
-  .callsign .description,.callsign .commissioned {display:none}
-  #specs {right:var(--pad);top:40.35vh}
-  .specs {gap:2vw}
-  .specs .stat {display:block;width:13.31vw}
-  .specs .chunks {display:flex;gap:1px;height:2px;margin-top:3px}
-  .stat strong {font-size:1.21em}
-  .stat .micro {font-size:.62em;letter-spacing:.09em}
-  .stat .ico {display:none}
-  .roster {top:47.83vh;width:calc(100% - 2*var(--pad))}
-  .roster h3 {display:none}
-  #airframes {margin:0;grid-template-columns:1fr 1fr;gap:1vh 2vw}
-  .choice {height:7.17vh;padding:0 2.1vw;gap:2vw}
-  .choice kbd,.choice .ico {display:none}
-  .choice .profile-mark {width:8.6vw}
-  .choice strong {letter-spacing:.03em;font-size:clamp(13px,min(1.94vh,4.15vw),22px)}
-  .choice .micro {font-size:clamp(8px,min(1.05vh,2.41vw),13px);letter-spacing:.09em}
-  .choice .unlock {position:absolute;right:6px;top:-5px}
-  .deployment-belt {display:flex;flex-flow:column-reverse;gap:1.9vh;bottom:12vh}
-  .page .bar-title,.loadout-title {font-size:clamp(9px,1.07vh,14px)}
-  .weapons {display:grid;grid-template-columns:1fr 1fr 1fr;gap:.9em;margin-top:.61vh}
-  .weapons li {display:block}
-  .weapons .ico {display:none}
-  .weapons .micro {font-size:clamp(8px,1.04vh,12px);letter-spacing:.055em}
-  .weapons strong {font-size:clamp(13px,min(3.8vw,1.89vh),24px);letter-spacing:.026em}
-  .fleet-line {gap:.86em;font-size:.87em}
-  .fleet-line .chunks {height:.64em}
-  #strength {margin-top:1vh;gap:.79vh}
-  .actions .launch-state {letter-spacing:.03em;font-size:.72em;margin-right:0;text-align:right}
-  .launch {min-width:39vw}
-}
-@media (max-aspect-ratio:109/100) and (min-aspect-ratio:72/100){
-  .brief p {max-width:89%;font-size:1.62vh}
-  #nameplate {width:35%}
-  .specs .stat {width:12vw}
-  .choice .profile-mark {width:5.1vh}
-  .choice {height:6.7vh}
-  .choice strong {font-size:2.14vh}
-  .deployment-belt {gap:2.53vh}
-  #strength {display:flex;gap:4vw}
-  .fleet-line {flex:1}
-  .weapons strong {font-size:2.11vh}
-  .weapons .micro {font-size:1.3vh}
-  .weapons li {display:flex}
-  .weapons .ico {display:block}
-}
-@media (max-aspect-ratio:109/100) and (max-height:680px){
-  .mast {gap:2vw}
-  .mast strong {font-size:1.12em}
-  .mast .tool {width:2em;height:2em}
-  .mast .skill-route .ico {display:none}
-  .brief h1 {font-size:3vh}
-  .brief .overline {font-size:1.35vh}
-  .brief p {font-size:1.74vh}
-  #nameplate .micro {font-size:1.28vh}
-  .callsign h2 {font-size:3.12vh}
-  .stat strong {font-size:.97em}
-  .roster {top:48vh}
-  .choice {height:6.9vh}
-  .choice-main {gap:.2em}
-  .deployment-belt {gap:1.49vh}
-  .weapons strong {font-size:1.96vh}
-  .fleet-line {font-size:1.6vh}
-  .actions {height:7.35vh}
-}
-@media (min-aspect-ratio:109/100) and (max-height:660px){
-  .page {--pad:4vw;--y:3.5vh;--ui:clamp(10px,2.63vh,15px)}
-  .page .micro {font-size:clamp(8px,1.65vh,11px)}
-  .mast strong {font-size:1.28em}
-  .mast .tool {font-size:2.38vh}
-  .page .overline {font-size:clamp(8px,1.77vh,12px)}
-  .page .brief h1 {font-size:4.4vh}
-  .page p {font-size:min(2.29vh,1.22vw);margin-top:.48em;line-height:1.29}
-  .choice {height:7.1vh;gap:.67em}
-  .choice strong {font-size:2.75vh}
-  .choice-main {gap:.15em}
-  .choice .micro {font-size:clamp(7px,1.61vh,10px)}
-  .choice kbd {display:none}
-  .callsign h2 {font-size:4.01vh}
-  .callsign .description {font-size:min(2.26vh,1.16vw);line-height:1.26;max-width:23em}
-  .callsign .commissioned {display:none}
-  .flight-deck .specs {gap:.85em}
-  .specs .stat {width:4.63em}
-  .specs .stat .micro {font-size:1.56vh}
-  .deployment-belt {bottom:15.8vh}
-  .weapons strong {font-size:2.73vh;letter-spacing:.042em}
-  .weapons .micro {font-size:1.61vh}
-  .weapons li {gap:.6em}
-  .actions {height:7.5vh}
-  .action {min-height:7.19vh}
+  .roster {
+    top: 34vh;
+  }
+  .brief h1 {
+    font-size: 3.02vw;
+  }
+  .page p {
+    font-size: 1.39vw;
+  }
+  .specs {
+    gap: 0.94em;
+  }
+  .specs .stat {
+    width: 4.2em;
+  }
+  .weapons .ico {
+    display: none;
+  }
+  .callsign .description {
+    max-width: 22em;
+  }
+  .flight-deck #nameplate {
+    width: 30%;
+  }
+  .mast .dock-title {
+    display: none;
+  }
+  .choice {
+    gap: 0.77em;
+  }
 }
 
-
-@media(max-aspect-ratio:109/100) {
-  .brief .overline {float:none;display:flex;margin:0 0 .49vh;font-size:clamp(8px,1.1vh,15px)}
-  .brief h1 {font-size:min(3.1vh,6.3vw)}
-  .brief p {font-size:min(3.24vw,1.48vh);margin-top:.47em}
-  .flight-deck #nameplate {top:41.6%}
-  .flight-deck #specs {top:41.8%}
-  .flight-deck .callsign .micro {font-size:clamp(7px,2.1vw,11px);letter-spacing:.045em}
-  .flight-deck .inspect,.flight-deck .roster .bar-title {display:none}
-  .flight-deck .roster {top:49.53%}
-  .flight-deck .actions .launch-state {display:none}
-  .flight-deck:not(.live) .launch {width:100%}
-  .flight-deck.live .launch-state {display:block}
-  .flight-deck.live .actions .launch {min-width:49vw}
-  .flight-deck.live .actions .launch-state {font-size:.82em}
+@media (max-aspect-ratio: 109/100) {
+  .page {
+    --pad: 4.5vw;
+    --y: 2.4vh;
+    --ui: clamp(13px, min(3.65vw, 2.31vh), 23px);
+    --u: min(1.36vw, 1vh);
+  }
+  .mast {
+    height: 5vh;
+    gap: 2.3vw;
+  }
+  .mast:after {
+    bottom: -1vh;
+  }
+  .mast .dock-title,
+  .mast .mast-dash,
+  .mast .dev-flag,
+  .mast .battle-live,
+  .mast .emblem {
+    display: none;
+  }
+  .mast .tool {
+    width: 2.12em;
+    height: 2.12em;
+  }
+  .mast strong {
+    font-size: 1.23em;
+  }
+  .skill-route {
+    font-size: 1em;
+    padding: 0 0.68em;
+    gap: 0.51em;
+  }
+  .skill-route .micro {
+    padding-left: 0.53em;
+    font-size: clamp(8px, 2.35vw, 15px);
+  }
+  .actions {
+    bottom: 2.5vh;
+    height: 6.5vh;
+    gap: 0.6em;
+  }
+  .actions:before {
+    top: -1.2vh;
+  }
+  .actions kbd,
+  .legends {
+    display: none;
+  }
+  .action {
+    font-size: 1.16em;
+    min-width: 6.72em;
+    gap: 0.6em;
+  }
+  .flight-deck {
+    background: linear-gradient(
+      0deg,
+      #020a13 0%,
+      #05101af8 34%,
+      #041020ce 55%,
+      #03101d9c 58%,
+      transparent 62%,
+      transparent 76%,
+      #040c18e6 85%,
+      #020915 100%
+    );
+    --left: 100%;
+  }
+  .flight-deck .brief {
+    top: 10.2vh;
+    width: calc(100% - 2 * var(--pad));
+  }
+  .brief .overline {
+    font-size: clamp(9px, 1.15vh, 15px);
+    display: inline-flex;
+    float: right;
+    margin: 0.58em 0 0 1em;
+  }
+  .brief .overline:before {
+    display: none;
+  }
+  .brief h1 {
+    font-size: clamp(19px, 3.1vh, 38px);
+    margin: 0;
+    line-height: 1;
+  }
+  .brief p {
+    font-size: clamp(11px, 1.49vh, 21px);
+    margin-top: 0.53em;
+    line-height: 1.34;
+  }
+  .flight-deck #orbit-glass {
+    inset: 17vh 0 56vh;
+  }
+  .inspect {
+    top: 35.9vh;
+    bottom: auto;
+    right: var(--pad);
+    font-size: clamp(8px, 1.02vh, 13px);
+  }
+  #nameplate {
+    top: 40.04vh;
+    left: var(--pad);
+    width: 44%;
+  }
+  .callsign .micro {
+    font-size: clamp(8px, 1.12vh, 13px);
+    letter-spacing: 0.082em;
+  }
+  .callsign h2 {
+    font-size: clamp(20px, 3.14vh, 36px);
+  }
+  .callsign .description,
+  .callsign .commissioned {
+    display: none;
+  }
+  #specs {
+    right: var(--pad);
+    top: 40.35vh;
+  }
+  .specs {
+    gap: 2vw;
+  }
+  .specs .stat {
+    display: block;
+    width: 13.31vw;
+  }
+  .specs .chunks {
+    display: flex;
+    gap: 1px;
+    height: 2px;
+    margin-top: 3px;
+  }
+  .stat strong {
+    font-size: 1.21em;
+  }
+  .stat .micro {
+    font-size: 0.62em;
+    letter-spacing: 0.09em;
+  }
+  .stat .ico {
+    display: none;
+  }
+  .roster {
+    top: 47.83vh;
+    width: calc(100% - 2 * var(--pad));
+  }
+  .roster h3 {
+    display: none;
+  }
+  #airframes {
+    margin: 0;
+    grid-template-columns: 1fr 1fr;
+    gap: 1vh 2vw;
+  }
+  .choice {
+    height: 7.17vh;
+    padding: 0 2.1vw;
+    gap: 2vw;
+  }
+  .choice kbd,
+  .choice .ico {
+    display: none;
+  }
+  .choice .profile-mark {
+    width: 8.6vw;
+  }
+  .choice strong {
+    letter-spacing: 0.03em;
+    font-size: clamp(13px, min(1.94vh, 4.15vw), 22px);
+  }
+  .choice .micro {
+    font-size: clamp(8px, min(1.05vh, 2.41vw), 13px);
+    letter-spacing: 0.09em;
+  }
+  .choice .unlock {
+    position: absolute;
+    right: 6px;
+    top: -5px;
+  }
+  .deployment-belt {
+    display: flex;
+    flex-flow: column-reverse;
+    gap: 1.9vh;
+    bottom: 12vh;
+  }
+  .page .bar-title,
+  .loadout-title {
+    font-size: clamp(9px, 1.07vh, 14px);
+  }
+  .weapons {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 0.9em;
+    margin-top: 0.61vh;
+  }
+  .weapons li {
+    display: block;
+  }
+  .weapons .ico {
+    display: none;
+  }
+  .weapons .micro {
+    font-size: clamp(8px, 1.04vh, 12px);
+    letter-spacing: 0.055em;
+  }
+  .weapons strong {
+    font-size: clamp(13px, min(3.8vw, 1.89vh), 24px);
+    letter-spacing: 0.026em;
+  }
+  .fleet-line {
+    gap: 0.86em;
+    font-size: 0.87em;
+  }
+  .fleet-line .chunks {
+    height: 0.64em;
+  }
+  #strength {
+    margin-top: 1vh;
+    gap: 0.79vh;
+  }
+  .actions .launch-state {
+    letter-spacing: 0.03em;
+    font-size: 0.72em;
+    margin-right: 0;
+    text-align: right;
+  }
+  .launch {
+    min-width: 39vw;
+  }
 }
-@media(min-aspect-ratio:187/100) {
-  .callsign .description {max-width:29em}
-  .flight-deck {--inset:calc(var(--left) + var(--pad) + 5.1vw)}
-  .weapons {justify-content:flex-start;gap:5.84vw}
+@media (max-aspect-ratio: 109/100) and (min-aspect-ratio: 72/100) {
+  .brief p {
+    max-width: 89%;
+    font-size: 1.62vh;
+  }
+  #nameplate {
+    width: 35%;
+  }
+  .specs .stat {
+    width: 12vw;
+  }
+  .choice .profile-mark {
+    width: 5.1vh;
+  }
+  .choice {
+    height: 6.7vh;
+  }
+  .choice strong {
+    font-size: 2.14vh;
+  }
+  .deployment-belt {
+    gap: 2.53vh;
+  }
+  #strength {
+    display: flex;
+    gap: 4vw;
+  }
+  .fleet-line {
+    flex: 1;
+  }
+  .weapons strong {
+    font-size: 2.11vh;
+  }
+  .weapons .micro {
+    font-size: 1.3vh;
+  }
+  .weapons li {
+    display: flex;
+  }
+  .weapons .ico {
+    display: block;
+  }
+}
+@media (max-aspect-ratio: 109/100) and (max-height: 680px) {
+  .mast {
+    gap: 2vw;
+  }
+  .mast strong {
+    font-size: 1.12em;
+  }
+  .mast .tool {
+    width: 2em;
+    height: 2em;
+  }
+  .mast .skill-route .ico {
+    display: none;
+  }
+  .brief h1 {
+    font-size: 3vh;
+  }
+  .brief .overline {
+    font-size: 1.35vh;
+  }
+  .brief p {
+    font-size: 1.74vh;
+  }
+  #nameplate .micro {
+    font-size: 1.28vh;
+  }
+  .callsign h2 {
+    font-size: 3.12vh;
+  }
+  .stat strong {
+    font-size: 0.97em;
+  }
+  .roster {
+    top: 48vh;
+  }
+  .choice {
+    height: 6.9vh;
+  }
+  .choice-main {
+    gap: 0.2em;
+  }
+  .deployment-belt {
+    gap: 1.49vh;
+  }
+  .weapons strong {
+    font-size: 1.96vh;
+  }
+  .fleet-line {
+    font-size: 1.6vh;
+  }
+  .actions {
+    height: 7.35vh;
+  }
+}
+@media (min-aspect-ratio: 109/100) and (max-height: 660px) {
+  .page {
+    --pad: 4vw;
+    --y: 3.5vh;
+    --ui: clamp(10px, 2.63vh, 15px);
+  }
+  .page .micro {
+    font-size: clamp(8px, 1.65vh, 11px);
+  }
+  .mast strong {
+    font-size: 1.28em;
+  }
+  .mast .tool {
+    font-size: 2.38vh;
+  }
+  .page .overline {
+    font-size: clamp(8px, 1.77vh, 12px);
+  }
+  .page .brief h1 {
+    font-size: 4.4vh;
+  }
+  .page p {
+    font-size: min(2.29vh, 1.22vw);
+    margin-top: 0.48em;
+    line-height: 1.29;
+  }
+  .choice {
+    height: 7.1vh;
+    gap: 0.67em;
+  }
+  .choice strong {
+    font-size: 2.75vh;
+  }
+  .choice-main {
+    gap: 0.15em;
+  }
+  .choice .micro {
+    font-size: clamp(7px, 1.61vh, 10px);
+  }
+  .choice kbd {
+    display: none;
+  }
+  .callsign h2 {
+    font-size: 4.01vh;
+  }
+  .callsign .description {
+    font-size: min(2.26vh, 1.16vw);
+    line-height: 1.26;
+    max-width: 23em;
+  }
+  .callsign .commissioned {
+    display: none;
+  }
+  .flight-deck .specs {
+    gap: 0.85em;
+  }
+  .specs .stat {
+    width: 4.63em;
+  }
+  .specs .stat .micro {
+    font-size: 1.56vh;
+  }
+  .deployment-belt {
+    bottom: 15.8vh;
+  }
+  .weapons strong {
+    font-size: 2.73vh;
+    letter-spacing: 0.042em;
+  }
+  .weapons .micro {
+    font-size: 1.61vh;
+  }
+  .weapons li {
+    gap: 0.6em;
+  }
+  .actions {
+    height: 7.5vh;
+  }
+  .action {
+    min-height: 7.19vh;
+  }
 }
 
+@media (max-aspect-ratio: 109/100) {
+  .brief .overline {
+    float: none;
+    display: flex;
+    margin: 0 0 0.49vh;
+    font-size: clamp(8px, 1.1vh, 15px);
+  }
+  .brief h1 {
+    font-size: min(3.1vh, 6.3vw);
+  }
+  .brief p {
+    font-size: min(3.24vw, 1.48vh);
+    margin-top: 0.47em;
+  }
+  .flight-deck #nameplate {
+    top: 41.6%;
+  }
+  .flight-deck #specs {
+    top: 41.8%;
+  }
+  .flight-deck .callsign .micro {
+    font-size: clamp(7px, 2.1vw, 11px);
+    letter-spacing: 0.045em;
+  }
+  .flight-deck .inspect,
+  .flight-deck .roster .bar-title {
+    display: none;
+  }
+  .flight-deck .roster {
+    top: 49.53%;
+  }
+  .flight-deck .actions .launch-state {
+    display: none;
+  }
+  .flight-deck:not(.live) .launch {
+    width: 100%;
+  }
+  .flight-deck.live .launch-state {
+    display: block;
+  }
+  .flight-deck.live .actions .launch {
+    min-width: 49vw;
+  }
+  .flight-deck.live .actions .launch-state {
+    font-size: 0.82em;
+  }
+}
+@media (min-aspect-ratio: 187/100) {
+  .callsign .description {
+    max-width: 29em;
+  }
+  .flight-deck {
+    --inset: calc(var(--left) + var(--pad) + 5.1vw);
+  }
+  .weapons {
+    justify-content: flex-start;
+    gap: 5.84vw;
+  }
+}

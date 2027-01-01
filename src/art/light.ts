@@ -1,10 +1,18 @@
 import {
-  AdditiveBlending, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3,
+  AdditiveBlending,
+  DoubleSide,
+  DynamicDrawUsage,
+  Float32BufferAttribute,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Mesh,
+  ShaderMaterial,
+  Vector3,
 } from 'three'
 import type { Object3D } from 'three'
 import type { Airframe } from './fighters'
 
-const vertex=/* glsl */`
+const vertex = /* glsl */ `
   attribute vec3 first;
   attribute vec3 last;
   attribute vec3 tint;
@@ -50,7 +58,7 @@ const vertex=/* glsl */`
     color=tint*strength;
   }
 `
-const fragment=/* glsl */`
+const fragment = /* glsl */ `
   varying vec2 pixel;
   varying vec3 color;
   flat varying float style;
@@ -88,101 +96,126 @@ const fragment=/* glsl */`
   }
 `
 
-function dynamic(n:number,size:number) {
-  return new InstancedBufferAttribute(new Float32Array(n*size),size).setUsage(DynamicDrawUsage)
+function dynamic(n: number, size: number) {
+  return new InstancedBufferAttribute(new Float32Array(n * size), size).setUsage(DynamicDrawUsage)
 }
 
 export class Lights {
-  private first:InstancedBufferAttribute
-  private last:InstancedBufferAttribute
-  private tint:InstancedBufferAttribute
-  private optics:InstancedBufferAttribute
-  private attributes:InstancedBufferAttribute[]
-  private windows=Array.from({length:4},()=>({start:0,count:0}))
-  private geo=new InstancedBufferGeometry()
-  private material=new ShaderMaterial({
-    name:'Ion light',vertexShader:vertex,fragmentShader:fragment,
-    blending:AdditiveBlending,transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true,
-    uniforms:{units:{value:.002}},
+  private first: InstancedBufferAttribute
+  private last: InstancedBufferAttribute
+  private tint: InstancedBufferAttribute
+  private optics: InstancedBufferAttribute
+  private attributes: InstancedBufferAttribute[]
+  private windows = Array.from({ length: 4 }, () => ({ start: 0, count: 0 }))
+  private geo = new InstancedBufferGeometry()
+  private material = new ShaderMaterial({
+    name: 'Ion light',
+    vertexShader: vertex,
+    fragmentShader: fragment,
+    blending: AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    forceSinglePass: true,
+    uniforms: { units: { value: 0.002 } },
   })
-  private count=0
-  private readonly origin=new Vector3()
-  private readonly end=new Vector3()
-  readonly mesh=new Mesh(this.geo,this.material)
-  constructor(readonly capacity=4096) {
-    this.geo.setAttribute('position',new Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3))
-    this.geo.setIndex([0,1,2,2,3,0])
-    this.first=dynamic(capacity,3);this.last=dynamic(capacity,3)
-    this.tint=dynamic(capacity,3);this.optics=dynamic(capacity,4)
-    this.geo.setAttribute('first',this.first)
-    this.geo.setAttribute('last',this.last)
-    this.geo.setAttribute('tint',this.tint)
-    this.geo.setAttribute('optics',this.optics)
-    this.attributes=[this.first,this.last,this.tint,this.optics]
-    this.mesh.frustumCulled=false
-    this.mesh.renderOrder=5
-    this.geo.instanceCount=0
+  private count = 0
+  private readonly origin = new Vector3()
+  private readonly end = new Vector3()
+  readonly mesh = new Mesh(this.geo, this.material)
+  constructor(readonly capacity = 4096) {
+    this.geo.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3))
+    this.geo.setIndex([0, 1, 2, 2, 3, 0])
+    this.first = dynamic(capacity, 3)
+    this.last = dynamic(capacity, 3)
+    this.tint = dynamic(capacity, 3)
+    this.optics = dynamic(capacity, 4)
+    this.geo.setAttribute('first', this.first)
+    this.geo.setAttribute('last', this.last)
+    this.geo.setAttribute('tint', this.tint)
+    this.geo.setAttribute('optics', this.optics)
+    this.attributes = [this.first, this.last, this.tint, this.optics]
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = 5
+    this.geo.instanceCount = 0
   }
-  begin(){this.count=0}
-  dispose(){this.mesh.removeFromParent();this.geo.dispose();this.material.dispose()}
-  endFrame(height:number) {
-    this.geo.instanceCount=this.count
-    this.material.uniforms.units.value=1.6/height
-    if(!this.count)return
-    for(let i=0;i<this.attributes.length;i++) {
-      const a=this.attributes[i],range=this.windows[i]
-      range.count=this.count*a.itemSize
-      a.updateRanges[0]=range
-      a.needsUpdate=true
+  begin() {
+    this.count = 0
+  }
+  dispose() {
+    this.mesh.removeFromParent()
+    this.geo.dispose()
+    this.material.dispose()
+  }
+  endFrame(height: number) {
+    this.geo.instanceCount = this.count
+    this.material.uniforms.units.value = 1.6 / height
+    if (!this.count) return
+    for (let i = 0; i < this.attributes.length; i++) {
+      const a = this.attributes[i],
+        range = this.windows[i]
+      range.count = this.count * a.itemSize
+      a.updateRanges[0] = range
+      a.needsUpdate = true
     }
   }
-  draw(type:number,a:Vector3,b:Vector3,r:number,h:number,color:number,energy:number) {
-    if(this.count>=this.capacity)return
-    const i=this.count++
-    this.first.setXYZ(i,a.x,a.y,a.z)
-    this.last.setXYZ(i,b.x,b.y,b.z)
-    this.tint.setXYZ(i,(color>>16)/255,((color>>>8)&255)/255,(color&255)/255)
-    this.optics.setXYZW(i,r,h,type,energy)
+  draw(type: number, a: Vector3, b: Vector3, r: number, h: number, color: number, energy: number) {
+    if (this.count >= this.capacity) return
+    const i = this.count++
+    this.first.setXYZ(i, a.x, a.y, a.z)
+    this.last.setXYZ(i, b.x, b.y, b.z)
+    this.tint.setXYZ(i, (color >> 16) / 255, ((color >>> 8) & 255) / 255, (color & 255) / 255)
+    this.optics.setXYZW(i, r, h, type, energy)
   }
-  glow(p:Vector3,r:number,color:number,power=1){
-    this.draw(0,p,p,r,r,color,power)
+  glow(p: Vector3, r: number, color: number, power = 1) {
+    this.draw(0, p, p, r, r, color, power)
   }
-  flare(p:Vector3,r:number,color:number,power=1){
-    this.draw(1,p,p,r,r*.046,color,power)
+  flare(p: Vector3, r: number, color: number, power = 1) {
+    this.draw(1, p, p, r, r * 0.046, color, power)
   }
-  hot(p:Vector3,r:number,color:number,power=1){
-    this.draw(6,p,p,r,r,color,power)
+  hot(p: Vector3, r: number, color: number, power = 1) {
+    this.draw(6, p, p, r, r, color, power)
   }
-  ring(p:Vector3,r:number,color:number,power=1){
-    this.draw(5,p,p,r,r,color,power)
+  ring(p: Vector3, r: number, color: number, power = 1) {
+    this.draw(5, p, p, r, r, color, power)
   }
-  ray(p:Vector3,q:Vector3,r:number,color:number,power=1) {
-    this.draw(2,p,q,r,r,color,power)
+  ray(p: Vector3, q: Vector3, r: number, color: number, power = 1) {
+    this.draw(2, p, q, r, r, color, power)
   }
-  engines(frame:Airframe,body:Object3D,t:number,thrust:number,foe:boolean,detail:boolean,trail=0,scale=1) {
-    const color=foe?0xff223b:0x19bbff
-    const halo=foe?0xff091b:0x0c7bff
-    const start=this.origin,end=this.end
-    const jets=frame.jets
-    for(let i=0;i<jets.length;i++){
-      const [x,y,z,r]=jets[i]
-      const flicker=1+.06*Math.cos(t*23+x*5)+.08*Math.sin(t*54+i)
-      const span=(1.65+thrust*4.5)*r*flicker
-      const w=r*scale
-      start.set(x,y,z).applyMatrix4(body.matrixWorld)
-      end.set(x,y,z+span).applyMatrix4(body.matrixWorld)
-      this.draw(3,start,end,w*1.6,w*.48,color,1.14)
-      this.glow(start,w*5,halo,1.1)
-      if(detail){
-        this.hot(start,w*1.83,color,1.25)
-        this.flare(start,w*8,color,.73)
-        end.set(x,y,z+r*.94).applyMatrix4(body.matrixWorld)
-        this.glow(end,w*5.75,halo,.74*thrust)
+  engines(
+    frame: Airframe,
+    body: Object3D,
+    t: number,
+    thrust: number,
+    foe: boolean,
+    detail: boolean,
+    trail = 0,
+    scale = 1,
+  ) {
+    const color = foe ? 0xff223b : 0x19bbff
+    const halo = foe ? 0xff091b : 0x0c7bff
+    const start = this.origin,
+      end = this.end
+    const jets = frame.jets
+    for (let i = 0; i < jets.length; i++) {
+      const [x, y, z, r] = jets[i]
+      const flicker = 1 + 0.06 * Math.cos(t * 23 + x * 5) + 0.08 * Math.sin(t * 54 + i)
+      const span = (1.65 + thrust * 4.5) * r * flicker
+      const w = r * scale
+      start.set(x, y, z).applyMatrix4(body.matrixWorld)
+      end.set(x, y, z + span).applyMatrix4(body.matrixWorld)
+      this.draw(3, start, end, w * 1.6, w * 0.48, color, 1.14)
+      this.glow(start, w * 5, halo, 1.1)
+      if (detail) {
+        this.hot(start, w * 1.83, color, 1.25)
+        this.flare(start, w * 8, color, 0.73)
+        end.set(x, y, z + r * 0.94).applyMatrix4(body.matrixWorld)
+        this.glow(end, w * 5.75, halo, 0.74 * thrust)
       }
-      if(trail) {
-        end.set(x,y,z+trail).applyMatrix4(body.matrixWorld)
-        this.draw(4,start,end,w*1.19,w*.44,color,.82)
-        this.draw(4,start,end,w*3.9,w*2.16,halo,.32)
+      if (trail) {
+        end.set(x, y, z + trail).applyMatrix4(body.matrixWorld)
+        this.draw(4, start, end, w * 1.19, w * 0.44, color, 0.82)
+        this.draw(4, start, end, w * 3.9, w * 2.16, halo, 0.32)
       }
     }
   }

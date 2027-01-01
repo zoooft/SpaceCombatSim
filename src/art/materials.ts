@@ -1,91 +1,102 @@
 import {
-  CanvasTexture, RepeatWrapping, LinearMipmapLinearFilter, ShaderMaterial, Vector3,
-  DoubleSide, AdditiveBlending,
+  CanvasTexture,
+  RepeatWrapping,
+  LinearMipmapLinearFilter,
+  ShaderMaterial,
+  Vector3,
+  DoubleSide,
+  AdditiveBlending,
 } from 'three'
 import { random } from '../game/data'
 
 // A single persistent atlas for all polycarbonate, ceramic and titanium surfaces.
 // Red carries paint variations, green controls wear and blue is the clear coat.
 function millPanels() {
-  const size=1024
-  const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=size
-  const c=canvas.getContext('2d', {alpha:false})!
-  const rng=random(1023)
-  c.fillStyle='#b45558'
-  c.fillRect(0,0,size,size)
-  function mark(x:number,y:number,w:number,h:number,fill:string) {
-    c.fillStyle=fill;c.fillRect(x,y,w,h)
+  const size = 1024
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const c = canvas.getContext('2d', { alpha: false })!
+  const rng = random(1023)
+  c.fillStyle = '#b45558'
+  c.fillRect(0, 0, size, size)
+  function mark(x: number, y: number, w: number, h: number, fill: string) {
+    c.fillStyle = fill
+    c.fillRect(x, y, w, h)
   }
-  function panel(x:number,y:number,w:number,h:number) {
-    if ((w>220 || h>330) && (w>280||h>370||rng()<.83)) {
-      const horizontal=h>w*1.2
-      const n=Math.floor((horizontal?h:w)*(.24+rng()*.5)/8)*8
-      panel(x,y,horizontal?w:n,horizontal?n:h)
-      panel(x+(horizontal?0:n),y+(horizontal?n:0),horizontal?w:w-n,horizontal?h-n:h)
+  function panel(x: number, y: number, w: number, h: number) {
+    if ((w > 220 || h > 330) && (w > 280 || h > 370 || rng() < 0.83)) {
+      const horizontal = h > w * 1.2
+      const n = Math.floor(((horizontal ? h : w) * (0.24 + rng() * 0.5)) / 8) * 8
+      panel(x, y, horizontal ? w : n, horizontal ? n : h)
+      panel(
+        x + (horizontal ? 0 : n),
+        y + (horizontal ? n : 0),
+        horizontal ? w : w - n,
+        horizontal ? h - n : h,
+      )
       return
     }
-    const inset=1.25
-    const bevel= Math.floor(Math.min(w,h)*rng()*.17)
+    const inset = 1.25
+    const bevel = Math.floor(Math.min(w, h) * rng() * 0.17)
     c.beginPath()
-    c.moveTo(x+inset,y+inset)
-    c.lineTo(x+w-bevel-inset,y+inset)
-    c.lineTo(x+w-inset,y+inset+bevel)
-    c.lineTo(x+w-inset,y+h-inset)
-    c.lineTo(x+inset,y+h-inset)
+    c.moveTo(x + inset, y + inset)
+    c.lineTo(x + w - bevel - inset, y + inset)
+    c.lineTo(x + w - inset, y + inset + bevel)
+    c.lineTo(x + w - inset, y + h - inset)
+    c.lineTo(x + inset, y + h - inset)
     c.closePath()
-    c.fillStyle=`rgb(${167+rng()*35},${27+rng()*15},${62+rng()*148})`
+    c.fillStyle = `rgb(${167 + rng() * 35},${27 + rng() * 15},${62 + rng() * 148})`
     c.fill()
-    c.lineWidth=1.05
-    c.strokeStyle='#2c241e'
+    c.lineWidth = 1.05
+    c.strokeStyle = '#2c241e'
     c.stroke()
-    mark(x+2,y+1.8,w-bevel-5,1.1,'#f199c1')
-    mark(x+1.8,y+2,1.15,h-4,'#e69a90')
-    if(w>70&&h>70){
-      for(const a of [x+6,x+w-7]){
-        for(const b of [y+bevel+6,y+h-7]){
-          mark(a,b,2.6,2.6,'#3f2516')
-          mark(a,b+2,2.6,.9,'#e78b8a')
+    mark(x + 2, y + 1.8, w - bevel - 5, 1.1, '#f199c1')
+    mark(x + 1.8, y + 2, 1.15, h - 4, '#e69a90')
+    if (w > 70 && h > 70) {
+      for (const a of [x + 6, x + w - 7]) {
+        for (const b of [y + bevel + 6, y + h - 7]) {
+          mark(a, b, 2.6, 2.6, '#3f2516')
+          mark(a, b + 2, 2.6, 0.9, '#e78b8a')
         }
       }
-      if(rng()<.3) {
-        for(let i=0;i<4;i++) mark(x+w*.32,y+h*.74+i*3.8,w*.37,2,'#431b23')
+      if (rng() < 0.3) {
+        for (let i = 0; i < 4; i++) mark(x + w * 0.32, y + h * 0.74 + i * 3.8, w * 0.37, 2, '#431b23')
       }
-      if(rng()<.32) {
-        mark(x+12,y+7,14,4,'#5a2d45')
-        mark(x+12,y+12,22,1,'#702b2c')
-        mark(x+12,y+15,18,1,'#702b2c')
+      if (rng() < 0.32) {
+        mark(x + 12, y + 7, 14, 4, '#5a2d45')
+        mark(x + 12, y + 12, 22, 1, '#702b2c')
+        mark(x + 12, y + 15, 18, 1, '#702b2c')
       }
     }
-    if(w>132&&h>128&&rng()<.45) {
+    if (w > 132 && h > 128 && rng() < 0.45) {
       // A recess with diagnostic labels and fasteners.
-      mark(x+w-48,y+h-66,34,48,'#563439')
-      mark(x+w-46,y+h-64,30,44,'#a92973')
-      mark(x+w-43,y+h-57,9,3,'#512f47')
-      mark(x+w-43,y+h-53,19,1,'#512f47')
+      mark(x + w - 48, y + h - 66, 34, 48, '#563439')
+      mark(x + w - 46, y + h - 64, 30, 44, '#a92973')
+      mark(x + w - 43, y + h - 57, 9, 3, '#512f47')
+      mark(x + w - 43, y + h - 53, 19, 1, '#512f47')
     }
   }
-  panel(0,0,size,size)
-  for(let i=0;i<1800;i++) {
-    c.fillStyle=rng()<.67?'rgba(15,9,8,.065)':'rgba(245,199,255,.18)'
-    c.fillRect(rng()*size,rng()*size,rng()*2+.24,rng()**3*45+.36)
+  panel(0, 0, size, size)
+  for (let i = 0; i < 1800; i++) {
+    c.fillStyle = rng() < 0.67 ? 'rgba(15,9,8,.065)' : 'rgba(245,199,255,.18)'
+    c.fillRect(rng() * size, rng() * size, rng() * 2 + 0.24, rng() ** 3 * 45 + 0.36)
   }
-  const pixels=c.getImageData(0,0,size,size)
-  for(let i=0;i<pixels.data.length;i+=4){
-    const dirt=rng()-.5
-    pixels.data[i]+=dirt*22
-    pixels.data[i+1]+=dirt*24
-    pixels.data[i+2]+=dirt*72
+  const pixels = c.getImageData(0, 0, size, size)
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const dirt = rng() - 0.5
+    pixels.data[i] += dirt * 22
+    pixels.data[i + 1] += dirt * 24
+    pixels.data[i + 2] += dirt * 72
   }
-  c.putImageData(pixels,0,0)
-  const texture=new CanvasTexture(canvas)
-  texture.anisotropy=4
-  texture.minFilter=LinearMipmapLinearFilter
-  texture.wrapS=texture.wrapT=RepeatWrapping
+  c.putImageData(pixels, 0, 0)
+  const texture = new CanvasTexture(canvas)
+  texture.anisotropy = 4
+  texture.minFilter = LinearMipmapLinearFilter
+  texture.wrapS = texture.wrapT = RepeatWrapping
   return texture
 }
 
-const vertexHull = /* glsl */`
+const vertexHull = /* glsl */ `
   attribute vec4 paint;
   #ifdef DETAIL
     attribute vec2 coatUV;
@@ -120,7 +131,7 @@ const vertexHull = /* glsl */`
   }
 `
 
-const fragmentHull = /* glsl */`
+const fragmentHull = /* glsl */ `
   uniform sampler2D plating;
   #ifdef DETAIL
     uniform sampler2D occlusion;
@@ -222,7 +233,7 @@ const fragmentHull = /* glsl */`
 
 // Simplified flight material for small projected geometry. Lighting is
 // evaluated per vertex, with one plating sample for the large flat panels.
-const vertexCruise=/* glsl */`
+const vertexCruise = /* glsl */ `
   attribute vec4 paint;
   uniform vec3 sun;
   uniform vec3 key;
@@ -266,7 +277,7 @@ const vertexCruise=/* glsl */`
     plate=uv;
   }
 `
-const fragmentCruise=/* glsl */`
+const fragmentCruise = /* glsl */ `
   uniform sampler2D plating;
   varying vec4 tint;
   varying vec2 plate;
@@ -278,18 +289,22 @@ const fragmentCruise=/* glsl */`
 `
 
 export class PaintShop {
-  private env={
-    plating:{value:millPanels()},sun:{value:new Vector3(-.57,.82,.33).normalize()},
-    key:{value:new Vector3(1,.97,.87)},fill:{value:new Vector3(.53,.72,1.07)},
-    rim:{value:new Vector3(.33,.76,1.2)},fog:{value:new Vector3(.12,.22,.38)},
-    time:{value:0},exposure:{value:1}
+  private env = {
+    plating: { value: millPanels() },
+    sun: { value: new Vector3(-0.57, 0.82, 0.33).normalize() },
+    key: { value: new Vector3(1, 0.97, 0.87) },
+    fill: { value: new Vector3(0.53, 0.72, 1.07) },
+    rim: { value: new Vector3(0.33, 0.76, 1.2) },
+    fog: { value: new Vector3(0.12, 0.22, 0.38) },
+    time: { value: 0 },
+    exposure: { value: 1 },
   }
   // Smaller than a targeting diamond, panel textures alias and the specular
   // term is unstable. Preserve directional lighting, paint, and emissive tips.
-  readonly marking=new ShaderMaterial({
-    name:'Distant markings',
-    uniforms:this.env,
-    vertexShader:/* glsl */`
+  readonly marking = new ShaderMaterial({
+    name: 'Distant markings',
+    uniforms: this.env,
+    vertexShader: /* glsl */ `
       attribute vec4 paint;
       uniform vec3 sun;
       uniform vec3 key;
@@ -310,46 +325,65 @@ export class PaintShop {
         shade=mix(surface,fog,.78*smoothstep(180.,4300.,gl_Position.w));
       }
     `,
-    fragmentShader:/* glsl */`
+    fragmentShader: /* glsl */ `
       varying vec3 shade;
       void main(){gl_FragColor=vec4(shade,1.);}
     `,
   })
-  readonly cruise=new ShaderMaterial({
-    name:'Cruise armor',vertexShader:vertexCruise,fragmentShader:fragmentCruise,
-    uniforms:{...this.env,damage:{value:0},power:{value:1}},
+  readonly cruise = new ShaderMaterial({
+    name: 'Cruise armor',
+    vertexShader: vertexCruise,
+    fragmentShader: fragmentCruise,
+    uniforms: { ...this.env, damage: { value: 0 }, power: { value: 1 } },
   })
-  readonly hull=this.make(false)
-  readonly hero=this.make(true)
-  readonly charred=this.make(false)
-  constructor() { this.charred.uniforms.power.value=.08 }
-  useSoftware(){
-    this.env.plating.value.anisotropy=1
+  readonly hull = this.make(false)
+  readonly hero = this.make(true)
+  readonly charred = this.make(false)
+  constructor() {
+    this.charred.uniforms.power.value = 0.08
   }
-  make(detail:boolean) {
+  useSoftware() {
+    this.env.plating.value.anisotropy = 1
+  }
+  make(detail: boolean) {
     return new ShaderMaterial({
-      name:detail?'Ceramic armor':'Flight armor', vertexShader:vertexHull,fragmentShader:fragmentHull,
-      uniforms:{...this.env,damage:{value:0},power:{value:1},occlusion:{value:null}},
-      defines:detail?{DETAIL:1}:{},
+      name: detail ? 'Ceramic armor' : 'Flight armor',
+      vertexShader: vertexHull,
+      fragmentShader: fragmentHull,
+      uniforms: { ...this.env, damage: { value: 0 }, power: { value: 1 }, occlusion: { value: null } },
+      defines: detail ? { DETAIL: 1 } : {},
     })
   }
-  light(vector:Vector3,key:Vector3,rim:Vector3,fill:Vector3,fog:Vector3,exposure=1) {
+  light(vector: Vector3, key: Vector3, rim: Vector3, fill: Vector3, fog: Vector3, exposure = 1) {
     this.env.sun.value.copy(vector).normalize()
     this.env.key.value.copy(key)
     this.env.rim.value.copy(rim)
     this.env.fill.value.copy(fill)
     this.env.fog.value.copy(fog)
-    this.env.exposure.value=exposure
+    this.env.exposure.value = exposure
   }
-  tick(t:number){this.env.time.value=t}
+  tick(t: number) {
+    this.env.time.value = t
+  }
 }
 
 export function barrierShader() {
   return new ShaderMaterial({
-    name:'Flux membrane',transparent:true,depthWrite:false,side:DoubleSide,
-    blending:AdditiveBlending,forceSinglePass:true,
-    uniforms:{front:{value:0},tint:{value:new Vector3(.16,.72,1)},strength:{value:1},time:{value:0},pulse:{value:0},impact:{value:new Vector3(0,1,0)}},
-    vertexShader: /* glsl */`
+    name: 'Flux membrane',
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    blending: AdditiveBlending,
+    forceSinglePass: true,
+    uniforms: {
+      front: { value: 0 },
+      tint: { value: new Vector3(0.16, 0.72, 1) },
+      strength: { value: 1 },
+      time: { value: 0 },
+      pulse: { value: 0 },
+      impact: { value: new Vector3(0, 1, 0) },
+    },
+    vertexShader: /* glsl */ `
       varying vec3 local;
       varying vec2 shell;
       varying float edge;
@@ -360,7 +394,7 @@ export function barrierShader() {
         edge=1.-abs(dot(normalize(-p.xyz),normalize(normalMatrix*normal)));
         gl_Position=projectionMatrix*p;
       }`,
-    fragmentShader: /* glsl */`
+    fragmentShader: /* glsl */ `
       varying vec3 local;
       varying vec2 shell;
       varying float edge;
