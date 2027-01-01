@@ -200,6 +200,20 @@ const fragmentHull = /* glsl */`
         color*=mix(.07+row*step(.28,mask),.49,fade);
       }
     }
+    #ifdef BAY
+      vec3 p=cameraPosition-vView;
+      float x=abs(p.x);
+      float r=length(p.xz);
+      float ceiling=smoothstep(14.,20.,p.y);
+      float pool=1.-smoothstep(5.,21.,r);
+      float hot=step(2.5,mode)*(1.-step(3.5,mode));
+      color*=mix((.42+.24*pool)*(1.-ceiling*.68),.76+.12*pool,hot);
+      color+=vec3(.08,.24,.37)*exp(-abs(16.-x)-abs(p.z+30.)*.4);
+      float cold=exp(-abs(7.62-x)*.65)*smoothstep(10.,28.,abs(p.z));
+      color+=vec3(.09,.24,.35)*cold*(1.-smoothstep(0.,2.,p.y));
+      color+=vec3(.066,.117,.21)*smoothstep(32.,78.,vDistance);
+      color+=vec3(.093,.26,.58)*exp(-abs(10.06-r)*1.38)*step(p.y,1.);
+    #endif
     color=mix(color*exposure,vec3(.98,.39,.17),damage*.68);
     float haze=smoothstep(175.,4200.,vDistance)*.78;
     gl_FragColor=vec4(mix(color,fog,haze),1.);

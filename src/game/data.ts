@@ -66,9 +66,9 @@ export const missions = {
   2: {name:'Twin Carriers', place:'Cinder Reach', area:'Ring plane', color:'#ffb465',
     orders:'Destroy both carriers. Their hangars launch covering wings for one another. Hit those bays to slow reinforcements.'},
   3: {name:'Orbital Citadel', place:'Silex', area:'Polar drift', color:'#caa8ff',
-    orders:'Silence the defense rings and overload the shield pylons. Fly into the central trench to destroy the station reactor.'},
+    orders:'Overload the pylons and clear the defense rings. Fly down the trench to destroy the reactor.'},
   4: {name:'Dreadnought Reckoning', place:'Umbra', area:'Total eclipse', color:'#ff6955',
-    orders:'Disable the flagship’s generators, weapons and drives. Destroy its exposed core before the main battery sinks Atlas.'},
+    orders:'Disable the flagship’s shields, guns and drives. Destroy its core before Atlas falls.'},
 } as const
 
 export function clamp(x: number, a = 0, b = 1) { return Math.max(a, Math.min(b, x)) }

@@ -1,4 +1,16 @@
 const symbols:Record<string,string>={
+  inspect:'<path d="M5.8 6.7C8 5.6 11 5.4 14 5.8c5.6.5 8.4 3.3 8.4 5.9 0 3.5-4.5 6.4-10.4 6.4S1.6 15.3 1.6 12C1.6 10.7 2.3 9 3.7 8"/><path d="m7.8 2.7-2.2 4 4.1 2.2M14 14l-3 4.1 3.4 3.2"/>',
+  target:'<circle cx="12" cy="12" r="7.8"/><path d="M12 1v6M1 12h6m10 0h6M12 17v6"/>',
+  pause:'<path d="M8 4v16m8-16v16" stroke-width="4"/>',
+  proceed:'<path d="M2 12h19m-7-7 7 7-7 7"/>',
+  shield:'<path d="M12 2 21 5v6c0 5-4 9-9 11-5-2-9-6-9-11V5ZM12 6v11"/>',
+  speed:'<path d="m2 10 10-7 10 7M2 15l10-7 10 7M2 20l10-7 10 7"/>',
+  hull:'<path d="m12 2 10 5.5V17l-10 5-10-5V7.5ZM2 7.5l10 5.6 10-5.6M12 13v9"/>',
+  primary:'<path d="m9 18 3-11 4-5 .8 6-3 11ZM8.5 21l4.6 1M5 7l-2 8m18-5-2 8"/>',
+  secondary:'<path d="m6 16 6-11 7-3 .4 7-7 10-3-1ZM6 16l-4-1 3-4 5-2m2 10 3 3 2-4-.3-5M6 19l-2 3"/>',
+  reload:'<path d="M5 6a9 9 0 1 1-1.6 9M4 2v6h6"/>',
+  home:'<path d="M2 11 12 2l10 9M5 8v13h5v-7h4v7h5V8"/>',
+  trophy:'<path d="M6 3h12v6c0 3.5-2 7-6 7S6 12.5 6 9ZM6 5H2v2c0 3 2 5 5 5m11-7h4v2c0 3-2 5-5 5M12 16v5m-5 1h10"/>',
   start:'<path fill="currentColor" stroke="none" d="M4 2.5 22 12 4 21.5 7.4 12Z"/>',
   next:'<path d="M5 4l8 8-8 8M13 4l8 8-8 8"/>',
   missions:'<path d="m5 8 12-5 4 11-9 7-9-5Z"/><circle cx="5" cy="8" r="2.5" fill="currentColor"/><circle cx="17" cy="3.5" r="2" fill="currentColor"/><circle cx="21" cy="14" r="2.3" fill="currentColor"/><circle cx="12" cy="21" r="1.7" fill="currentColor"/><path d="m5 8 16 6M12 21l5-17"/>',
@@ -42,3 +54,18 @@ export const logo=`<svg class="wordmark" xmlns="http://www.w3.org/2000/svg" role
  <path d="M676 17L693 0H775V22H710L703 29V71L710 78H750V61H723V41H776V100H693L676 83Z"/>
 </g></svg>`.replace('0 0 762 106','0 0 802 106')
 
+
+const silhouettes={
+  interceptor:'M50 1 55 20 59 28 66 31 65 17 69 19 72 36 97 61 96 65 68 51 62 58 54 55 51 50 49 50 46 55 38 58 32 51 4 65 3 61 28 36 31 19 35 17 34 31 41 28 45 20Z',
+  strike:'M50 3 56 11 61 30 70 35 73 18 75 19 75 37 98 51 99 64 72 56 65 62 55 60 50 54 45 60 35 62 28 56 1 64 2 51 25 37 25 19 27 18 30 35 39 30 44 11Z',
+  bomber:'M50 3 60 6 62 23 69 25 71 13 82 14 86 36 99 48 98 57 84 54 80 65 64 66 61 59 55 59 50 61 45 59 39 59 36 66 20 65 16 54 2 57 1 48 14 36 18 14 29 13 31 25 38 23 40 6Z',
+  gunship:'M50 5 57 8 64 17 66 7 69 7 71 25 74 25 76 14 88 16 91 30 98 33 99 51 87 52 82 64 65 64 62 59 58 59 55 66 45 66 42 59 38 59 35 64 18 64 13 52 1 51 2 33 9 30 12 16 24 14 26 25 29 25 31 7 34 7 36 17 43 8Z',
+}
+
+export function silhouette(kind:keyof typeof silhouettes){
+  return `<svg viewBox="0 0 100 68" class="profile-mark" fill="currentColor" aria-hidden="true">
+    <path d="${silhouettes[kind]}"/>
+    <path d="M46 25 50 14 54 25 53 32H47Z" fill="#0a1728"/>
+    <path d="m38 36 1 16m23-16-1 16M36 40 12 56m52-16 24 16M50 40v10" stroke="#0a1728" stroke-width="2.6" fill="none"/>
+  </svg>`
+}
