@@ -77,6 +77,18 @@ The briefing's 3D survey uses a separate orthographic camera with the same plate
 
 **Choose detail by projected size.** The turntable and player can use the coated model. The chase view chooses one of two conservative index subsets according to camera position. A tight box covers ordinary flight and a wider wedge accommodates banking and long booms. Outside both regions the full mesh returns. Nearby AI, distant aircraft and very small silhouettes have separate instanced batches. Turrets and shield modules also share batches. The culler tests visibility before submitting aircraft, debris and particle records.
 
+The following triangle counts come from the mesh indices. The hull columns cover the two breakup sections together. The last column includes the hull and every intact hardpoint in full detail. Shields, engine glow, debris and particle effects are separate.
+
+| Design | Length or diameter | Distant hull | Detailed hull | Mounts | Hull and mounts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sable · Corvette | 646 m | 2,586 | 7,418 | 7 | 15,948 |
+| Atlas · Allied carrier | 1,030 m | 3,122 | 10,806 | 9 | 21,226 |
+| Scylla · Fleet carrier | 1,790 m | 3,410 | 12,234 | 10 | 24,118 |
+| The Spindle · Citadel | 3,530 m | 6,624 | 27,752 | 13 | 41,940 |
+| Harbinger · Dreadnought | 7,250 m | 6,590 | 40,628 | 14 | 58,482 |
+
+For example, the allied Gunship uses 25,054 triangles on the Hangar turntable. Its intermediate model uses 5,376, the distant model 224 and the distant silhouette 80. The image comparison in the [visibility test](verification.md) checks camera-dependent triangle removal separately from distance-based model changes.
+
 **Keep effects bounded.** The simulation recycles 960 projectile records. The visual effects pool has 1,952 particles, up to 4,608 light and trail instances, and 256 gas sprites. Removing a live projectile swaps in the last element of a dense array. Dropping an optional spark under load cannot erase a shot. Shared geometry, materials and baked hull data remain cached between flights. Scene-specific resources are disposed on departure.
 
 **Protect HUD readability.** The WebGL canvas renders the world. Canvas 2D preserves a separate high-resolution aim and status layer. Menus are HTML, CSS and SVG. Adaptive mode measures actual frame intervals and uses hysteresis before changing the 3D resolution. Hardware starts with a 2.19-million-pixel ceiling. Detected software rasterizers use smaller targets, simpler shading and no multisample resolve. High and Ultra provide fixed quality alternatives. See [frame measurements](verification.md) for the limits of the available test machine.

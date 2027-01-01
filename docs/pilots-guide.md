@@ -15,6 +15,18 @@ A quick mouse sweep changes your heading. If the cursor cannot be captured, a sm
 
 ![Approaching the dreadnought above Pelagos](screens/ambush.webp)
 
+### Tune the flight view
+
+Press **F8** in combat to see FPS, draw calls and the current 3D resolution. The targeting instruments render separately, so they stay sharp as the scene resolution changes. Compare settings during a close pass while the fleets cross. The menu and the Hangar use a different refresh rate.
+
+Press **P → Settings → Video → Quality** to change the preset.
+
+- **Adaptive** follows the frame rate and is the default. Give it a few seconds after launching to settle.
+- **Performance** uses a smaller 3D image and simpler shading. Try this first if steering feels uneven.
+- **High** and **Ultra** favor detail. Ultra can render above the display resolution, which costs more graphics time.
+
+If the hull looks soft while the HUD stays crisp, check that the browser has hardware acceleration enabled. Moving to a different browser or file location can select a different save. Export your campaign from **Mission Select → Flight Log** before moving.
+
 ## Reconnaissance
 
 ![The 7.25 km dreadnought and its three shield generators](screens/recon.webp)
@@ -59,6 +71,8 @@ A launch without a completed lock fires straight ahead. Watch heat and ammunitio
 | Meridian · Strike Fighter | 176 / 333 | 125 / 175 | Twin autocannons and six guided missiles. **F** fires a salvo. A strong choice for escort duty, flak mounts and corvette hunting. |
 | Osprey · Torpedo Bomber | 104 / 203 | 195 / 330 | Lock torpedoes at 2.12 km. Use the **F** cluster spread inside 800 m. A defensive turret covers the slow turn. |
 | Bastion · Assault Gunship | 76 / 158 | 720 / 1,160 | Heavy lances, rockets, independent turrets, missile screening and two fleet powers. Unlocked at the start of Twin Carriers. |
+
+The listed boost speeds apply during combat. In open space, cruise can add up to 37% more speed. Release both triggers, hold **Shift** and fly clear of nearby fighters and capital hulls. After taking a hit, allow five seconds before cruise can engage.
 
 **Bastion cannot roll.** Use **A / D** to strafe and hold the nose on target. **E** scatters chaff and reduces weapon damage by 72% for 2.6 seconds. The brace slows you and needs 12 seconds to recharge. Keep some distance from the deck.
 
