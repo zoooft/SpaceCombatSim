@@ -437,7 +437,7 @@ export class Game implements Signals,InputHost {
     this.audio.tick(b,elapsed)
     if(advance){
       const t0=performance.now()
-      const rate=b.hitStop>0?.26:this.input.tactical?.38:1
+      const rate=this.input.tactical?.38:1
       const dt=elapsed*rate
       this.accum+=dt
       this.activeTime+=dt

@@ -8,9 +8,15 @@ import {openGame} from './browser.mjs'
 async function bundlePilot() {
   const built=await build({
     configFile:false, logLevel:'silent',
-    build:{lib:{entry:'tests/pilot.ts',name:'Pilots',formats:['iife']},write:false,minify:true},
+    build:{
+      lib:{entry:'tests/pilot.ts',name:'Pilots',formats:['iife']},write:false,minify:true,
+      rolldownOptions:{external:['three'],output:{globals:{three:'PilotMath'}}},
+    },
   })
-  return (Array.isArray(built)?built[0]:built).output[0].code
+  // Reuse the game's Three.js vector implementation. Loading a second
+  // Three runtime in the test page masks import problems and emits a warning.
+  const script=(Array.isArray(built)?built[0]:built).output[0].code
+  return 'var PilotMath={Vector3:game.camera.position.constructor};\n'+script
 }
 
 export async function run(check,{manual=true,width=1280,height=720,args=[],touch=false}={}){

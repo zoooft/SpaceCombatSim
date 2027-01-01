@@ -51,7 +51,6 @@ export class Battle {
   clearedSystems=0
   bonus=false
   decorated=false
-  hitStop=0
   launched=0
   destroyed=false
   highAlert=0
@@ -107,7 +106,6 @@ export class Battle {
     if(!this.live)return
     this.elapsed+=dt
     this.tickCount++
-    this.hitStop=Math.max(0,this.hitStop-dt)
     this.highAlert=Math.max(0,this.highAlert-dt)
     if(this.phase==='finale') {
       this.finishScene(dt)
@@ -449,7 +447,7 @@ export class Battle {
       if(c.team)this.events.call('shield')
       else this.events.notice('Atlas shields lost','danger')
     }
-    if(c.team&&point.system==='defense'&&!c.live('defense'))this.events.call('flak')
+    if(c.team&&point.system==='defense'&&!c.live('defense')&&c.remaining()>0)this.events.call('flak')
     if(c===this.caps[1]&&this.level===4&&point.system==='engine'&&!c.live('engine'))this.events.call('pinned')
     if(!c.team&&c.points.every(pt=>pt.hp<=0||pt.system==='core')){
       c.coreOpen=true

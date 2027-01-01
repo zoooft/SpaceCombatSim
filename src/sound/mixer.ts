@@ -16,6 +16,7 @@ const path=(name:string)=>asset('audio/'+name+'.mp3')
 const center=new Vector3()
 
 const urgent=new Set<Callout>(['jump','corvette','victory','clear','lost','oneLeft','trench','core','breach','pinned'])
+const interrupt=new Set<Callout>(['jump','corvette','victory','clear','lost','oneLeft','trench','core'])
 const idle=new Set<Callout>(['rival','ace','bombers'])
 const UI=new Set<SoundCue>(['acquired','lock','alert','warning','hurt','shield','hit','fleet','repair','detonate','warp','deployed'])
 
@@ -45,6 +46,7 @@ export class Mixer {
   private active=0
   private playCount=0
   private lastLine?:Callout
+  private corePending=false
   private intercom=0
   private elapsed=0
   caption=''
@@ -184,7 +186,17 @@ export class Mixer {
   }
   call(key:Callout) {
     if(this.intercom>0&&idle.has(key))return
-    if(this.seconds>0&&(!urgent.has(key)||this.lastLine&&urgent.has(this.lastLine)&&!['victory','clear','lost','jump','corvette','trench','core','oneLeft'].includes(key)))return
+    if(this.seconds>0){
+      if(!urgent.has(key))return
+      if(this.lastLine&&urgent.has(this.lastLine)&&!interrupt.has(key))return
+      // The last drive can open the core on the very same hit. Preserve
+      // the engine report and the tail of a mission briefing, then check
+      // that the reactor still exists before issuing an attack order.
+      if(key==='core'&&(this.lastLine==='pinned'||this.seconds<=1.1)){
+        this.corePending=true
+        return
+      }
+    }
     this.clearRadio()
     this.lastLine=key
     const [,length,text]=radio[key]
@@ -202,6 +214,7 @@ export class Mixer {
     this.duck(this.settings.radio>0)
   }
   clearRadio(){
+    this.corePending=false
     this.fade(this.radio,.051)
     this.radio=undefined
     this.seconds=this.intercom=0
@@ -217,6 +230,10 @@ export class Mixer {
       if(this.seconds<=0){
         this.caption=''
         if(this.currentlySpeaking)this.duck(false)
+        if(this.corePending){
+          this.corePending=false
+          if(b?.phase==='combat'&&b.caps.some(c=>c.team&&c.active&&c.coreOpen))this.call('core')
+        }
       }
     }
     const p=b?.player
