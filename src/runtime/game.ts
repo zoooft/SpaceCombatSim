@@ -479,7 +479,9 @@ export class Game implements Signals, InputHost {
   draw(dt: number, alpha: number) {
     const d = this.device
     if (!this.initialized) return
-    if (this.presentation === 'flight' && this.view) {
+    if (this.menu.recon) {
+      this.menu.recon.draw()
+    } else if (this.presentation === 'flight' && this.view) {
       this.drawWorld(dt, alpha)
       if (this.page === 'flight') {
         if (this.touch !== this.input.touch) {

@@ -150,6 +150,7 @@ export function briefing(profile: Profile, level: Level, kind: ShipClass, index:
   <footer class="actions">
    <div class="legends micro">${legend('1–4', 'Select craft')}${fleet.length === 3 ? legend('← →', 'Switch target') : ''}</div>
    <span class="spacer"></span>
+   ${action('recon', '3D Recon', 'inspect', 'V')}
    ${action('back', 'Return to hangar', 'back', 'Esc', true)}
   </footer>
  </section>`

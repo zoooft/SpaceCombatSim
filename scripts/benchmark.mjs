@@ -6,18 +6,25 @@ import { traceFrames } from './frame-trace.mjs'
 const width = Number(process.env.WIDTH || 1280),
   height = Number(process.env.HEIGHT || 720)
 const duration = Number(process.env.BENCH_MS || 12000)
-const warmup = Number(process.env.WARM_MS || 4500)
+const engaged = process.env.ENGAGED === '1'
 const levels = process.env.LEVEL === 'all' ? [1, 2, 3, 4] : [Number(process.env.LEVEL || 1)]
-const stress = process.env.FLEET_STRESS === '1'
+const stress = engaged || process.env.FLEET_STRESS === '1'
 const samples = []
 const number = (value) => Math.round(value * 100) / 100
-const report = stress ? 'artifacts/benchmark-stress.json' : 'artifacts/benchmark.json'
+const report = engaged
+  ? 'artifacts/benchmark-engaged.json'
+  : stress
+    ? 'artifacts/benchmark-stress.json'
+    : 'artifacts/benchmark.json'
 const args = process.env.UNLIMITED === '1' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []
 await run(
   async ({ page, errors, warnings, snap, press, wait, button, checkCockpit, quality }) => {
     await quality(process.env.QUALITY || 'auto')
     await press('dev')
     for (const level of levels) {
+      // Let the test pilot reach the main furball. Timings begin near the
+      // first crossing of the two formations in each sector.
+      const warmup = Number(process.env.WARM_MS || (engaged ? [0, 9200, 13500, 10400, 5450][level] : 4500))
       const kind = process.env.SHIP || ['', 'strike', 'gunship', 'bomber', 'strike'][level]
       assert.ok([1, 2, 3, 4].includes(level), 'LEVEL must be an unlocked sector number or all')
       assert.ok(['strike', 'gunship', 'bomber', 'interceptor'].includes(kind), 'Unknown airframe')
@@ -31,13 +38,15 @@ await run(
       await wait('flight')
       if (stress) {
         console.log('Synthetic stress test. Destroyed AI slots launch replacements on the same tick.')
-        await page.evaluate(() => {
+        await page.evaluate((engaged) => {
           // Only the opt-in test fixture can access game. Keep combat, pilot
           // cooldowns, heavy reservations and heavy rebuilds intact. Run the
           // normal animation clock, with no manual rendering or time steps.
           const b = game.battle
+          const pilot = engaged ? new window.TestPilot(b.player.kind) : null
           const step = b.tick.bind(b)
           b.tick = () => {
+            if (pilot) pilot.fly(b)
             step()
             let pending = false
             for (const u of b.units) {
@@ -49,22 +58,25 @@ await run(
             b.roster.check()
           }
           game.manual = false
-        })
+        }, engaged)
       } else assert.equal(await page.evaluate(() => typeof window.game), 'undefined')
       const start = await snap()
       const hudPixels = await checkCockpit()
       assert.ok(start.audio.state === 'running' && !start.audio.muted)
       // Coast toward the front line. Keep weapons and the complete HUD live.
       // Use the regular animation loop and controller in both modes.
-      await page.keyboard.down('KeyS')
-      await page.keyboard.down('KeyJ')
-      await page.keyboard.down('KeyK')
-      await page.waitForTimeout(550)
-      await page.keyboard.up('KeyS')
-      await page.waitForTimeout(Math.min(1740, Math.max(100, warmup - 550)))
-      // Keep the dreadnought's jump cinematic outside the timing sample.
-      if (level === 1) await page.keyboard.up('KeyK')
-      await page.waitForTimeout(Math.max(0, warmup - 2290))
+      if (engaged) await page.waitForTimeout(warmup)
+      else {
+        await page.keyboard.down('KeyS')
+        await page.keyboard.down('KeyJ')
+        await page.keyboard.down('KeyK')
+        await page.waitForTimeout(550)
+        await page.keyboard.up('KeyS')
+        await page.waitForTimeout(Math.min(1740, Math.max(100, warmup - 550)))
+        // Keep the dreadnought's jump cinematic outside the timing sample.
+        if (level === 1) await page.keyboard.up('KeyK')
+        await page.waitForTimeout(Math.max(0, warmup - 2290))
+      }
       const before = await snap()
       assert.equal(before.page, 'flight')
       const cold = await page.evaluate(() => riftwing.metrics())
@@ -72,9 +84,11 @@ await run(
       await page.evaluate(() => riftwing.resetMetrics())
       const startTime = performance.now()
       await page.waitForTimeout(Math.round(duration * 0.4))
-      if (level !== 1) await page.keyboard.press('KeyF')
-      else await page.keyboard.press('KeyT')
-      if (kind === 'gunship') await page.keyboard.press('KeyR')
+      if (!engaged) {
+        if (level !== 1) await page.keyboard.press('KeyF')
+        else await page.keyboard.press('KeyT')
+        if (kind === 'gunship') await page.keyboard.press('KeyR')
+      }
       await page.waitForTimeout(Math.round(duration * 0.6))
       const wall = performance.now() - startTime
       const m = await page.evaluate(() => riftwing.metrics())
@@ -104,6 +118,15 @@ await run(
         level,
         kind,
         sameTickReplacements: stress,
+        activePilot: engaged,
+        combat: {
+          at: before.battle.time,
+          until: end.battle.time,
+          shots: m.peak.projectiles,
+          flightLosses: end.battle.record.deaths,
+          kills: end.battle.record.kills,
+          incoming: end.battle.telemetry.incoming,
+        },
         hudPixels,
         viewport: [width, height],
         wallSeconds: seconds,

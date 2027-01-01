@@ -1,0 +1,405 @@
+.recon {
+  --ink: var(--hot);
+  background:
+    linear-gradient(90deg, #030a16 3%, #05101ff5 24%, transparent 40%),
+    linear-gradient(180deg, #040b16 0%, transparent 16%, transparent 84%, #030917 100%);
+}
+.recon.allied {
+  --ink: var(--cyan);
+}
+.recon-grid {
+  position: absolute;
+  inset: 15vh var(--pad) 16vh;
+  display: grid;
+  grid-template-columns: 24vw 1fr;
+  gap: 2.6vw;
+}
+.recon-grid aside {
+  display: flex;
+  flex-direction: column;
+  gap: 2.7vh;
+  justify-content: center;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3b4864 transparent;
+}
+.r-title .micro {
+  color: var(--ink);
+}
+.r-title h1 {
+  margin-top: 0.71vh;
+  font-size: 5.85vh;
+}
+.r-systems {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.r-systems button {
+  padding: 0 1vw;
+  height: 5.13vh;
+  min-height: 28px;
+  color: var(--pale);
+  background: linear-gradient(90deg, #20395761, transparent);
+  border-bottom: 1px solid var(--line);
+  border-left: 0.21vw solid #7f9db348;
+  gap: 0.88em;
+}
+.r-systems button:hover {
+  background-color: #46b7f616;
+  color: white;
+}
+.r-systems button[aria-pressed='true'] {
+  border-left-color: var(--ink);
+  color: var(--ink);
+  background: linear-gradient(90deg, #ae461451, transparent);
+}
+.allied .r-systems button[aria-pressed='true'] {
+  background: linear-gradient(90deg, #054d7b85, transparent);
+}
+.r-systems .ico {
+  font-size: 0.87em;
+}
+.r-systems button span {
+  font: 600 1.09em/1 var(--title);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.r-systems b {
+  font: 500 0.82em/1 var(--mono);
+}
+.r-notes {
+  min-height: 13vh;
+}
+.r-notes .micro {
+  color: var(--steel);
+  font-size: max(10px, 0.75em);
+  letter-spacing: 0.05em;
+  line-height: 1.45;
+}
+.r-notes .micro b {
+  color: var(--ink);
+}
+.r-notes p {
+  font: 500 0.9em/1.44 var(--sans);
+  color: var(--pale);
+  margin-top: 1.2vh;
+}
+.scanner {
+  position: relative;
+  border-block: 1px solid #7fb9e94a;
+  background: radial-gradient(ellipse at center, transparent 51%, #030b177d);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.scanner:before,
+.scanner:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 1vw;
+  height: 1vw;
+  border: 2px solid #89cdf180;
+  border-right: 0;
+  border-bottom: 0;
+  pointer-events: none;
+}
+.scanner:after {
+  left: auto;
+  top: auto;
+  transform: rotate(180deg);
+}
+.scanner .glass {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.scanner .glass:active {
+  cursor: grabbing;
+}
+.scanner .r-controls {
+  display: flex;
+  position: absolute;
+  right: 1.4vw;
+  top: 2vh;
+  gap: 0.36em;
+}
+.r-controls button,
+.r-mount button {
+  font: 500 1.1em/1 var(--mono);
+  height: 1.94em;
+  width: 2em;
+  border: 1px solid var(--line);
+  background: #061226d9;
+  color: var(--pale);
+}
+.r-controls .ico,
+.r-mount .ico {
+  font-size: 0.75em;
+}
+.scanner button:hover:not(:disabled) {
+  border-color: var(--cyan);
+  color: white;
+}
+.r-scale {
+  position: absolute;
+  left: 1.45vw;
+  top: 2.04vh;
+  pointer-events: none;
+  font: 500 max(10px, 0.7em)/1 var(--mono);
+  display: grid;
+  gap: 0.7em;
+  letter-spacing: 0.055em;
+  color: var(--steel);
+  text-shadow: 0 1px 4px #000;
+}
+.r-scale > div {
+  display: grid;
+  grid-template-columns: 8em 8.5vw 6em;
+  align-items: center;
+  gap: 0.55vw;
+}
+.r-scale i {
+  display: block;
+  height: 0.41em;
+  background: #6b90bd45;
+}
+.r-scale b {
+  display: block;
+  background: currentColor;
+  height: 100%;
+}
+.r-scale .selected {
+  color: var(--ink);
+}
+.r-mount {
+  background: linear-gradient(90deg, transparent, #041022cb 25%, #041022cb 75%, transparent);
+  display: flex;
+  position: absolute;
+  bottom: 1.52vh;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+}
+.r-mount span {
+  white-space: nowrap;
+  font-size: max(10px, 0.75em);
+  color: var(--paper);
+  letter-spacing: 0.08em;
+  padding: 0 1.12em;
+}
+.r-mount button:first-child {
+  transform: rotate(180deg);
+}
+.r-mount button:disabled {
+  opacity: 0.25;
+}
+.r-instruction {
+  display: flex;
+  gap: 0.65em;
+  align-items: center;
+  position: absolute;
+  bottom: 2.35vh;
+  right: 1.36vw;
+  font-size: max(10px, 0.68em);
+  color: var(--steel);
+  pointer-events: none;
+}
+.r-instruction .ico {
+  font-size: 1.3em;
+}
+@media (max-width: 1190px) {
+  .r-instruction {
+    display: none;
+  }
+  .r-notes p {
+    font-size: 0.88em;
+  }
+  .r-systems button span {
+    font-size: 1em;
+  }
+}
+@media (orientation: landscape) and (max-height: 590px) {
+  .recon-grid {
+    grid-template-columns: 28vw 1fr;
+    gap: 1vw;
+  }
+  .recon-grid aside {
+    justify-content: flex-start;
+    gap: 1.55vh;
+  }
+  .r-systems {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .r-systems .ico,
+  .r-systems b,
+  .r-systems .spacer {
+    display: none;
+  }
+  .r-systems button {
+    font-size: max(10px, 2.24vh);
+    gap: 0;
+    min-height: 6.55vh;
+    padding: 0;
+  }
+  .r-title .micro,
+  .r-notes .micro {
+    font-size: 9px;
+  }
+  .r-notes p {
+    font-size: 11px;
+    line-height: 1.24;
+  }
+  .r-scale,
+  .r-mount span {
+    font-size: 9px;
+  }
+  .r-controls button,
+  .r-mount button {
+    font-size: 12px;
+  }
+  .recon .mast .dev-flag,
+  .recon .mast .battle-live,
+  .recon .legends,
+  .briefing .legends {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 11/10) {
+  .recon {
+    background: linear-gradient(180deg, #040b16 0%, transparent 15%, transparent 47%, #030a15f7 61%);
+  }
+  .recon-grid {
+    inset: 12vh var(--pad) 14vh;
+    grid-template-columns: 1fr;
+    grid-template-rows: 49% 1fr;
+    gap: 1.8vh;
+  }
+  .scanner {
+    grid-row: 1;
+  }
+  .recon-grid aside {
+    gap: 1.24vh;
+    justify-content: flex-start;
+  }
+  .r-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5em;
+    flex-direction: row-reverse;
+  }
+  .r-title h1 {
+    font-size: 3.04vh;
+    margin: 0;
+  }
+  .r-title .micro {
+    font-size: clamp(9px, 1.44vh, 12px);
+    letter-spacing: 0.07em;
+    text-align: right;
+  }
+  .r-systems {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 0.4em;
+  }
+  .r-systems button {
+    height: 4.03vh;
+    min-height: 28px;
+    padding: 0 0.43em;
+    gap: 0.28em;
+    border-left-width: 2px;
+  }
+  .r-systems .ico {
+    font-size: 0.72em;
+  }
+  .r-systems button span {
+    font-size: clamp(11px, min(3.24vw, 1.8vh), 17px);
+    letter-spacing: 0.018em;
+  }
+  .r-systems b {
+    font-size: 0.72em;
+  }
+  .r-notes {
+    min-height: auto;
+  }
+  .r-notes p {
+    font-size: clamp(12px, 1.52vh, 17px);
+    line-height: 1.31;
+    margin-top: 0.45vh;
+  }
+  .r-scale > div {
+    gap: 1.1vw;
+  }
+  .r-scale {
+    font-size: 9px;
+    top: 1.24vh;
+    left: 1.84vw;
+  }
+  .r-mount span {
+    font-size: 10px;
+    padding: 0 0.8em;
+  }
+  .r-controls button,
+  .r-mount button {
+    font-size: 13px;
+  }
+  .scanner .r-controls {
+    top: 1vh;
+  }
+  .r-instruction,
+  .recon .mast strong,
+  .recon .dev-flag,
+  .recon .battle-live,
+  .recon .legends,
+  .recon .actions .spacer,
+  .briefing .legends {
+    display: none;
+  }
+  .recon .actions .action,
+  .briefing .actions .action {
+    font-size: clamp(14px, 3.76vw, 22px);
+    flex: 1;
+    padding: 0 5px;
+    gap: 0.24em;
+    min-width: 0;
+    letter-spacing: 0.03em;
+  }
+  .briefing .actions .action .ico {
+    display: none;
+  }
+  .recon .actions .action kbd,
+  .briefing .actions .action kbd {
+    display: none;
+  }
+  .recon .mast .intel-tabs {
+    flex: 1;
+  }
+  .recon .intel-tabs button {
+    flex: 1;
+    margin-left: 0;
+    font-size: clamp(9px, 2.45vw, 15px);
+    padding: 0 0.5em;
+    white-space: nowrap;
+  }
+  .recon .mast .spacer {
+    display: none;
+  }
+}
+@media (max-width: 390px) {
+  .r-systems .ico {
+    display: none;
+  }
+  .r-scale > div {
+    grid-template-columns: 7.4em 8vw 5em;
+  }
+  .recon .actions .action .ico,
+  .briefing .actions .action .ico {
+    display: none;
+  }
+}

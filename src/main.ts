@@ -8,6 +8,7 @@ import './ui/logbook.css'
 import './ui/options.css'
 import './ui/briefing.css'
 import './ui/recorder.css'
+import './ui/recon.css'
 
 const deck = document.querySelector<HTMLElement>('#deck')!
 async function start() {

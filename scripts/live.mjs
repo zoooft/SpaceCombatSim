@@ -19,7 +19,8 @@ const plannedBuild = [
   ['cascade', 'swarm', 'breach', 'rail'],
 ]
 const reports = []
-const checkpoint = 'artifacts/wall-checkpoint.json'
+const prefix = stick ? 'artifacts/wall-stick-' : 'artifacts/wall-'
+const checkpoint = prefix + 'checkpoint.json'
 
 async function equip({ press, button, wait, snap }, level) {
   await wait('hangar')
@@ -278,7 +279,7 @@ async function fly(ctx, level) {
     loadout: result.loadout,
   }
   reports.push(report)
-  writeFileSync('artifacts/wall-sector-' + level + '.json', JSON.stringify(report, null, 2))
+  writeFileSync(prefix + 'sector-' + level + '.json', JSON.stringify(report, null, 2))
   console.log(
     count,
     'input samples,',

@@ -17,6 +17,7 @@ import { deployment, deploymentTick, reselect } from '../ui/deployment'
 import { icon } from '../ui/icons'
 import { flightReport, trace } from '../ui/flightReport'
 import { briefing, drawBlueprint } from '../ui/briefing'
+import { Recon } from '../ui/recon'
 import { nextTalent, talents } from '../ui/talents'
 import {
   abandon,
@@ -35,6 +36,7 @@ export type Page =
   | 'missions'
   | 'hangar'
   | 'briefing'
+  | 'recon'
   | 'talents'
   | 'controls'
   | 'settings'
@@ -55,6 +57,7 @@ export class Deck {
   private menuParent: Page = 'home'
   private craftParent: Page = 'home'
   private intel = 1
+  recon?: Recon
   private perk: Talent = 'cascade'
   private guide: Guide = 'keyboard'
   private pending?: { text: string; record: Progress }
@@ -83,6 +86,7 @@ export class Deck {
     })
   }
   open(page: Page) {
+    if (page !== 'recon') this.recon = undefined
     this.page = page
     this.element.dataset.page = page
     this.element.classList.remove('pad-focus')
@@ -118,6 +122,9 @@ export class Deck {
       case 'briefing':
         html = briefing(p, app.level, app.kind, this.intel, b)
         break
+      case 'recon':
+        html = this.recon!.markup()
+        break
       case 'talents':
         html = talents(p, this.perk, !!b)
         break
@@ -146,6 +153,7 @@ export class Deck {
     }
     const scroll = this.page === 'briefing' ? this.element.querySelector('.intel-scroll')?.scrollTop || 0 : 0
     this.element.innerHTML = html
+    if (this.page === 'recon') this.recon!.bind(this.element)
     if (this.page === 'recorder') {
       const field = this.element.querySelector<HTMLInputElement>('#replay')!
       field.oninput = () => trace(b!)
@@ -187,6 +195,9 @@ export class Deck {
         return
       case 'settings':
         this.open(this.backTarget)
+        return
+      case 'recon':
+        this.open('briefing')
         return
       case 'briefing':
       case 'talents':
@@ -400,6 +411,21 @@ export class Deck {
         this.intel = g.battle && g.battle.enemy === g.battle.caps[2] ? 2 : 1
         this.open('briefing')
         break
+      case 'recon':
+      case 'reconShip': {
+        const index = action === 'reconShip' ? Number(id) : this.intel
+        if (index > 0) this.intel = index
+        this.recon = new Recon(g, index)
+        this.open('recon')
+        break
+      }
+      case 'mount':
+      case 'orient':
+      case 'magnify':
+      case 'inspect':
+      case 'indexPoint':
+        this.recon?.act(action, id)
+        break
       case 'intel':
         this.intel = Number(id)
         this.draw()
@@ -536,6 +562,31 @@ export class Deck {
     }
     if (this.page === 'missions' && (code === 'KeyL' || code === 'KeyY')) {
       this.showLog()
+      return
+    }
+    if ((code === 'KeyV' || code === 'KeyY') && this.page === 'briefing') {
+      this.chooseAction('recon')
+      return
+    }
+    if (this.recon) {
+      const m = this.recon
+      e?.preventDefault()
+      const dir = code === 'ArrowLeft' || code === 'ArrowUp' || code === 'KeyQ' ? -1 : 1
+      if (code === 'KeyI' || code === 'KeyV' || code === 'KeyY') this.back()
+      else if (code === 'ArrowLeft' || code === 'ArrowRight')
+        this.chooseAction('reconShip', String((m.index + dir + m.total) % m.total))
+      else if (code === 'ArrowUp' || code === 'ArrowDown') m.select(dir)
+      else if (code === 'KeyQ' || code === 'KeyE') m.act('indexPoint', String(dir))
+      else if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') m.act('inspect')
+      else if (code === 'KeyR' || code === 'Home') m.act('orient')
+      else if (code === 'Equal' || code === 'Minus') m.act('magnify', code === 'Equal' ? '1' : '-1')
+      else if (['KeyA', 'KeyD', 'KeyW', 'KeyS'].includes(code)) {
+        m.model.orbit(
+          code === 'KeyA' ? -0.22 : code === 'KeyD' ? 0.22 : 0,
+          code === 'KeyW' ? 0.16 : code === 'KeyS' ? -0.16 : 0,
+        )
+        g.refreshBackground()
+      }
       return
     }
     if (code === 'KeyI' && (this.page === 'outcome' || this.page === 'recorder')) {

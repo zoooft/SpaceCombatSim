@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { verifyBackup, verifySessionSave } from './backup.mjs'
 import { lifecycle } from './lifecycle.mjs'
 import { run } from './harness.mjs'
+import { inspectFleet } from './recon.mjs'
 
 const ship = ['', 'interceptor', 'gunship', 'strike', 'bomber']
 const campaign = []
@@ -37,6 +38,7 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
   }
   if (state.ship !== ship[level]) await press('craft', ship[level])
   await frame('hangar-' + level)
+  await inspectFleet({ page, frame, wait, press, snap }, level)
   if (level === 1) {
     await press('talents')
     await frame('tree')
