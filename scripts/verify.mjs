@@ -197,6 +197,15 @@ async function campaignRun(ctx){
   progress('Victory and reload confirmed')
   await verifyBackup(ctx,restored.save)
   progress('Campaign download, cancel, import and reload confirmed')
+  await press('missions')
+  await press('mission',2)
+  await wait('hangar')
+  await press('craft','gunship')
+  assert.equal(await page.locator('.commissioned, .unlock').count(),0)
+  await press('back')
+  await wait('missions')
+  await press('back')
+  await wait('home')
 }
 await run(async ctx=>{
   await campaignRun(ctx)

@@ -165,6 +165,7 @@ export class Profile {
   }
   get progress(){return this.sandbox??this.normal}
   get dev(){return !!this.sandbox}
+  commissionsGunship(level:Level){return level===2&&!this.progress.results[2]}
   toggleDev(){
     if(this.sandbox){this.sandbox=undefined;return}
     this.sandbox={...structuredClone(this.normal),unlocked:4}

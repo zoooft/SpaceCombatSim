@@ -188,7 +188,7 @@ export class Game implements Signals,InputHost {
     this.closeBattle()
     this.level=level
     const saved=this.profile.progress
-    const opening=level===2&&!saved.results[2]?'gunship':saved.ship
+    const opening=this.profile.commissionsGunship(level)?'gunship':saved.ship
     this.kind=force||(level===1&&opening==='gunship'?'strike':opening)
     this.audio.score('overture')
     const scene=this.hold??=new Hangar(this.frames,this.gallery.sky)

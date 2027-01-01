@@ -71,7 +71,7 @@ export class Deck {
   }
   updateShip(){
     const g=this.g
-    if(this.page==='hangar')reselect(g.level,g.kind,g.battle)
+    if(this.page==='hangar')reselect(g.level,g.kind,g.battle,!g.battle&&g.profile.commissionsGunship(g.level))
   }
   private back(){
     const g=this.g

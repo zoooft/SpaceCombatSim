@@ -10,12 +10,12 @@ function readout(name:string,stat:number,unit:string,cap:number,art:string){
     ${chunks(Math.max(1,Math.round(10*stat/cap)),10)}
    </li>`
 }
-function shipName(kind:ShipClass,level:Level,live=false) {
+function shipName(kind:ShipClass,newFrame:boolean) {
   const spec=ships[kind]
   return `<div class="callsign"><div class="micro">${spec.code} &nbsp; / &nbsp; ${spec.slots} slot${spec.slots===1?'':'s'}${spec.slots===3?' · Limit 1':''}</div>
     <h2>${spec.frame}</h2>
     <div class="description">${spec.role}</div>
-    ${level===2&&!live&&kind==='gunship'?'<span class="commissioned micro">New airframe</span>':''}
+    ${newFrame&&kind==='gunship'?'<span class="commissioned micro">New airframe</span>':''}
   </div>`
 }
 function payload(kind:ShipClass){
@@ -45,7 +45,7 @@ function strength(b?:Battle){
   const allied=b?.roster.slots(0,false)??20,foe=b?.roster.slots(1,false)??20
   return teamLine(0,allied)+teamLine(1,foe)
 }
-function flightList(level:Level,kind:ShipClass,b?:Battle) {
+function flightList(level:Level,kind:ShipClass,newFrame:boolean,b?:Battle) {
   const count=(craft:ShipClass)=>b?.roster.count(0,craft)??0
   return classes.map((id,i)=>{
     const item=ships[id],on=kind===id,heavy=id==='gunship'
@@ -56,7 +56,7 @@ function flightList(level:Level,kind:ShipClass,b?:Battle) {
       ${locked||rebuilding?'disabled':''}>
       ${silhouette(id)}
       <span class="choice-main"><strong>${item.name}</strong><span class="micro" data-field="${id}">${tag}</span></span>
-      ${locked||rebuilding?icon(locked?'lock':'reload'):level===2&&!b&&heavy?'<small class="micro unlock">New</small>':on?icon('chev'):`<kbd>${i+1}</kbd>`}
+      ${locked||rebuilding?icon(locked?'lock':'reload'):newFrame&&heavy?'<small class="micro unlock">New</small>':on?icon('chev'):`<kbd>${i+1}</kbd>`}
     </button>`
   }).join('')
 }
@@ -64,6 +64,7 @@ function flightList(level:Level,kind:ShipClass,b?:Battle) {
 export function deployment(profile:Profile,level:Level,kind:ShipClass,b?:Battle){
   const stage=missions[level],points=available(profile.progress)
   const earned=profile.progress.ribbons.includes(level)
+  const newFrame=!b&&profile.commissionsGunship(level)
   const bonus=distinctions[level]
   const title=b?b.destroyed?'Redeploy':'Docked':'Hangar'
   const status=b?`<span class="battle-live micro"><i></i>Live battle</span>`:`<span class="micro dock-title">ACS Atlas &nbsp; / &nbsp; Flight deck</span>`
@@ -79,9 +80,9 @@ export function deployment(profile:Profile,level:Level,kind:ShipClass,b?:Battle)
     </div>
     <div class="roster">
       ${barTitle('Select craft')}
-      <nav id="airframes" aria-label="Ship class">${flightList(level,kind,b)}</nav>
+      <nav id="airframes" aria-label="Ship class">${flightList(level,kind,newFrame,b)}</nav>
     </div>
-    <div id="nameplate">${shipName(kind,level,!!b)}</div>
+    <div id="nameplate">${shipName(kind,newFrame)}</div>
     <div class="inspect micro">${icon('inspect')} Drag to rotate</div>
     <div id="specs">${stats(kind)}</div>
     <div class="deployment-belt">
@@ -103,13 +104,13 @@ export function deployment(profile:Profile,level:Level,kind:ShipClass,b?:Battle)
   </section>`
 }
 
-export function reselect(level:Level,kind:ShipClass,b?:Battle) {
+export function reselect(level:Level,kind:ShipClass,b?:Battle,newFrame=false) {
   const list=document.getElementById('airframes')
   if(!list)return
-  list.innerHTML=flightList(level,kind,b)
+  list.innerHTML=flightList(level,kind,newFrame,b)
   document.getElementById('systems')!.innerHTML=payload(kind)
   document.getElementById('specs')!.innerHTML=stats(kind)
-  document.getElementById('nameplate')!.innerHTML=shipName(kind,level,!!b)
+  document.getElementById('nameplate')!.innerHTML=shipName(kind,newFrame)
 }
 function replace(id:string,value:string){
   const el=document.getElementById(id)!
