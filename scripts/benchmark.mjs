@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { run } from './harness.mjs'
+import { traceFrames } from './frame-trace.mjs'
 
 const width = Number(process.env.WIDTH || 1280),
   height = Number(process.env.HEIGHT || 720)
@@ -67,6 +68,7 @@ await run(
       const before = await snap()
       assert.equal(before.page, 'flight')
       const cold = await page.evaluate(() => riftwing.metrics())
+      const finishTrace = process.env.TRACE_FRAMES === '1' ? await traceFrames(page) : null
       await page.evaluate(() => riftwing.resetMetrics())
       const startTime = performance.now()
       await page.waitForTimeout(Math.round(duration * 0.4))
@@ -77,6 +79,7 @@ await run(
       const wall = performance.now() - startTime
       const m = await page.evaluate(() => riftwing.metrics())
       const end = await snap()
+      const rendererTrace = await finishTrace?.()
       await page.keyboard.up('KeyJ')
       await page.keyboard.up('KeyK')
       const check = await page.evaluate(() => riftwing.check())
@@ -115,6 +118,7 @@ await run(
         phases: [before.battle.phase, end.battle.phase],
         cold,
         measured: m,
+        rendererTrace,
         warnings: [...warnings],
         coverage: m.milliseconds / wall,
         passes:

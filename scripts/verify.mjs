@@ -53,6 +53,15 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
   checkFleet(state)
   assert.equal(state.battle.player.kind, ship[level])
   await frame('launch-' + level)
+  const { device } = await snap()
+  assert.equal(device.quality, process.env.QUALITY || 'auto')
+  if (device.quality === 'high' || device.quality === 'ultra') assert.equal(device.lite, false)
+  progress(
+    'Flight renderer',
+    device.quality,
+    device.width + 'x' + device.height,
+    device.lite ? 'lite' : 'full',
+  )
   await checkCockpit()
   progress('Launched', level, ship[level], state.battle.pilots, 'ships')
   await page.evaluate((kind) => {
@@ -208,6 +217,7 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
 
 async function campaignRun(ctx) {
   const { page, snap, frame, wait, button, press } = ctx
+  await ctx.quality(process.env.QUALITY || 'auto')
   const first = await snap()
   progress(first.device.gpu)
   assert.equal(first.save.unlocked, 1)
