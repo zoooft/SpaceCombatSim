@@ -114,6 +114,8 @@ ENGAGED=1 LEVEL=all npm run benchmark
 
 The browser checks start their own server by default. They use a local Chromium executable when available. Set `CHROMIUM` for a custom path or `GAME_URL` to check a running build. After `npm run portable`, use `PORTABLE=1` to test the standalone file with networking disabled. An optional `MESA=1` path selects llvmpipe on supported Linux hosts without a GPU.
 
+To check a download directly from disk, install Playwright’s Firefox with `npx playwright install firefox`. Run `npm run test:disk` on a machine with a display or use `xvfb-run -a npm run test:disk` on Linux with Xvfb. This opens the actual file offline, tests a normal launch and a settings reload, then flies all four missions in a fresh browser context. Use `npm run test:disk -- --launch-only` for a quick check.
+
 - [Engineering guide](docs/engineering.md) covers simulation, steering, rendering, asset generation and sound.
 - [Verification notes](docs/verification.md) explain each test, what runs in real time, performance budgets and measured results.
 - [Third-party notices](public/NOTICE.txt) include Three.js and the bundled font licenses.

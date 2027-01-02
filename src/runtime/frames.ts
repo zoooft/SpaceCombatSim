@@ -6,8 +6,12 @@ const CAP = 7200
 const fallbackAdapter = /swiftshader|llvmpipe|software raster|lavapipe/i
 
 function adapter(gl: WebGL2RenderingContext | WebGLRenderingContext) {
+  // Gecko already exposes the renderer through the standard query. Only
+  // engines returning a generic label need the optional debug extension.
+  const label = String(gl.getParameter(gl.RENDERER) ?? '')
+  if (label && !/^(?:WebKit WebGL|WebGL|Mozilla)$/i.test(label)) return label
   const extension = gl.getExtension('WEBGL_debug_renderer_info')
-  return String(gl.getParameter(extension ? extension.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
+  return extension ? String(gl.getParameter(extension.UNMASKED_RENDERER_WEBGL)) : label
 }
 
 // Multisampling is immutable once a canvas has a WebGL context. Probe a
@@ -17,9 +21,9 @@ function useMSAA() {
   canvas.width = canvas.height = 1
   const gl = canvas.getContext('webgl2', { powerPreference: 'high-performance', antialias: false })
   if (!gl) return true
-  const use = !fallbackAdapter.test(adapter(gl))
-  gl.getExtension('WEBGL_lose_context')?.loseContext()
-  return use
+  // This one-pixel probe owns no resources and is discarded at startup.
+  // Forcing context loss here reports a spurious graphics failure on Gecko.
+  return !fallbackAdapter.test(adapter(gl))
 }
 export function distribution(samples: Float32Array, n: number) {
   const values = samples.slice(0, Math.min(n, samples.length)).sort()

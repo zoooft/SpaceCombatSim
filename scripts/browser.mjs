@@ -1,5 +1,34 @@
 import { existsSync, mkdirSync } from 'node:fs'
-import { chromium } from 'playwright'
+import { chromium, firefox } from 'playwright'
+
+// A headed Firefox session also tests local-file origins on systems where
+// headless Gecko has no WebGL driver. Chromium options stay engine-specific.
+async function launch(args) {
+  if (process.env.FIREFOX === '1') return firefox.launch({ headless: process.env.HEADED !== '1', args })
+  const executablePath =
+    process.env.CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
+  const mesa = process.env.MESA === '1'
+  return chromium.launch({
+    env: mesa
+      ? {
+          ...process.env,
+          EGL_PLATFORM: 'surfaceless',
+          LIBGL_ALWAYS_SOFTWARE: '1',
+          GALLIUM_DRIVER: 'llvmpipe',
+        }
+      : process.env,
+    executablePath,
+    headless: process.env.HEADED !== '1',
+    args: [
+      '--enable-unsafe-swiftshader',
+      '--disable-dev-shm-usage',
+      ...(mesa
+        ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--disable-gpu-compositing']
+        : []),
+      ...args,
+    ],
+  })
+}
 
 export async function openGame({
   url = process.env.GAME_URL || 'http://127.0.0.1:3000/',
@@ -11,29 +40,7 @@ export async function openGame({
   args = [],
   setup,
 } = {}) {
-  const executablePath =
-    process.env.CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
-  const mesa = process.env.MESA === '1'
-  const browser = await chromium.launch({
-    env: mesa
-      ? {
-          ...process.env,
-          EGL_PLATFORM: 'surfaceless',
-          LIBGL_ALWAYS_SOFTWARE: '1',
-          GALLIUM_DRIVER: 'llvmpipe',
-        }
-      : process.env,
-    executablePath,
-    headless: true,
-    args: [
-      '--enable-unsafe-swiftshader',
-      '--disable-dev-shm-usage',
-      ...(mesa
-        ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--disable-gpu-compositing']
-        : []),
-      ...args,
-    ],
-  })
+  const browser = await launch(args)
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: touch })
   const errors = [],
     warnings = []

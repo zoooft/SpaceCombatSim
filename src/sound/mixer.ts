@@ -7,6 +7,7 @@ import type { Battle } from '../game/battle'
 import type { Settings } from '../game/profile'
 import { radio, channel, type Callout } from './radio'
 import { nacelle, tones } from './synthesis'
+import { AudioTransport } from './transport'
 
 type Library = 'comms' | 'assault' | 'armory' | 'detonations' | 'control' | 'wing' | 'impact'
 type Track = 'overture' | 'sortie' | 'siege' | 'return'
@@ -95,6 +96,7 @@ const UI = new Set<SoundCue>([
  * autoplay requests until a real gesture creates and unlocks this graph. */
 export class Mixer {
   private ctx?: AudioContext
+  private readonly transport = new AudioTransport()
   private master!: GainNode
   private music!: GainNode
   private effects!: GainNode
@@ -150,7 +152,8 @@ export class Mixer {
   unlock() {
     if (this.status === 'unavailable') return
     if (this.ctx) {
-      if (this.ctx.state === 'suspended' && !this.hidden && !this.paused) void this.ctx.resume()
+      if (!this.hidden && !this.paused && this.ctx.state !== 'running')
+        this.transport.sync(this.ctx, false, navigator.userActivation?.isActive ?? true)
       return
     }
     try {
@@ -173,7 +176,7 @@ export class Mixer {
       this.engine = nacelle(ctx, this.effects)
       this.bank = tones(ctx)
       this.settingsChanged()
-      void ctx.resume()
+      this.transport.sync(ctx, this.hidden || this.paused, navigator.userActivation?.isActive ?? true)
       this.loading = this.loadSamples()
       void this.startScore()
     } catch {
@@ -222,8 +225,7 @@ export class Mixer {
     this.paused = paused
     this.hidden = hidden
     if (!this.ctx) return
-    if (paused || hidden) void this.ctx.suspend()
-    else void this.ctx.resume()
+    this.transport.sync(this.ctx, paused || hidden, false)
   }
   score(key: Track, variation = 0) {
     if (key === this.track && variation === this.variation) return

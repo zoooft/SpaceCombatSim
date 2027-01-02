@@ -128,6 +128,8 @@ For example, the allied Gunship uses 26,362 triangles on the Hangar turntable. I
 
 A user gesture opens the Web Audio graph. The game layers generated Sound tool recordings for the original score, radio and effects with synthesized weapon transients, engine and warning sounds. The mixer uses separate music, radio and effect buses, distance and stereo placement, a master compressor and radio ducking. Priority calls can interrupt chatter. Queued reactor calls expire if they no longer apply. Captions remain usable with audio off.
 
+A browser may keep `AudioContext.resume()` pending if it has no output device or lacks user activation. The mixer coalesces duplicate requests from held inputs, allows a trusted gesture to supersede an automatic request and handles cancellation on navigation. An unrelated completion cannot clear a newer pause or resume request.
+
 Mouse lock is requested from Launch and Resume. A denied request falls back to a virtual stick. The active input source controls prompts. Touch identifiers remain independent so one finger can steer while another fires. Gamepad vibration is optional and prioritized. A controller disconnect cannot block input, and the motors reset on pause.
 
 ## Edit and regenerate assets

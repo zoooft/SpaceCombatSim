@@ -27,7 +27,8 @@
     "test:recovery": "node scripts/recovery.mjs",
     "test:visibility": "node scripts/visibility.mjs",
     "portable": "npm run typecheck && node scripts/portable.mjs",
-    "test:portable": "node scripts/check-portable.mjs"
+    "test:portable": "node scripts/check-portable.mjs",
+    "test:disk": "node scripts/disk.mjs"
   },
   "dependencies": {
     "@fontsource-variable/space-grotesk": "6.0.2",
