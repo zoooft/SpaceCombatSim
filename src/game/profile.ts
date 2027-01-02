@@ -17,7 +17,7 @@ export const tree = [
         id: 'swarm',
         name: 'Split payload',
         cost: 3,
-        description: 'Fire two extra homing warheads with every guided shot, including torpedoes.',
+        description: 'Split each locked shot into three warheads, including glide bombs.',
       },
       {
         id: 'breach',

@@ -4,6 +4,9 @@ import type { Battle } from '../game/battle'
 import { orderNames } from '../game/director'
 import { type Capital, type System } from '../game/capital'
 import { clamp, distinctions, missions, type Side } from '../game/data'
+import { FIELD_RESET } from '../game/capital'
+import { CHARGE } from '../game/fleet'
+import { COVER_COST } from '../game/airCover'
 import { mapHull, scaleLabel } from './schematics'
 import { sectorPlot } from './sectorPlot'
 import { clock } from './structure'
@@ -62,14 +65,26 @@ export function capitalStatus(d: Scope, b: Battle, c: Capital, x: number, y: num
   d.line(x + 14, y, x + w - 4, y, '#638cb04f', 1.12)
   d.line(x + art + 2, y + 8, x + art + 2, y + h - 8, '#6286a845')
   mapHull(d, c, x + art * 0.5 + 3, y + 0.49 * h, art - 9, h - 12, b.player.target?.id ?? -1, true)
+  const shot = c.broadside
+  const charging = shot <= CHARGE && !c.warded && c.active
+  if (charging) d.rect(x + art + 2, y, w * 0.62 * clamp(1 - shot / CHARGE), 2.4, color)
   const header = y + (compact ? 11 : 13)
-  d.text(c.name.toUpperCase(), bar, header, compact ? entry : small, color, 'left', false, span * 0.61)
   d.text(
-    c.warded ? 'WARDED' : percent(c.integrity),
+    c.name.toUpperCase(),
+    bar,
+    header,
+    compact ? entry : small,
+    color,
+    'left',
+    false,
+    span * (charging ? 0.46 : 0.61),
+  )
+  d.text(
+    c.warded ? 'WARDED' : charging ? 'FIRE ' + Math.max(0, shot).toFixed(1) + 's' : percent(c.integrity),
     bar + span,
     header,
     compact ? xs : sm,
-    c.warded ? steel : tint,
+    c.warded ? steel : charging ? color : tint,
     'right',
   )
   const baseY = y + (compact ? 27 : 32)
@@ -84,7 +99,22 @@ export function capitalStatus(d: Scope, b: Battle, c: Capital, x: number, y: num
     const fill = i ? c.integrity : shield
     d.rect(bar + offset, yy, length, 5.6, '#263f54')
     if (fill > 0) d.rect(bar + offset, yy, length * fill, 5.6, i ? tint : value)
-    if (!i) d.text(fill ? percent(fill) : 'OFF', bar + span, yy + 2.9, ft, fill ? value : dead, 'right')
+    if (!i) {
+      const cap = c.capacity / c.maxShield
+      if (cap < 1) d.rect(bar + offset + length * cap, yy, length * (1 - cap), 5.6, '#131e30')
+      if (c.recharge > 0)
+        d.rect(bar + offset, yy + 3, length * cap * clamp(1 - c.recharge / FIELD_RESET), 2.6, hot)
+      for (let j = 1; j < c.generators; j++)
+        d.rect(bar + offset + (j * length) / c.generators - 0.9, yy, 1.8, 6.1, '#030f1f')
+      d.text(
+        fill ? percent(fill) : c.recharge > 0 ? Math.ceil(c.recharge) + 's' : 'OFF',
+        bar + span,
+        yy + 2.9,
+        ft,
+        fill ? value : c.recharge > 0 ? hot : dead,
+        'right',
+      )
+    }
   }
 }
 
@@ -99,9 +129,9 @@ function HP(
   color: string,
 ) {
   d.text(caption, x, y, sm, color)
-  d.text(hullValue(n) + ' / ' + hullValue(limit), x + w, y, scopeText, bright, 'right')
+  d.text(hullValue(n) + ' / ' + hullValue(limit), x + w, y, scopeText, bright, 'right', false, w * 0.52)
   d.rect(x, y + 12, w, 4.5, '#273d51')
-  if (n > 0) d.rect(x, y + 12, (n / limit) * w, 4.5, color)
+  if (n > 0 && limit > 0) d.rect(x, y + 12, (n / limit) * w, 4.5, color)
 }
 
 function column(
@@ -137,11 +167,20 @@ function column(
   }
   let row = y + 84 + size
   if (h > 388) {
-    HP(d, left, row, right - left, 'SHIELD', c.shield, c.maxShield, base)
+    const reset =
+      c.recharge > 0 ? 'RESET ' + Math.ceil(c.recharge) + 's' : c.capacity ? 'SHIELD' : 'FIELD OFF'
+    HP(d, left, row, right - left, reset, c.shield, c.capacity, c.recharge > 0 ? hot : base)
+    if (c.recharge > 0) d.rect(left, row + 13, clamp(1 - c.recharge / FIELD_RESET) * (right - left), 3, hot)
     HP(d, left, row + 32, right - left, 'HULL', c.hull, c.maxHull, c.integrity < 0.34 ? red : bright)
     row += 66
   } else {
-    d.text('SHD ' + percent(c.shield / c.maxShield), left, row, sm, base)
+    d.text(
+      c.recharge > 0 ? 'RESET ' + Math.ceil(c.recharge) + 's' : 'SHD ' + percent(c.shield / c.maxShield),
+      left,
+      row,
+      sm,
+      base,
+    )
     d.text('HULL ' + percent(c.integrity), right, row, sm, white, 'right')
     row += 21
   }
@@ -204,11 +243,22 @@ function column(
       }
     }
     let status = active ? active + ' / ' + total : 'OFFLINE'
+    if (system === 'engine') status = active ? active + '/' + total + '  ' + percent(c.thrust) : 'DRIFT'
+    if (system === 'hangar' && !active) status = 'NO LAUNCH'
     if (active && c.warded) status = 'WARDED'
     else if (active && system === 'core') status = c.coreOpen ? 'EXPOSED' : 'ARMORED'
     if (active && seals && c.team && !c.warded && (system === 'shield' || c.coreOpen))
       status = seals + (seals === 1 ? ' SEAL' : ' SEALS')
-    d.text(status, right, row, tag, !active ? dead : seals && status.includes('SEAL') ? gold : base, 'right')
+    d.text(
+      status,
+      right,
+      row,
+      tag,
+      !active ? dead : seals && status.includes('SEAL') ? gold : base,
+      'right',
+      false,
+      compact ? 57 : 82,
+    )
     row += gap
   }
   if (y + h - row > 11) {
@@ -219,7 +269,7 @@ function column(
       : !Number.isFinite(t)
         ? 'BATTERIES SILENT'
         : hazard
-          ? 'FIRING SOLUTION LOCKED'
+          ? 'FIRING IN ' + Math.max(t, 0).toFixed(1) + 's'
           : 'BROADSIDE IN ' + Math.ceil(t) + 's'
     d.text(text, left, y + h - 17, sm, hazard ? red : steel, 'left', false, w - inset * 2)
   }
@@ -260,15 +310,18 @@ function order(d: Scope, b: Battle, x: number, y: number, w: number, pad: boolea
   d.text(key + '   ' + orderNames[b.ai.order].toUpperCase(), x, y, small, cool)
   d.text(ready + ' / 4', x + w, y, sm, bright, 'right')
   const cover = b.cover
-  const info = cover.awaitingWing
-    ? 'NO BOMBER IN RANGE'
-    : cover.ready
-      ? cover.source.toUpperCase() + ' IN ' + Math.ceil(cover.untilShot) + 's'
-      : cover.source.toUpperCase() + ' SALVO'
+  const info =
+    cover.dominance && !cover.ready
+      ? 'AIR CONTROL'
+      : cover.awaitingWing
+        ? 'NO BOMBER IN RANGE'
+        : cover.ready
+          ? cover.source.toUpperCase() + ' IN ' + Math.ceil(cover.untilShot) + 's'
+          : cover.source.toUpperCase() + ' SALVO'
   d.text(info, x, y + 27, sm, steel, 'left', false, w - 80)
-  for (let i = 0; i < 6; i++)
+  for (let i = 0; i < COVER_COST * 2; i++)
     d.diamond(
-      x + w - 66 + i * 11 + (i >= 3 ? 6 : 0),
+      x + w - 58 + i * 14 + (i >= COVER_COST ? 10 : 0),
       y + 27,
       4.14,
       i < cover.charge ? mint : '#365169',
@@ -360,7 +413,13 @@ export function tactical(d: Scope, b: Battle, plot: MapCursor, pad = false) {
     d.rect(left, footer + 22, 4, 10, hot)
     if (!d.touch)
       d.text(
-        pad ? 'RT  TARGET    LT  FOCUS WING' : 'LMB  TARGET    RMB  FOCUS WING',
+        b.gunner.active
+          ? pad
+            ? 'RT  SET COURSE   LT  + WING'
+            : 'LMB  SET COURSE    RMB  + WING'
+          : pad
+            ? 'RT  TARGET    LT  FOCUS WING'
+            : 'LMB  TARGET    RMB  FOCUS WING',
         right,
         footer + 27,
         sm,

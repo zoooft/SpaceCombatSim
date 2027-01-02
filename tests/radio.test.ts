@@ -57,7 +57,12 @@ test('the jump and Corvette redirect take priority over idle chatter', () => {
 test('carrier and escort calls end after the first sentence, keeping the frequency free', () => {
   for (const level of [2, 4] as const) {
     const calls: string[] = []
-    const b = new Battle(level, 'strike', undefined, undefined, { ...silent, call: (key) => calls.push(key) })
+    const b = new Battle(level, 'strike', undefined, undefined, {
+      ...silent,
+      call: (key) => {
+        calls.push(key)
+      },
+    })
     for (const c of [b.caps[2], b.caps[1]]) {
       for (const p of c.points) if (p.system === 'shield') breakMount(b, p)
       for (const p of c.points) if (p.required && p.vulnerable) breakMount(b, p)
@@ -68,4 +73,45 @@ test('carrier and escort calls end after the first sentence, keeping the frequen
       assert.ok(!c.active)
     }
   }
+})
+
+test('a busy channel leaves the next charging battery eligible and a disabled weapon cancels its order', () => {
+  const mixer = new Mixer({ ...defaults })
+  const b = new Battle(4, 'strike', undefined, undefined, { ...silent, call: (key) => mixer.call(key) })
+  const [a, c] = b.enemy.points.filter((p) => p.system === 'battery')
+  b.time = 26
+  a.timer = 3.602
+  c.timer = 9.1
+  mixer.clearRadio()
+  mixer.call('breach')
+  b.fleet.update(b.enemy, 1 / 60)
+  assert.ok(a.charge > 0)
+  assert.equal(b.fleet.warning, null)
+  assert.equal(mixer.caption, radio.breach[2])
+  mixer.tick(b, 5)
+  b.time += 5
+  c.timer = 3.602
+  b.fleet.update(b.enemy, 1 / 60)
+  assert.equal(mixer.caption, radio.beam[2])
+  assert.ok(b.fleet.warning === c)
+  breakMount(b, c)
+  mixer.tick(b, 1 / 60)
+  assert.equal(b.fleet.warning, null)
+  assert.equal(mixer.caption, '')
+})
+
+test('a live belly emplacement prevents a false all-clear for bomber pilots', () => {
+  const calls: string[] = []
+  const b = new Battle(4, 'strike', undefined, undefined, {
+    ...silent,
+    call: (key) => {
+      calls.push(key)
+    },
+  })
+  const guns = b.enemy.points.filter((p) => p.system === 'defense')
+  for (const p of guns) if (!p.ventral) breakMount(b, p)
+  assert.equal(b.enemy.grid, 0)
+  assert.ok(!calls.includes('flak'))
+  for (const p of guns) if (p.ventral) breakMount(b, p)
+  assert.equal(calls.filter((k) => k === 'flak').length, 1)
 })

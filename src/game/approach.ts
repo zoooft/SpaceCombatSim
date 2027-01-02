@@ -53,11 +53,56 @@ export class Approach {
   private wait = 0
   private recheck = 0
   active = false
+  exiting = false
   reset() {
-    this.active = false
+    this.active = this.exiting = false
     this.wait = this.recheck = 0
   }
+  /** The Ambush can end on field damage alone. Sample clear outbound
+   * headings against the exact oriented field and give the pilot enough
+   * separation for a turn, even starting beneath Harbinger's keel. */
+  leaveField(p: Craft, t: Hardpoint, caps: Capital[], dt: number) {
+    const cap = t.cap
+    if (!this.exiting) {
+      this.reset()
+      this.exiting = true
+    }
+    if (this.active) cap.toWorld(this.local, this.point)
+    if ((this.recheck -= dt) > 0) return
+    this.recheck = 0.22
+    if (this.active && clearRun(p, this.point, caps, 5)) return
+    this.active = false
+    const radii = cap.shieldSize
+    const start = cap.toLocal(p.p, offset)
+    const x = start.x / radii.x,
+      y = start.y / radii.y,
+      z = start.z / radii.z
+    const c = x * x + y * y + z * z - 1
+    if (c >= 0) return
+    let best = Infinity
+    const gap = Math.min(13, Math.max(0, cap.surface(p.p) - p.radius - 2))
+    for (const r of rays) {
+      const dx = r.x / radii.x,
+        dy = r.y / radii.y,
+        dz = r.z / radii.z
+      const a = dx * dx + dy * dy + dz * dz,
+        h = x * dx + y * dy + z * dz
+      const exit = (Math.sqrt(h * h - a * c) - h) / a
+      const run = exit + 322
+      leg.copy(start).addScaledVector(r, run)
+      cap.toWorld(leg, candidate)
+      if (candidate.lengthSq() > (PERIMETER - 200) ** 2) continue
+      const turn = 1 - p.dir.dot(leg.subVectors(candidate, p.p)) / run
+      const cost = run + turn * 137 + Math.max(0, candidate.distanceTo(t.p) - 1100) * 0.23
+      if (cost >= best || !clearRun(p, candidate, caps, gap)) continue
+      best = cost
+      cap.toLocal(candidate, this.local)
+      this.point.copy(candidate)
+    }
+    this.active = Number.isFinite(best)
+  }
   update(p: Craft, t: Hardpoint, caps: Capital[], blocked: boolean, dt: number) {
+    if (this.exiting) this.reset()
     if (!blocked) {
       this.reset()
       return

@@ -1,4 +1,5 @@
 import { clamp } from './game/data'
+import { turnRate } from './game/flight'
 import type { Battle } from './game/battle'
 import type { Settings } from './game/profile'
 import type { SoundCue } from './game/actors'
@@ -15,6 +16,11 @@ const gameKeys = new Set([
   'ArrowDown',
   'Space',
   'KeyA',
+  'KeyZ',
+  'KeyN',
+  'Digit1',
+  'Digit2',
+  'Digit3',
   'KeyD',
   'KeyW',
   'KeyS',
@@ -32,6 +38,7 @@ const gameKeys = new Set([
   'KeyT',
   'KeyH',
   'KeyX',
+  'KeyY',
   'Tab',
   'KeyP',
   'Escape',
@@ -297,6 +304,32 @@ export class PilotInput {
       this.host.pause()
       return
     }
+    if (code === 'KeyN') {
+      g.inputs.navigate = true
+      return
+    }
+    if (
+      g.player.kind === 'gunship' &&
+      (code === 'KeyZ' ||
+        (code === 'KeyV' && g.gunner.active) ||
+        code === 'Digit1' ||
+        code === 'Digit2' ||
+        code === 'Digit3')
+    ) {
+      g.inputs.seat =
+        code === 'KeyZ'
+          ? 'toggle'
+          : code === 'KeyV'
+            ? 'swap'
+            : code === 'Digit1'
+              ? 'pilot'
+              : code === 'Digit2'
+                ? 'bow'
+                : 'aft'
+      this.px = this.py = this.stickOffsetX = this.stickOffsetY = 0
+      this.pointerReady = false
+      return
+    }
     if (code === 'KeyV' || code === 'KeyL' || code === 'KeyM' || code.startsWith('F')) {
       this.host.action(code)
       return
@@ -315,6 +348,7 @@ export class PilotInput {
     if (code === 'KeyT') g.inputs.select = 'threat'
     if (code === 'KeyX') g.inputs.select = 'priority'
     if (code === 'KeyH') g.inputs.select = 'objective'
+    if (code === 'KeyY') g.inputs.select = 'mission'
   }
   private start(e: PointerEvent) {
     this.host.gesture()
@@ -464,7 +498,16 @@ export class PilotInput {
     for (let i = 0; i < 16; i++) {
       if (!(edge & (1 << i))) continue
       if (playing) {
-        const code = i === 12 && down(pad, 8) ? 'KeyX' : padActions[i]
+        const code =
+          down(pad, 8) && i === 3
+            ? 'KeyY'
+            : down(pad, 8) && i === 12
+              ? 'KeyX'
+              : down(pad, 8) && i === 15
+                ? 'KeyZ'
+                : down(pad, 8) && i === 14
+                  ? 'KeyN'
+                  : padActions[i]
         if (code && (!continuous.has(code) || code === 'KeyJ' || code === 'KeyK')) this.press(code)
       } else if (padMenus[i]) this.host.menuKey(padMenus[i])
     }
@@ -515,15 +558,7 @@ export class PilotInput {
           pitch += this.py * scale
         }
       } else if (this.px || this.py) {
-        const turn =
-          p.spec.turn *
-          (i.boost && !i.brake
-            ? 0.62
-            : i.brake
-              ? p.kind === 'gunship'
-                ? 1.36
-                : 1.76
-              : 1.12 - 0.18 * p.throttle)
+        const turn = game.gunner.active ? game.gunner.rate : turnRate(p, i.boost, i.brake)
         const capacity = dt * turn
         const length = Math.hypot(this.px, this.py)
         const fraction = Math.min(capacity / length, 0.72)
@@ -555,7 +590,7 @@ export class PilotInput {
     i.fire = this.queueFire || this.left || this.has('KeyJ') || (!!pad && down(pad, 7))
     i.secondary = this.queueSecondary || this.right || this.has('KeyK') || (!!pad && down(pad, 6))
     this.queueFire = this.queueSecondary = false
-    this.rear = this.has('KeyB') || (!!pad && down(pad, 11))
+    this.rear = !game.gunner.active && (this.has('KeyB') || (!!pad && down(pad, 11)))
     if (map) i.fire = i.secondary = this.rear = false
   }
 }

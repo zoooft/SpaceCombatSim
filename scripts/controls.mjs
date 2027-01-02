@@ -298,6 +298,37 @@ await run(
     ]) {
       await page.setViewportSize({ width: w, height: h })
       await frame('touch-' + w)
+      const station = async (code) => {
+        await touch('touchStart', await point(code, 0))
+        await step()
+        await touch('touchEnd')
+        await frame(undefined, 0.15)
+        return (await snap()).battle.gunner
+      }
+      await station('KeyT')
+      assert.equal((await snap()).battle.player.guidance.type, 'craft')
+      await station('KeyY')
+      const directed = (await snap()).battle
+      assert.equal(directed.player.guidance.id, directed.objectiveId)
+      const turret = await station('KeyZ')
+      assert.ok(turret.active)
+      assert.equal(
+        await page
+          .locator('[data-hold="KeyN"] span')
+          .innerText()
+          .then((x) => x.toLowerCase()),
+        'approach',
+      )
+      assert.equal((await station('KeyN')).commands, turret.commands + 1)
+      assert.notEqual((await station('KeyV')).seat, turret.seat)
+      await touch('touchStart', await point('Space', 0))
+      await step()
+      assert.ok((await snap()).battle.gunner.zoom)
+      await touch('touchEnd')
+      await step()
+      await frame('touch-gunner-' + w)
+      assert.equal((await station('KeyZ')).seat, 'pilot')
+      assert.ok(await page.locator('[data-hold="ShiftLeft"]').isVisible())
       const map = await point('Tab', 0)
       await touch('touchStart', map)
       assert.equal((await step()).tactical, true)

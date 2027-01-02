@@ -13,25 +13,25 @@ const plans = {
   1: [
     [
       'Break the shield',
-      'Aim at the three generator collars. Stray fire against the barrier deals very little damage.',
+      'Hit the field from outside or fly through it to bomb the three generators. Each supplies a third of the shield.',
     ],
     [
       'Cover the bombers',
-      'Only allied torpedoes and Atlas can break the gold seals. Hunt Talon to keep the bomber runs going.',
+      'Only allied bombers and Atlas break gold seals. Hunt Talon to keep the bombers alive.',
     ],
     [
       'Chase the corvette',
-      'When Harbinger withdraws, break Sable’s shield. Silence the siege gun and cut its drives.',
+      'Harbinger’s jump ends enemy launches. Disable Sable’s siege gun and three drives, then hit its core.',
     ],
   ],
   2: [
     [
       'Cut the repair link',
-      'Concentrate fire on one generator at a time. The carrier pair repairs damaged shields every 16 seconds.',
+      'Both carriers repair shields every 16s. Each generator owns half the field. A drained field restarts in 30s.',
     ],
     [
       'Close the launch bays',
-      'After the shield falls, destroy a hangar to stop the link. A disabled bay delays new enemy wings.',
+      'Fly under the field and hit either bay to cut the link. Close both to stop enemy launches.',
     ],
     [
       'Protect Atlas',
@@ -41,11 +41,11 @@ const plans = {
   3: [
     [
       'Break four pylons',
-      'The pylons are spread across the outer ring. Hold boost and stop firing to cruise between sectors.',
+      'Each pylon powers a quarter of the field. Fly inside to hit them. Hold boost without firing to cruise.',
     ],
     [
       'Dismantle the rings',
-      'Break four flak mounts to stop ion waves. Silence both heavy batteries. Evade pulses, brace or shelter in the trench.',
+      'Clear four upper flak guns to stop ion waves. Break both heavy batteries. Watch for ventral fire.',
     ],
     [
       'Enter the trench',
@@ -55,11 +55,11 @@ const plans = {
   4: [
     [
       'Breach the shield',
-      'Escort bombers to open Harbinger’s seals. The corvette Warden is an optional escort target.',
+      'Fly inside to attack the generators. Escort bombers to break gold seals. Warden is an optional target.',
     ],
     [
       'Stop the lance',
-      'Prioritize the bridge when the lance begins charging. Strip the batteries, engines and flak grid.',
+      'The bridge controls the lance and broadsides. Destroy both batteries, both drives and the upper flak grid.',
     ],
     [
       'Finish the flagship',
@@ -79,11 +79,11 @@ const specialties: Record<ShipClass, [string, string]> = {
   ],
   bomber: [
     'Capital assault',
-    'Lock torpedoes at long range. Use clusters up close and let the tail gun cover your exit.',
+    'Follow the drop arc or track a system for 1.52s inside 1.06 km. Clear flak before close runs.',
   ],
   gunship: [
     'Fleet support',
-    'Strafe and brace for impact. Repair, rearm and overcharge nearby allies. One per side, three slots and a ' +
+    'Cannons for fighters, rockets for armor. Z takes a turret. One per side, three slots, ' +
       REBUILD +
       's rebuild.',
   ],
@@ -143,7 +143,7 @@ export function briefing(profile: Profile, level: Level, kind: ShipClass, index:
      ${classes.map((id) => row(ship, id, kind, level, b)).join('')}
      <div class="brief-notes">
        <p><b>${role}</b> ${ability}</p>
-       <p><b>Gun penetration</b> Cannon damage that gets through at close range. Three fighter kills or one Talon kill call a fleet salvo.</p>
+       <p><b>Gun penetration</b> Damage through armor at close range. Two fighter kills or one ace call a fleet salvo.</p>
      </div>
    </div>
   </div>

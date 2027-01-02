@@ -30,6 +30,7 @@ export class Chase {
   private axialRoll = 0
   private distance = 1
   private generation = -1
+  private station = 'pilot'
   private resetNeeded = true
   private lens = 61
   nose = false
@@ -57,9 +58,31 @@ export class Chase {
       this.resetNeeded = true
       return
     }
-    const reset = this.resetNeeded || this.generation !== p.gen
+    const gun = b.gunner
+    const reset = this.resetNeeded || this.generation !== p.gen || this.station !== gun.seat
+    this.station = gun.seat
     this.generation = p.gen
     this.resetNeeded = false
+    if (gun.active) {
+      this.hidePilot = true
+      this.rear = false
+      this.facing.slerpQuaternions(gun.previous, gun.facing, alpha)
+      this.dir.copy(FORWARD).applyQuaternion(this.facing)
+      this.up.copy(UP).applyQuaternion(this.facing)
+      cam.position.copy(gun.mount).applyQuaternion(this.ship).add(this.origin).addScaledVector(this.up, 0.62)
+      cam.quaternion.copy(this.facing)
+      const zoom = gun.zoom ? 40 : 72
+      const steady = b.settings.reducedMotion
+      this.lens = reset || steady ? zoom : lerp(this.lens, zoom, smooth(12, dt))
+      fov(cam, this.lens)
+      if (!steady) {
+        const power = (this.effects.shake * 0.012 + this.effects.recoil * 0.0036) * b.settings.shake
+        cam.rotateX(Math.sin(t * 121) * power)
+        cam.rotateY(Math.sin(t * 93) * power * 0.7)
+      }
+      cam.updateMatrixWorld()
+      return
+    }
     this.hidePilot = this.nose && !this.rear
     const speed = p.v.length() / p.spec.speed
     const steady = b.settings.reducedMotion

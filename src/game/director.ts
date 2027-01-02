@@ -7,8 +7,7 @@ import { clamp, PERIMETER, smooth } from './data'
 
 const destination = new Vector3(),
   aim = new Vector3(),
-  forward = new Vector3(),
-  side = new Vector3()
+  forward = new Vector3()
 const cast = new Vector3(),
   normal = new Vector3(),
   origin = new Vector3(),
@@ -31,8 +30,9 @@ export class Director {
   private forced: 'intercept' | 'raid' | '' = ''
   private forceUntil = 0
   private playerMissileAt = 10
+  private lastFlakCall = -90
   private flakPlayerAt = 4
-  private playerTorpedo: Craft | null = null
+  private playerMissile: Craft | null = null
   private g: Battle
   constructor(g: Battle) {
     this.g = g
@@ -76,7 +76,7 @@ export class Director {
         u.seeking = u.decision = u.pursuit = 0
       }
     }
-    this.playerTorpedo = null
+    this.playerMissile = null
   }
   breakLocks() {
     this.playerMissileAt = Math.max(this.playerMissileAt, this.g.time + 4)
@@ -87,7 +87,7 @@ export class Director {
         u.target = null
       }
     }
-    this.playerTorpedo = null
+    this.playerMissile = null
   }
   sortie(order: 'intercept' | 'raid') {
     this.forced = order
@@ -101,7 +101,7 @@ export class Director {
       const first = g.caps[u.hand === 1 ? 1 : 2]
       if (first.active) return first
     }
-    if (g.level === 4 && u.slot % 3 === 0 && g.caps[2].active) return g.caps[2]
+    if (g.level === 4 && u.slot % 3 === 0 && g.caps[2].active && !g.cover.coverRun) return g.caps[2]
     return g.enemy
   }
   private raidTarget(u: Craft, c: Capital) {
@@ -111,7 +111,15 @@ export class Director {
     for (const t of c.points) {
       if (!t.vulnerable || (!u.team && t.hacked > 0)) continue
       let cost = u.p.distanceToSquared(t.p) + 75000
-      if (t.system === 'core') cost *= 0.28
+      if (t.system === 'core') cost *= 0.08
+      if (!u.team) {
+        // They are also the only flight that can break a seal on approach.
+        const bomber = u.kind === 'bomber'
+        if (t.system === 'shield') cost *= bomber ? (t.seals ? 0.048 : 0.21) : 0.6
+        if (g.cover.coverRun && t.required) cost *= 0.52
+        if (g.level === 1 && c.kind === 'dreadnought' && t.system !== 'shield') cost *= 2.8
+        if (bomber && t.ventral && u.p.y > c.p.y) cost *= 4
+      }
       if (t.system === 'battery' || t.system === 'hangar') cost *= 0.72
       if (t.system === 'engine') cost *= u.team ? 0.96 : 0.74
       if (!u.team && !t.required && t.system !== 'core' && g.level >= 3) cost *= 1.8
@@ -162,8 +170,11 @@ export class Director {
     const attack =
       u.role === 'strike' ||
       (!u.elite && force === 'raid' && u.slot % 3 === 0) ||
+      (!u.team && g.cover.coverRun && (u.slot === 6 || u.slot === 11 || u.slot === 16)) ||
       (u.role === 'support' && u.ttl % 29 < 12)
     if (commanded && this.order === 'focus') t = this.focusTarget()
+    else if (!u.team && u.kind === 'bomber' && (u.slot === 4 || u.slot === 15) && g.cover.request)
+      t = g.cover.request
     if (!t && !guard && attack) t = this.raidTarget(u, this.hostileCap(u))
     let best = Infinity
     if (!t) {
@@ -215,7 +226,7 @@ export class Director {
     }
     if (!t && !guard && u.role !== 'defend') t = this.raidTarget(u, this.hostileCap(u))
     if (old !== t) {
-      if (this.playerTorpedo === u) this.playerTorpedo = null
+      if (this.playerMissile === u) this.playerMissile = null
       u.target = t
       u.targetGen = t?.type === 'craft' ? t.gen : 0
       u.seeking = u.pursuit = 0
@@ -254,28 +265,28 @@ export class Director {
     if (
       u.secondaryCd > 0 ||
       g.time < this.playerMissileAt ||
-      (this.playerTorpedo && this.playerTorpedo !== u)
+      (this.playerMissile && this.playerMissile !== u)
     )
       return
     if (t.evadeTime || distance > 1320 || distance < 165 || dot < 0.65 || !visible(u.p, t, g.caps)) {
       u.seeking = Math.max(0, u.seeking - dt * 1.21)
-      if (u.seeking <= 0 && this.playerTorpedo === u) this.playerTorpedo = null
+      if (u.seeking <= 0 && this.playerMissile === u) this.playerMissile = null
       return
     }
-    this.playerTorpedo = u
+    this.playerMissile = u
     u.seeking += dt / (2.21 - g.level * 0.135)
     if (u.seeking >= 1) {
       g.combat.secondary(u, t)
       g.events.cue('missile', u.p)
       u.seeking = 0
       this.playerMissileAt = g.time + 11.1 - g.level * 0.7
-      this.playerTorpedo = null
+      this.playerMissile = null
     }
   }
   private shoot(u: Craft, t: Target, dt: number) {
     const g = this.g
     if (u.disrupted > 0) {
-      if (this.playerTorpedo === u) this.playerTorpedo = null
+      if (this.playerMissile === u) this.playerMissile = null
       return
     }
     const range = u.p.distanceTo(t.p)
@@ -305,25 +316,38 @@ export class Director {
     forward.normalize()
     g.combat.aiCannon(u, t, forward)
     if (u.shootIndex % (raid ? 5 : 7) === 0) u.burst = (ace ? 0.46 : 0.67) + g.rng() * 0.86
-    if (raid && u.secondaryCd <= 0 && u.kind !== 'interceptor' && range > 157) g.combat.secondary(u, t)
+    if (raid && u.secondaryCd <= 0 && u.kind !== 'interceptor' && range > 110) {
+      if (u.kind === 'bomber') {
+        // Keep the expensive payload for the far side of the envelope.
+        // Guns can keep working on the bubble all the way in.
+        if (range > 984 || (t.cap.shield && !t.cap.inside(u.p))) return
+      }
+      g.combat.secondary(u, t)
+    }
   }
   private approach(u: Craft, t: Target) {
     destination.copy(t.p)
     const dist = u.p.distanceTo(t.p)
     if (t.type === 'system') {
       // Bank well before reaching a tower and come back from a new angle.
-      if (dist < t.radius + 143 || (dist < 620 && u.pursuit > 14.5)) {
+      const bombing = u.kind === 'bomber'
+      const belly = t.ventral ? -1 : 1
+      if (dist < t.radius + (bombing ? 89 : 143) || (dist < 620 && u.pursuit > 14.5)) {
         this.breakAway(u, t.p)
-        u.waypoint.y = Math.max(296, u.waypoint.y)
+        u.waypoint.y = t.ventral
+          ? Math.min(t.cap.p.y - 360, u.waypoint.y)
+          : Math.max(t.cap.p.y + 384, u.waypoint.y)
         destination.copy(u.waypoint)
       } else if (dist > 610) {
         // Approach the upper half of the deck from altitude. A large
         // flagship can lie between the launch aperture and a firing lane.
-        const deck = t.cap.kind === 'dreadnought' ? 730 : t.cap.station ? 346 : 398
-        destination.y = Math.max(destination.y + 174, t.cap.p.y + deck)
-        if (u.p.y < destination.y && !visible(u.p, t, this.g.caps))
-          destination.y += Math.min(1150, dist * 0.55)
-      } else destination.y += 61
+        const deck =
+          t.cap.kind === 'dreadnought' ? 628 : t.cap.station ? 356 : t.cap.kind === 'carrier' ? 305 : 184
+        const altitude = Math.max((t.p.y - t.cap.p.y) * belly + (bombing ? 103 : 155), deck)
+        destination.y = t.cap.p.y + belly * altitude
+        if ((destination.y - u.p.y) * belly > 0 && !visible(u.p, t, this.g.caps))
+          destination.y += belly * Math.min(1150, dist * 0.55)
+      } else destination.y += belly * (bombing ? 54 : 72)
     } else {
       destination.addScaledVector(t.v, Math.min(0.75, (dist / u.spec.shot) * 0.9))
       const jitter = this.g.time * (u.ace ? 1.5 : 1.05) + u.id * 2.2
@@ -367,12 +391,13 @@ export class Director {
       const hit = c.cast(u.p, cast, u.radius * 1.5 + 13, normal)
       if (hit > 1) continue
       forward.addScaledVector(normal, 1.78 + (1 - hit) * 2.06)
-      forward.y += 1.27
+      forward.y += u.p.y < c.p.y - 48 ? -1.27 : 1.27
       forward.normalize()
       throttle *= 0.72
       if (hit < 0.38 && u.breakTime <= 0) {
         this.breakAway(u, c.p)
-        u.waypoint.y = Math.max(u.p.y + 145, u.waypoint.y)
+        u.waypoint.y =
+          u.p.y < c.p.y - 48 ? Math.min(u.p.y - 145, u.waypoint.y) : Math.max(u.p.y + 145, u.waypoint.y)
       }
     }
     // Small repulsion prevents squadrons on the same run merging visually.
@@ -404,7 +429,7 @@ export class Director {
   }
 
   fly(u: Craft, dt: number) {
-    if (this.playerTorpedo && !this.playerTorpedo.alive) this.playerTorpedo = null
+    if (this.playerMissile && !this.playerMissile.alive) this.playerMissile = null
     u.decision -= dt
     u.breakTime -= dt
     u.burst -= dt
@@ -419,9 +444,9 @@ export class Director {
     const t = u.target
     if (u.breakTime > 0) {
       destination.copy(u.waypoint)
-      if (this.playerTorpedo === u) {
+      if (this.playerMissile === u) {
         u.seeking = 0
-        this.playerTorpedo = null
+        this.playerMissile = null
       }
     } else if (t) {
       u.pursuit += dt
@@ -437,10 +462,14 @@ export class Director {
     } else destination.set(0, 66, 0)
     this.navigate(u, dt)
   }
+  /** Real fire control for one flak sector. The gun slews as the target
+   * approaches, shows an optical warning, then commits to a short burst.
+   * There is no fire through the keel, even after the first shell. */
   defense(p: Hardpoint) {
-    if (p.timer > 0) return
     const g = this.g
     if (p.hacked > 0) {
+      p.burst = p.charge = p.trackingPilot = 0
+      if (p.timer > 0) return
       const c = p.cap
       const t = c.find('battery') ?? c.find('engine') ?? c.find('bridge')
       if (t) g.damageCapital(c, t, 92, p, 'turret', t.p)
@@ -449,43 +478,84 @@ export class Director {
       p.timer = 0.71
       return
     }
-    if (p.cap.warded) return
+    if (p.cap.warded || !p.alive) return
+    const speed = 682
     const range = p.cap.station
-      ? 1070
+      ? 1210
       : p.cap.kind === 'dreadnought'
-        ? 1320
+        ? 1420
         : p.cap.kind === 'corvette'
-          ? 897
-          : 975
-    let best = range * range
-    let t: Craft | null = null
-    for (const u of g.roster.teams[1 - p.team]) {
-      if (!u.alive || (u.player && g.time < this.flakPlayerAt)) continue
-      const d = u.p.distanceToSquared(p.p)
-      if (d > range * range) continue
-      const priority = d * (u.player ? 0.77 : u.kind === 'bomber' ? 0.78 : 1)
-      if (priority >= best) continue
-      const out = side.subVectors(p.p, p.cap.p).normalize()
-      const arc = temporary.subVectors(u.p, p.p).normalize().dot(out)
-      if (arc < -0.57) continue
-      if (!visible(p.p, u, g.caps)) continue
-      best = priority
-      t = u
+          ? 980
+          : 1120
+    if (p.burst === 0) {
+      if (p.timer > 0) return
+      let best = range ** 2
+      let t: Craft | null = null
+      for (const u of g.roster.teams[1 - p.team]) {
+        if (!u.alive || u.invuln > 0.6) continue
+        const d = u.p.distanceToSquared(p.p)
+        if (d > range ** 2) continue
+        if (u.player && (g.time < this.flakPlayerAt || this.flakOnPilot >= 2)) continue
+        const weight = u.player
+          ? u.kind === 'bomber' || u.kind === 'gunship'
+            ? 0.036
+            : 0.11
+          : u.kind === 'bomber'
+            ? 0.65
+            : 1
+        const priority = d * weight
+        if (priority >= best || !this.firingLine(p, u)) continue
+        best = priority
+        t = u
+      }
+      if (!t) {
+        p.timer = 0.14
+        return
+      }
+      p.flakId = t.id
+      p.flakGen = t.gen
+      p.burst = 3
+      p.timer = t.player ? 0.54 : 0.34
+      if (t.player) {
+        p.trackingGen = t.gen
+        p.trackingPilot = 1.15
+        this.flakPlayerAt = g.time + 0.46
+        if (g.time - this.lastFlakCall > 85) {
+          this.lastFlakCall = g.time
+          g.events.call('tracking')
+        }
+      }
     }
-    if (!t) {
-      p.timer = 0.21
+    const t = g.units[p.flakId]
+    if (
+      !t.alive ||
+      t.gen !== p.flakGen ||
+      t.p.distanceToSquared(p.p) > (range + 80) ** 2 ||
+      (p.timer <= 0 && !this.firingLine(p, t))
+    ) {
+      p.burst = p.trackingPilot = p.charge = 0
+      p.timer = 0.15
       return
     }
-    const speed = 641
     lead(p.p, t, speed, aim)
-    const d = p.p.distanceTo(aim)
-    const error = t.player ? 17 : 15
+    forward.subVectors(aim, p.p).normalize()
+    p.bearing = Math.atan2(-forward.x, -forward.z) - p.cap.yaw
+    p.elevation = Math.asin(clamp(forward.y, -1, 1))
+    p.charge = p.burst === 3 ? clamp(1 - p.timer / 0.54) : 0
+    if (p.timer > 0) return
+
+    const error = t.player ? 20 - g.level * 1.4 : 18
     aim.x += (g.rng() * 2 - 1) * error
     aim.y += (g.rng() * 2 - 1) * error
     aim.z += (g.rng() * 2 - 1) * error
-    forward.subVectors(aim, p.p).normalize()
-    origin.copy(p.p).addScaledVector(forward, p.radius)
-    p.bearing = Math.atan2(-forward.x, -forward.z) - p.cap.yaw
+    // The muzzle sits on the exposed face of the turret. Don't skip
+    // targets flying closer than one barrel length to the pivot.
+    origin.copy(p.p)
+    origin.y += (p.ventral ? -0.45 : 0.45) * p.radius
+    const d = origin.distanceTo(aim)
+    forward.subVectors(aim, origin).normalize()
+    origin.addScaledVector(forward, Math.min(p.radius * 1.37, d * 0.52))
+    const power = t.kind === 'gunship' ? 29 + g.level * 4 : t.player ? 10 + g.level * 1.6 : 10
     const q = g.ordnance.allocate(
       p,
       p.team,
@@ -493,16 +563,37 @@ export class Director {
       origin,
       forward,
       speed,
-      t.kind === 'gunship' ? 55 + g.level * 6 : t.player ? 20 + g.level * 2 : 19,
-      Math.max(0.08, (d - p.radius) / speed),
+      power,
+      Math.max(0.025, origin.distanceTo(aim) / speed),
       t,
     )
     if (q) {
       p.muzzleFlash = 1
-      q.splash = 54
-      q.size = 2.53
+      q.splash = 53
+      q.size = 2.6
+      if (t.player) this.flakShots++
     }
-    p.timer = 0.64 + g.rng() * 0.79
-    if (t.player) this.flakPlayerAt = g.time + 1.18
+    p.charge = 0
+    p.burst--
+    p.timer = p.burst ? 0.145 : 1.26 + g.rng() * 0.49
+  }
+
+  flakShots = 0
+  get flakOnPilot() {
+    let n = 0
+    for (const cap of this.g.caps) {
+      if (!cap.active || !cap.team) continue
+      for (const gun of cap.points)
+        if (gun.trackingPilot > 0 && gun.trackingGen === this.g.player.gen && gun.alive) n++
+    }
+    return n
+  }
+
+  private firingLine(p: Hardpoint, u: Craft) {
+    const height = (u.p.y - p.p.y) * (p.ventral ? -1 : 1)
+    if (height < -p.radius * 1.25) return false
+    origin.copy(p.p)
+    origin.y += (p.ventral ? -0.45 : 0.45) * p.radius
+    return visible(origin, u, this.g.caps)
   }
 }

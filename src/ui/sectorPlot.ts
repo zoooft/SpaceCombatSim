@@ -90,6 +90,7 @@ export function sectorPlot(d: Scope, b: Battle, x: number, y: number, w: number,
   const k = Math.min((w - 82) / (maxX - minX), (h - 85) / (maxZ - minZ))
   const ox = cx - (minX + maxX) * 0.5 * k,
     oy = cy - (minZ + maxZ) * 0.5 * k
+  plot.chart(x, y, w, h, ox, oy, k)
   c.save()
   c.beginPath()
   c.rect(x + 1, y + 1, w - 2, h - 2)
@@ -163,6 +164,19 @@ export function sectorPlot(d: Scope, b: Battle, x: number, y: number, w: number,
   const px = ox + k * p.p.x,
     py = oy + k * p.p.z
   if (p.kind === 'gunship') d.arc(px, py, b.combat.radius * k, '#88ffe762', 1.3)
+  if (b.gunner.active) {
+    const helm = b.gunner
+    const tx = ox + helm.destination.x * k,
+      ty = oy + helm.destination.z * k
+    c.setLineDash(dash)
+    c.lineDashOffset = -(b.time * 18) % 10
+    d.line(px, py, tx, ty, '#5afaff', 2.1)
+    d.arc(tx, ty, Math.max(12, k * helm.orbit), '#5afaff', 1.5)
+    c.lineDashOffset = 0
+    c.setLineDash(empty)
+    d.diamond(tx, ty, 7.5, '#7dfff2', 2)
+    d.text('HELM', tx, ty + 31, sm, cool, 'center', true)
+  }
   if (b.encounter.radius > 0) {
     const ring = b.caps[1].p
     d.arc(ox + ring.x * k, oy + ring.z * k, k * b.encounter.radius, '#cb93ff', 1.81)
@@ -220,11 +234,13 @@ export function sectorPlot(d: Scope, b: Battle, x: number, y: number, w: number,
   d.text('1 KM', x + 19 + grid, y + h - 17, xs, steel)
   if (dimension > 354)
     d.text(
-      '◆ TALON  ' + b.cover.strength,
+      '◆ TALON  ' +
+        b.cover.airborne +
+        (b.cover.strength > b.cover.airborne ? '    IN BAY ' + (b.cover.strength - b.cover.airborne) : ''),
       x + w - 13,
       y + h - 17,
       sm,
-      b.cover.strength ? elite : steel,
+      b.cover.airborne ? elite : steel,
       'right',
     )
 }

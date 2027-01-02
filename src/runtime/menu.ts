@@ -27,7 +27,8 @@ import {
   settings,
   settingsOptions,
   valueFor,
-  type Guide,
+  type GuidePage,
+  guides,
 } from '../ui/options'
 import { ships } from '../game/data'
 
@@ -59,7 +60,7 @@ export class Deck {
   private intel = 1
   recon?: Recon
   private perk: Talent = 'cascade'
-  private guide: Guide = 'keyboard'
+  private guide: GuidePage = 'keyboard'
   private pending?: { text: string; record: Progress }
   private logStatus = ''
   constructor(
@@ -389,7 +390,7 @@ export class Deck {
         this.open('controls')
         break
       case 'guide':
-        this.guide = id as Guide
+        this.guide = id as GuidePage
         this.draw()
         break
       case 'settings':
@@ -663,8 +664,7 @@ export class Deck {
         break
       case 'controls':
         if (dx) {
-          const all: Guide[] = ['keyboard', 'controller', 'touch']
-          this.guide = all[(all.indexOf(this.guide) + 3 + dx) % 3]
+          this.guide = guides[(guides.indexOf(this.guide) + guides.length + dx) % guides.length]
           this.draw()
         } else this.element.querySelector('.guides')!.scrollBy({ top: dy * 64 })
         break

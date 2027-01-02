@@ -500,3 +500,83 @@
     height: 5.14vh;
   }
 }
+
+/* Training diagrams share the pilot's sight colors. Keep the text selectable
+ * and the entire body scrollable when browser zoom reduces the available space. */
+.lessons {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4vw;
+  bottom: 28vh;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #557891 #050b1c80;
+}
+.training-plate {
+  display: block;
+  width: 100%;
+  height: min(19vh, 15vw);
+  margin-top: 1.8vh;
+  background:
+    linear-gradient(#5ca4dc11 1px, transparent 1px), linear-gradient(90deg, #5ca4dc11 1px, transparent 1px),
+    #071b2d99;
+  background-size: 1.67em 1.67em;
+}
+.training-plate text {
+  font: 500 12px var(--mono);
+  letter-spacing: 1px;
+}
+.lessons h2 {
+  font: 600 min(3.64vh, 2.31vw)/1.16 var(--title);
+  margin: 1.43vh 0 0;
+  text-transform: uppercase;
+}
+.lessons p {
+  margin-top: 1.1vh;
+  font-size: min(1.92vh, 1.17vw);
+  line-height: 1.47;
+  font-weight: 400;
+  color: var(--pale);
+}
+.lessons b {
+  color: var(--cyan);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tactics:not(.still) .flow {
+    animation: course-direction 1.5s linear infinite;
+  }
+}
+@keyframes course-direction {
+  to {
+    stroke-dashoffset: -42;
+  }
+}
+@media (max-aspect-ratio: 109/100) {
+  .guide-tabs {
+    justify-content: space-between;
+    gap: 0.16em;
+  }
+  .guide-tabs .micro {
+    padding: 0 0.76em;
+    font-size: min(2.57vw, 1.4vh);
+  }
+  .training-plate {
+    height: min(38vw, 23vh);
+  }
+  .lessons {
+    bottom: 25vh;
+  }
+  .lessons h2 {
+    font-size: min(6.1vw, 3.64vh);
+  }
+  .lessons p {
+    font-size: min(3.75vw, 2.17vh);
+    line-height: 1.44;
+  }
+}
+
+@media (min-aspect-ratio: 109/100) and (max-height: 560px) {
+  .lessons p {
+    font-size: min(2.28vh, 1.31vw);
+    line-height: 1.35;
+  }
+}

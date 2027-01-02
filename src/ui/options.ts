@@ -3,6 +3,7 @@ import type { Battle } from '../game/battle'
 import { missions, type Level } from '../game/data'
 import { action, barTitle, clock, legend, mast, number, profileHint, tool } from './structure'
 import { icon, mark } from './icons'
+import { tactics } from './tactics'
 
 export const settingsOptions = {
   quality: [
@@ -80,18 +81,19 @@ const keyboard = [
     'W S|Throttle up / down',
     'A D|Roll or Gunship strafe',
     'Shift|Boost',
-    'Space|Brake drift',
+    'Space|Brake drift / turret zoom',
     'E|Evade or Gunship brace',
     'L|Toggle auto-level',
+    'Z|Gunship pilot / turret',
   ],
   [
     'Weapons',
     'LMB J|Fire cannons',
     'RMB K|Launch secondary',
     'Q|Cycle targets in sight',
-    'T|Cycle threats',
+    'T|Close attackers / threats',
     'X|Talon / priority target',
-    'H|Cycle hardpoints',
+    'H Y|Hardpoint / objective',
     'F|Ship ability',
     'R|Gunship overcharge',
     'C|Cycle wing orders',
@@ -99,13 +101,13 @@ const keyboard = [
   [
     'Systems',
     'G|Hold to return to bay',
-    'V|Chase / nose view',
+    'V|Camera / swap turrets',
     'B|Hold to look back',
     'Tab|Map · click to target',
     'Esc P|Pause',
     'M|Mute audio',
-    'F8|Frame meter',
-    'F9|Dev mode in menus',
+    'N|Approach target as gunner',
+    'F8 F9|Frame meter / dev mode',
     'I|Hangar briefing',
   ],
 ]
@@ -116,7 +118,9 @@ const controller = [
     'Right•Y|Throttle',
     'Right•X|Roll or Gunship strafe',
     'RB|Boost',
-    'LB|Brake drift',
+    'LB|Brake drift / turret zoom',
+    'View →|Gunship pilot / turret',
+    'View ←|Gunner approach',
     'A|Evade or Gunship brace',
   ],
   [
@@ -134,11 +138,11 @@ const controller = [
   [
     'Systems',
     '↓|Hold to return',
-    '→|Chase / nose',
+    '→|Camera / swap turrets',
     'R3|Hold to look back',
     'View|Map · RT selects',
     'Menu|Pause',
-    'D-pad|Navigate menus',
+    'View Y|Mission objective',
     'X|Hangar briefing',
     'A|Select',
     'B|Back',
@@ -153,11 +157,14 @@ const touch = [
     'Brake|Drift',
     'Evade|Roll & flares',
     'Brace|Gunship defense',
+    'Gunner|Gunship turret',
+    'Approach|Send copilot to target',
+    'Zoom|Magnify gun sight',
   ],
   [
     'Weapons',
     'Fire|Cannons',
-    'Missile|Secondary weapon',
+    'Bomb•/•etc.|Secondary weapon',
     'Target|Cycle in sight',
     'Threat|Cycle enemy craft',
     'Priority|Talon / bombers',
@@ -166,11 +173,23 @@ const touch = [
     'Charge|Overcharge',
     'Wing|Cycle wing orders',
   ],
-  ['Systems', 'Dock|Hold to return', 'View|Chase / nose', 'Map|Hold and tap a target', 'Ⅱ|Pause'],
+  [
+    'Systems',
+    'Objective|Mission target',
+    'Dock|Hold to return',
+    'View|Chase / nose',
+    'Swap|Switch bow / aft',
+    'Pilot|Take the helm',
+    'Map|Hold and tap a target',
+    'Ⅱ|Pause',
+  ],
 ]
 export type Guide = 'keyboard' | 'controller' | 'touch'
-export function controls(profile: Profile, guide: Guide) {
-  const tabs = `<div class="guide-tabs" role="group" aria-label="Controls for">${(['keyboard', 'controller', 'touch'] as Guide[]).map((id) => `<button class="micro" aria-pressed="${id === guide}" data-action="guide" data-id="${id}">${id === 'keyboard' ? 'Mouse & keys' : id === 'controller' ? 'Gamepad' : 'Touch'}</button>`).join('')}</div>`
+export const guides = ['keyboard', 'controller', 'touch', 'tactics'] as const
+export type GuidePage = (typeof guides)[number]
+export function controls(profile: Profile, guide: GuidePage) {
+  const tabs = `<div class="guide-tabs" role="group" aria-label="Controls for">${guides.map((id) => `<button class="micro" aria-pressed="${id === guide}" data-action="guide" data-id="${id}">${id === 'keyboard' ? 'Mouse & keys' : id === 'controller' ? 'Gamepad' : id === 'touch' ? 'Touch' : 'Tactics'}</button>`).join('')}</div>`
+  if (guide === 'tactics') return tactics(profile, tabs)
   const table = guide === 'keyboard' ? keyboard : guide === 'controller' ? controller : touch
   return `<section class="page screen handbook" aria-label="Flight controls">
     ${mast('Flight controls', profile, tabs)}
@@ -192,8 +211,8 @@ export function controls(profile: Profile, guide: Guide) {
         .join('')}
     </div>
     <div class="tips">
-      <div>${icon('target')}<p>Aim for the green <b>lead pip</b>. Wait for a full ring to launch guided weapons. Hold boost without firing to cruise.</p></div>
-      <div>${icon('shield')}<p>Only allied siege hits break <b>gold seals</b>. Three kills or one Talon kill call a fleet salvo. Select Atlas on the map to guard it.</p></div>
+      <div>${icon('target')}<p>Aim at the green <b>lead pip</b>. A full ring locks ordnance. Turn across an incoming missile’s path to evade without rolling.</p></div>
+      <div>${icon('shield')}<p>Cross the <b>shield</b> to hit hardware. Two kills or one ace call a salvo. See <b>Tactics</b> for the bomb arc and Gunship stations.</p></div>
     </div>
     <footer class="actions">
       <div class="legends micro">${legend('Esc', 'Return')}</div>

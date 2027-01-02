@@ -52,7 +52,7 @@ test('a tail shot punishes straight-line escape with enough warning to dodge, in
 test('gunship trades roll and pursuit for lateral thrust, mass, and an active brace', () => {
   const b = new Battle(2, 'gunship'),
     p = b.player
-  assert.ok(ships.gunship.speed < ships.bomber.speed && ships.bomber.speed < ships.strike.speed * 0.65)
+  assert.ok(ships.gunship.speed < ships.bomber.speed && ships.bomber.speed < ships.strike.speed * 0.75)
   assert.ok(p.hp + p.shield > 5 * (ships.strike.hull + ships.strike.shield))
   p.invuln = 0
   const r = p.right.clone()
@@ -128,7 +128,7 @@ test('the air superiority frame barely scratches flagship armor and the multirol
   const kinetic = penetration('interceptor', 'dreadnought', null, 'laser')
   assert.ok(kinetic > 0 && kinetic < 0.01)
   assert.ok(penetration('strike', 'corvette', null, 'laser') > 0.7)
-  assert.ok(penetration('bomber', 'dreadnought', null, 'torpedo') > 1)
+  assert.ok(penetration('bomber', 'dreadnought', null, 'bomb') > 1)
   assert.ok(penetration('gunship', 'dreadnought', null, 'laser') < 0.4)
   const b = new Battle(1, 'bomber')
   const g = b.enemy.find('shield')!
@@ -157,8 +157,10 @@ test('a live attack pass preserves armor differences after collision and perk pr
     const generator = battle.caps[target].find('shield')!
     const p = battle.player
     p.p.copy(generator.p)
-    p.p.y += 580
-    p.p.z += 180
+    // Start beneath the field on each ship, on a short closing pass.
+    p.p.y += target === 1 ? 580 : 139
+    p.p.z += target === 1 ? 180 : 39
+    assert.ok(battle.caps[target].inside(p.p))
     p.aimAt(generator.p.x, generator.p.y, generator.p.z)
     p.v.set(0, 0, 0)
     p.throttle = 0
@@ -176,14 +178,14 @@ test('a live attack pass preserves armor differences after collision and perk pr
   }
   const light = attack('interceptor', 1, 'guns')
   const heavy = attack('gunship', 1, 'guns')
-  assert.ok(light < 0.0003 && heavy > 50 * light && heavy < 0.025)
+  assert.ok(light < 0.0003 && heavy > 10 * light && heavy < 0.004)
   const fighter = attack('strike', 2, 'guns')
   assert.ok(fighter > 0.015 && fighter < 0.04)
   assert.ok(fighter > 4 * attack('strike', 1, 'guns'))
-  const torpedo = attack('bomber', 1, 'guided')
+  const bomb = attack('bomber', 1, 'guided')
   const split = attack('bomber', 1, 'split')
-  assert.ok(torpedo > 0.04 && torpedo < 0.06)
-  assert.ok(split > 1.5 * torpedo && split < 0.1)
+  assert.ok(bomb > 0.083 && bomb < 0.104)
+  assert.ok(split > 1.5 * bomb && split < 0.17)
 })
 
 test('only team siege hits can breach the Harbinger shield and reactor seals', () => {
@@ -193,13 +195,13 @@ test('only team siege hits can breach the Harbinger shield and reactor seals', (
   const exercise = (name: 'shield' | 'core', count: number) => {
     const g = c.find(name)!
     assert.ok(g.vulnerable)
-    for (const mode of ['torpedo', 'cluster', 'laser', 'turret'] as const)
+    for (const mode of ['bomb', 'cluster', 'laser', 'turret'] as const)
       b.damageCapital(c, g, 1e8, b.player, mode, g.p)
     assert.equal(g.seals, count)
     assert.ok(g.sealed && g.hp > 0)
     b.damageCapital(c, g, 1e6, bomber, 'laser', g.p)
     assert.equal(g.seals, count)
-    b.damageCapital(c, g, 23, bomber, 'torpedo', g.p)
+    b.damageCapital(c, g, 23, bomber, 'bomb', g.p)
     assert.equal(g.seals, count - 1)
     assert.ok(!g.sealed)
     breakMount(b, g)
@@ -229,7 +231,7 @@ test('Talon uses existing slots. Manual kills call allied fire, automatic fire c
     b.hurtUnit(e, 2000, b.player, e.p, e === first ? 'laser' : 'turret')
   }
   assert.equal(b.cover.strength, 0)
-  assert.equal(b.cover.charge, 3)
+  assert.equal(b.cover.charge, 2)
   assert.equal(b.cover.downed, 1)
   assert.equal(b.cover.rallies, 1)
   assert.equal(bomber.ammo, bomber.spec.payload)
@@ -239,7 +241,7 @@ test('Talon uses existing slots. Manual kills call allied fire, automatic fire c
   b.cover.tick()
   assert.equal(b.cover.volleys, 1)
   assert.equal(b.cover.charge, 0)
-  assert.ok(b.enemy.shield < shields && b.cover.cooldown >= 22)
+  assert.ok(b.enemy.shield < shields && b.cover.cooldown >= 16)
   b.roster.check()
 })
 
@@ -306,11 +308,13 @@ test('a full salvo reserve can buy range, never a phantom bomber or a solo breac
   g.atlas.find('battery')!.hp = 0
   const bombers = g.roster.teams[0].filter((u) => u.alive && u.kind === 'bomber')
   for (const u of bombers) u.p.copy(t.p).addScalar(10000)
+  // A relay can only reach armor while the external field is offline.
+  g.damageShield(t.cap, t.cap.shield, g.player, 'ion', t.p)
   const old = t.hp
-  for (let i = 0; i < 6; i++) g.cover.save()
+  for (let i = 0; i < 4; i++) g.cover.save()
   g.time = 3
   g.cover.tick()
-  assert.equal(g.cover.charge, 6)
+  assert.equal(g.cover.charge, 4)
   assert.equal(g.cover.awaitingWing, true)
   assert.equal(t.hp, old)
   const shooter = bombers[0]
@@ -321,10 +325,10 @@ test('a full salvo reserve can buy range, never a phantom bomber or a solo breac
   assert.equal(g.cover.relays, 1)
   assert.equal(t.seals, 1)
   assert.ok(t.hp < old)
-  for (let i = 0; i < 3; i++) g.cover.save()
+  for (let i = 0; i < 2; i++) g.cover.save()
   g.time = 28
   g.cover.tick()
-  assert.equal(g.cover.charge, 3)
+  assert.equal(g.cover.charge, 2)
   assert.equal(t.seals, 1)
   shooter.p.copy(t.p).addScaledVector(g.player.right, 2700)
   g.time = 29
@@ -408,8 +412,8 @@ test('battle history records actual loss and seal sources without changing campa
   b.damageCapital(c, emitter, 910, p, 'laser', emitter.p)
   b.damageCapital(c, emitter, 690, crew, 'turret', emitter.p)
   const wing = b.roster.teams[0].find((a) => a.kind === 'bomber')!
-  b.damageCapital(c, emitter, 200, wing, 'torpedo', emitter.p)
-  assert.deepEqual([...r.siege], [910, 96, 690])
+  b.damageCapital(c, emitter, 200, wing, 'bomb', emitter.p)
+  assert.deepEqual([...r.siege], [910, 78, 690])
   assert.equal(r.seals, 2)
   p.invuln = 0
   b.hurtUnit(p, 155, null, p.p, 'missile')

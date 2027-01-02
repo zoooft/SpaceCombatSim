@@ -1,7 +1,16 @@
-import { Mesh, ShaderMaterial, Vector3, type BufferGeometry, type Scene, type PerspectiveCamera } from 'three'
+import {
+  Mesh,
+  ShaderMaterial,
+  Vector2,
+  Vector3,
+  type BufferGeometry,
+  type Scene,
+  type PerspectiveCamera,
+} from 'three'
 import type { Battle } from '../game/battle'
 import type { ShipClass } from '../game/data'
 import { Foundry, metal, lit, type Point } from './foundry'
+import { buildEmplacement } from './emplacement'
 import type { PaintShop } from './materials'
 
 const black = metal(0x0a0f17),
@@ -215,6 +224,10 @@ export function buildCanopy(kind: ShipClass) {
 export class Cockpit {
   private mesh: Mesh<BufferGeometry, ShaderMaterial>
   private kind?: ShipClass
+  private canopy?: BufferGeometry
+  private bow?: BufferGeometry
+  private aft?: BufferGeometry
+  private recoil = new Vector2()
   private offset = new Vector3()
   constructor(scene: Scene, paint: PaintShop) {
     const env = paint.hull.uniforms
@@ -227,6 +240,8 @@ export class Cockpit {
         time: env.time,
         motion: { value: this.offset },
         pressure: { value: 0 },
+        recoil: { value: this.recoil },
+        movement: { value: 1 },
       },
       vertexShader: /* glsl */ `
         attribute vec4 paint;
@@ -234,11 +249,16 @@ export class Cockpit {
         uniform vec3 sun;
         uniform vec3 key;
         uniform float pressure;
+        uniform vec2 recoil;
+        uniform float movement;
         varying vec3 vMetal;
         varying vec2 coord;
         varying float solid;
         void main(){
           vec3 p=position+motion;
+          float tag=floor(paint.a*255.+.5);
+          float kick=step(8.,tag)*(p.x>0.?recoil.x:recoil.y);
+          p.z+=kick*.135*movement;
           vec3 N=normalize(normal);
           vec3 V=normalize(-position);
           vec3 light=(viewMatrix*vec4(sun,0.)).xyz;
@@ -247,9 +267,9 @@ export class Cockpit {
           float shine=pow(max(dot(reflect(-light,N),V),0.),33.);
           vec3 env=vec3(.39,.51,.67)+vec3(.16,.2,.27)*N.y;
           vec3 layer=paint.rgb*(env+key*daylight*.65)+key*min(.31,shine)+vec3(.07,.13,.18)*fres;
-          float lamp=step(2.5,paint.a*255.);
+          float lamp=step(2.5,mod(tag,8.));
           vec3 lit=mix(paint.rgb,vec3(1.,.27,.04),pressure*.85);
-          vMetal=mix(layer+vec3(.23,.025,.007)*pressure,lit,lamp);
+          vMetal=mix(layer+vec3(.23,.025,.007)*pressure,lit,lamp)+kick*(lamp>.5?vec3(.7):vec3(.08,.24,.32));
           coord=uv;
           solid=1.-lamp;
           // Dynamic field of view changes the world behind the pressure glass.
@@ -278,8 +298,13 @@ export class Cockpit {
   }
   prepare(kind: ShipClass) {
     if (kind === this.kind) return
-    this.mesh.geometry.dispose()
-    this.mesh.geometry = buildCanopy(kind)
+    if (!this.canopy) this.mesh.geometry.dispose()
+    else this.canopy.dispose()
+    this.canopy = this.mesh.geometry = buildCanopy(kind)
+    if (kind === 'gunship') {
+      this.bow ??= buildEmplacement(false)
+      this.aft ??= buildEmplacement(true)
+    }
     this.kind = kind
   }
   frame(b: Battle, c: PerspectiveCamera, visible: boolean) {
@@ -291,16 +316,30 @@ export class Cockpit {
       b.flight.incoming ? 0.51 : 0,
       p.ratio < 0.27 ? 0.36 : 0,
     )
-    const force = b.settings.reducedMotion ? 0 : 1
+    const force = b.settings.reducedMotion ? 0 : b.settings.shake
+    this.mesh.material.uniforms.movement.value = force
+    const g = b.gunner
+    this.mesh.position.copy(c.position)
+    if (g.active) {
+      this.mesh.geometry = (g.bow ? this.bow : this.aft)!
+      this.offset.set(0, -0.009 * b.inputs.pitch * force, 0)
+      const elapsed = b.time - g.shot
+      const kick = g.shot >= 0 ? Math.exp(-elapsed * (g.bow ? 17 : 23)) : 0
+      this.recoil.set(g.bow || p.shootIndex & 1 ? kick : 0, g.bow || !(p.shootIndex & 1) ? kick : 0)
+      return
+    }
+    this.mesh.geometry = this.canopy!
     this.offset.set(
       p.bank * 0.066 * force,
       (-0.011 * b.inputs.pitch + p.flash * 0.013) * force,
       (p.boosting ? -0.014 : 0) * force,
     )
-    this.mesh.position.copy(c.position)
   }
   dispose() {
-    this.mesh.geometry.dispose()
+    if (this.canopy) this.canopy.dispose()
+    else this.mesh.geometry.dispose()
+    this.bow?.dispose()
+    this.aft?.dispose()
     this.mesh.material.dispose()
   }
 }

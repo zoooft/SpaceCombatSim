@@ -1,4 +1,4 @@
-import { type BufferGeometry } from 'three'
+import { BufferAttribute, type BufferGeometry } from 'three'
 import { Foundry, glass, lit, metal, trim, windowLight, machinery, plasma } from './foundry'
 import type { Capital, System } from '../game/capital'
 import { hullPlans } from '../game/hullPlans'
@@ -30,10 +30,28 @@ function forge(cap: Capital, low = false) {
 
 export type Part = System | 'wreck' | 'armor'
 
+/** A pair of interleaved barrels rotates about two coaxial trunnions.
+ * Tag just their vertices, so the pedestal yaws with the mount while only
+ * the guns elevate. The same tags work at both detail levels. */
+function moduleGeometry(f: Foundry, ranges: number[], low: boolean, heavy: boolean) {
+  const geo = f.compile()
+  const pivot = new Float32Array(f.vertices * 3)
+  for (let j = 0; j < ranges.length; j += 2) {
+    for (let i = ranges[j]; i < ranges[j + 1]; i++) {
+      pivot[i * 3] = low ? 0.26 : 0.23
+      pivot[i * 3 + 1] = low ? -0.22 : -0.28
+      pivot[i * 3 + 2] = heavy ? 0.18 : 0.28
+    }
+  }
+  geo.setAttribute('pivot', new BufferAttribute(pivot, 3))
+  return geo
+}
+
 /** All module sockets take an interchangeable unit-radius insert. Small
  * beveled surfaces keep the same texel density as the larger hulls. */
 function insert(type: Part, team: Side) {
   const f = new Foundry(1.85)
+  const barrels: number[] = []
   const main = team ? 0x94949f : sunlit
   const bars = team ? 0xc12c34 : safety
   const energy = team ? lit(0xff3828) : aqua
@@ -178,6 +196,7 @@ function insert(type: Part, team: Side) {
       f.deck(0, 0.64, 0.2, 0.29, 0.028, 0.41, bank, base, 0)
       f.mirror(() => {
         const x = heavy ? 0.4 : 0.45
+        barrels.push(f.vertices)
         f.place([x, 0.23, -0.28], [heavy ? 0.18 : 0.28, 0, 0], () => {
           f.lathe(
             0,
@@ -229,6 +248,7 @@ function insert(type: Part, team: Side) {
             )
           }
         })
+        barrels.push(f.vertices)
         f.deck(0.67, 0.255, 0.21, 0.23, 0.64, 0.69, bars, base, 0.08)
         f.deck(0.677, 0.582, 0.27, 0.145, 0.04, 0.42, main, main, 0)
         f.deck(0.72, 0.29, -0.16, 0.07, 0.14, 0.069, energy, energy, 0)
@@ -536,13 +556,14 @@ function insert(type: Part, team: Side) {
       break
     }
   }
-  return f.compile()
+  return moduleGeometry(f, barrels, false, type === 'battery')
 }
 
 // Distant modules retain the glowing sockets, moving twin barrels, colors
 // and silhouette of each target without drawing its recessed fittings.
 function distantInsert(type: Part, team: Side) {
   const f = new Foundry(1.8)
+  const barrels: number[] = []
   const main = team ? 0x94949f : sunlit
   const bars = team ? 0xc12c34 : safety
   const energy = team ? lit(0xff3828) : aqua
@@ -610,6 +631,7 @@ function distantInsert(type: Part, team: Side) {
       )
       f.mirror(() => {
         const heavy = type === 'battery'
+        barrels.push(f.vertices)
         f.place([0.41, 0.26, -0.22], [heavy ? 0.18 : 0.28, 0, 0], () => {
           f.lathe(
             0,
@@ -624,6 +646,7 @@ function distantInsert(type: Part, team: Side) {
           )
           if (heavy) f.pipe([0, 0.22, -1.09], [0, 0.22, 0], 0.085, base, 4)
         })
+        barrels.push(f.vertices)
       })
       break
     case 'bridge':
@@ -732,7 +755,7 @@ function distantInsert(type: Part, team: Side) {
         )
       break
   }
-  return f.compile()
+  return moduleGeometry(f, barrels, true, type === 'battery')
 }
 
 export class Shipyard {

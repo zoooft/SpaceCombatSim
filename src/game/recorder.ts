@@ -7,7 +7,7 @@ const causes: Record<Cause, string> = {
   collision: 'Collision',
   laser: 'Cannon fire',
   missile: 'Missile',
-  torpedo: 'Torpedo',
+  bomb: 'Glide bomb',
   ion: 'Ion burst',
   barrage: 'Rocket',
   flak: 'Flak',
@@ -36,6 +36,8 @@ export class Recorder {
   readonly salvos = new Uint16Array(capacity)
   readonly loss = new Uint16Array(capacity)
   readonly hits = new Float32Array(4)
+  readonly energy = new Float32Array(3)
+  readonly plating = new Float32Array(3)
   readonly siege = new Float32Array(3)
   private step = 1
   count = 0
@@ -43,6 +45,7 @@ export class Recorder {
   breaks = 0
   reflected = 0
   shaken = 0
+  outflown = 0
   impacts = 0
   finisher = ''
   // Condense old samples in place for very long flights. The history has a
@@ -84,7 +87,7 @@ export class Recorder {
         ? 3
         : mode === 'flak' || mode === 'turret'
           ? 2
-          : mode === 'missile' || mode === 'torpedo' || mode === 'barrage'
+          : mode === 'missile' || mode === 'bomb' || mode === 'barrage'
             ? 1
             : 0
     this.hits[group] += amount

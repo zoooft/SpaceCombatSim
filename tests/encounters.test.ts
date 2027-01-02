@@ -16,6 +16,7 @@ test('a live twin carrier can repair existing emitters only until the opposing l
   const [, a, c] = b.caps
   const e = b.encounter
   const s = c.find('shield')!
+  b.damageShield(c, 233, b.player, 'laser', s.p)
   b.damageCapital(c, s, 233, b.player, 'laser', s.p)
   const old = s.hp
   e.tick(12.01)
@@ -120,7 +121,7 @@ test('a rebuilt flagship charges a damaging lance until the bridge is destroyed'
   assert.ok(c.v.lengthSq() > 0)
   disable(b, 'engine')
   b.tick()
-  assert.ok(c.points.every((p) => p.v.lengthSq() === 0))
+  assert.ok(c.points.every((p) => p.v.equals(c.v) && c.v.lengthSq() > 0 && c.v.lengthSq() < 0.1))
 })
 
 test('wing orders dispatch four existing slots and leave personal escorts and gunship limits intact', () => {

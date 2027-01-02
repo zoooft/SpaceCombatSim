@@ -34,6 +34,21 @@ export function flightHint(b: Battle, controller: boolean, stick: boolean) {
     skill = controller ? 'X' : 'F',
     priority = controller ? 'VIEW + ↑' : 'X'
   const boost = controller ? 'RB' : 'SHIFT'
+  const g = b.gunner
+  if (g.active) {
+    if (b.flight.incoming && p.evadeCd <= 0)
+      return (controller ? 'A' : 'E') + '   Brace while the copilot steers'
+    if (g.maneuver === 'Divert') return 'Copilot avoiding hull   ·   Keep firing'
+    if (t && t !== g.mark && idx !== 1)
+      return (controller ? 'VIEW + ←' : 'N') + '   Send the copilot toward the selected contact'
+    if (idx === 1)
+      return controller
+        ? 'VIEW + ←   Approach       RS   Orbit radius'
+        : 'N   Approach     W / S   Orbit radius     TAB   Plot course'
+    return controller
+      ? 'VIEW + →   Take helm       →   Swap      LB   Zoom'
+      : 'Z   Take helm       V   Switch turret      SPACE   Zoom'
+  }
   if (b.flight.terrainETA < 1.85) return turn + '   Brake and turn clear of the hull'
   if (b.flight.incoming) {
     if (p.evadeCd <= 0)
@@ -43,7 +58,7 @@ export function flightHint(b: Battle, controller: boolean, stick: boolean) {
       )
     return p.kind === 'interceptor' && p.specialCd <= 0
       ? skill + '   Surge to reset your flares'
-      : turn + '   Brake into a hard turn or use the hull as cover'
+      : turn + '   Break hard or boost into a crossing turn'
   }
   const critical = b.atlas.shield / b.atlas.maxShield < 0.25 || b.atlas.integrity < 0.53
   if (heavy) {
@@ -57,14 +72,43 @@ export function flightHint(b: Battle, controller: boolean, stick: boolean) {
     const k = controller ? 'L3' : 'C'
     return k + (b.ai.order === 'auto' ? ' twice' : '') + '   Send four pilots to guard Atlas'
   }
+  if (heavy && (age < 10 || idx === 1))
+    return controller
+      ? 'VIEW + →   Take a turret       A   Brace'
+      : 'Z   Take a turret      A / D   Strafe      E   Brace'
+  if (b.ai.flakOnPilot && idx !== 2)
+    return (controller ? '←' : 'H') + '   Target the tracking turret to clear this approach'
+  if (b.finishField && t?.type === 'system' && idx !== 2) {
+    if (!b.flight.field) return 'Fire at the outer shell to force the jump'
+    if (b.flight.approach.active && b.flight.approach.exiting)
+      return 'Follow the blue exit marker, then fire at the shell'
+    return t.sealed && idx === 1
+      ? priority + '   Clear a path for the siege wing'
+      : 'Fly above the field, turn back and fire into it'
+  }
+  if (t?.type === 'system' && t.sealed)
+    return b.cover.request === t && idx !== 1
+      ? priority + '   Escort the bombers closing on this seal'
+      : priority + '   Hunt escorts to call in a fleet salvo'
+  if (p.kind === 'bomber' && t?.type === 'system' && idx !== 2) {
+    if (p.lock === 1)
+      return b.flight.bombs.hit.field
+        ? 'Cross the field before releasing bombs'
+        : (controller ? 'LT' : 'RMB') + '   Drop glide bomb      ' + skill + '   Cluster'
+    if (t.cap.shield > 0 && !t.cap.inside(p.p)) return 'Fly inside the shield to bomb the mount directly'
+    return 'Hold aim within 1.06 km for 1.5s or use the drop arc'
+  }
   if (!controller && stick && age < 3.4) return 'Move to turn   ·   Center to fly straight   ·   LMB to fire'
-  if (!t?.alive) return b.cover.strength ? priority + '   Target Talon squadron' : lock
+  const mission = (controller ? 'VIEW + Y' : 'Y') + '   Return to the mission objective'
+  if (!t?.alive) return b.cover.airborne ? priority + '   Target Talon squadron' : mission
   const mount = t.type === 'system'
-  if (mount && t.sealed) return priority + '   Hunt escorts to earn a fleet salvo and breach the seal'
-  if (mount && fighter && b.cover.strength && idx !== 2)
+  if (!mount && idx === 1 && !b.flight.tailing) return mission
+  if (mount && fighter && b.cover.airborne && idx !== 2)
     return priority + '   Hunt Talon to protect and rearm our bombers'
-  if (mount && penetration(p.kind, t.cap.kind, t, 'laser') < 0.15 && idx !== 1)
-    return priority + '   Fight their air cover. Three kills call a fleet salvo'
+  if (mount && heavy && idx !== 2)
+    return (controller ? 'LT' : 'RMB') + '   Siege rockets against systems. Cannons for fighters'
+  if (mount && fighter && penetration(p.kind, t.cap.kind, t, 'laser') < 0.15 && idx !== 1)
+    return priority + '   Hunt escorts. Two kills call a fleet salvo'
   if (b.flight.approach.active) return 'Follow the blue flank marker to clear your shot'
   if (p.focusAngle < 0.52 && p.ttl > 0.25) return turn + '   Brake and steer toward the target arrow'
   if (b.flight.obscured && p.focusAngle > 0.6)
@@ -83,7 +127,7 @@ export function flightHint(b: Battle, controller: boolean, stick: boolean) {
   if (mount && t.seals > 0 && age > 10 && idx === 0)
     return 'Allied bomber hits and Atlas salvos break the gold seals'
   if (b.cover.charge === 0 && age > 30 && idx === 2 && !heavy)
-    return 'Three fighter kills or one Talon kill call a fleet salvo'
+    return 'Two kills or one ace call a fleet salvo'
   if (age > 18 && idx === 0) return lock
   return general
 }

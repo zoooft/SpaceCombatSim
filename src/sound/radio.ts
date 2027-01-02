@@ -1,9 +1,32 @@
 // Atlas operations channel. Seconds in the control recording, duration, closed captions.
+// Time ranges include a little quiet lead and tail around each radio cut.
+export const comms = {
+  seals: [0.15, 4.25, 'Protect the bombers. We need them to break those seals.'],
+  inside: [4.58, 3.64, 'You’re inside the shield. Hit the hull!'],
+  reset: [8.53, 4.97, 'Thirty seconds until their shield comes back. Take out the generators!'],
+  permanent: [13.69, 3.96, 'Last generator down. That shield’s gone for good.'],
+  cutOff: [17.85, 4.44, 'That’s their last launch bay. No more reinforcements.'],
+  tracking: [22.58, 3.99, 'Flak on your approach. Knock out those turrets first.'],
+  copilot: [26.79, 3.89, 'The copilot has the helm. Pick your firing position.'],
+  atlasBay: [31.24, 4.11, 'Atlas lost the hangar. Protect our remaining bombers!'],
+  lastWing: [35.59, 4.33, 'Last strike wing! Keep them alive, or we have to pull back.'],
+  withdraw: [40.13, 1.6, 'We can’t breach the armor.'],
+  airControl: [44.21, 3.98, 'They’re out of fighters. Bombers, begin your attack run.'],
+  restored: [48.73, 3.7, 'Enemy shields are back up! Get in close!'],
+  lance: [52.85, 3.6, 'They’re charging the lance! Hit the bridge!'],
+  silenced: [56.96, 3.37, 'Bridge destroyed. The lance is offline.'],
+  topside: [61.04, 4.13, 'Topside guns are down. Watch the ones underneath.'],
+  coasting: [65.76, 3.47, 'Last engine out. She’s drifting.'],
+  reduced: [69.72, 4.49, 'Generator destroyed. That’s cut their shield capacity.'],
+  sister: [74.89, 4.04, 'Hangar destroyed. The other carrier’s still launching.'],
+  behind: [79.56, 2.91, 'Enemy ace on your tail! Break!'],
+  heading: [83.09, 3.54, 'Course confirmed. Moving to your mark.'],
+  captured: [87.05, 3.64, 'That gun’s on our side. Make it count.'],
+} as const
 export const wing = {
   talon: [0.17, 3.82, 'Talon squadron just launched. Protect our bombers!'],
   elites: [4.21, 2.93, 'Three elite fighters, closing fast!'],
   cleared: [7.38, 3.34, 'That’s the last of Talon. Nice flying.'],
-  seals: [10.94, 4.1, 'Cover the bombers. Their torpedoes will break those seals.'],
   opened: [15.23, 3.15, 'Armor breached! Aim for the generator.'],
   pierce: [18.65, 2.72, 'Core breach confirmed. Hit it!'],
   volley: [21.6, 3.22, 'The sky’s clear. Atlas, fire at will!'],
@@ -15,6 +38,7 @@ export const wing = {
 } as const
 export const radio = {
   ...wing,
+  ...comms,
   blockade: [0.09, 4.18, 'Riftwing, you’re clear to launch. Bring down the dreadnought’s shields.'],
   jump: [4.49, 3.18, 'Shields are down. They’re spooling up for a jump!'],
   corvette: [7.89, 3.18, 'We’ve lost the flagship. Finish that corvette.'],
@@ -39,3 +63,6 @@ export const radio = {
 } as const
 
 export type Callout = keyof typeof radio
+export function channel(key: Callout) {
+  return key in comms ? 'comms' : key in wing ? 'wing' : 'control'
+}

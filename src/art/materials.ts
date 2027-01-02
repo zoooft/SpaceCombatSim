@@ -99,6 +99,29 @@ function millPanels() {
 
 // Encode the squadron livery in the instanced tint. Talon's two-tone
 // amber over black remains readable even in the 52-face silhouette tier.
+// The three per-instance channels on hardware carry heat, surviving
+// integrity and pitch. The sign of the first channel marks hacked guns.
+// No additional per-turret draw, CPU geometry update or position upload.
+const sockets = /* glsl */ `
+  #ifdef HARDWARE
+    attribute vec3 pivot;
+    varying vec2 wear;
+    void pose(inout vec4 p,inout vec3 n) {
+      wear=vec2(1.-instanceColor.g,abs(instanceColor.r)-1.);
+      if(pivot.z>0.) {
+        float a=instanceColor.b-pivot.z;
+        float c=cos(a),s=sin(a);
+        mat2 elevation=mat2(c,s,-s,c);
+        p.yz=pivot.xy+elevation*(p.yz-pivot.xy);
+        n.yz=elevation*n.yz;
+      }
+    }
+    vec3 metalColor(vec3 base) {
+      vec3 response=instanceColor.r<0.?vec3(.31,1.69,1.77):vec3(1.);
+      return base*response*(1.-wear.x*.36+wear.y*.65);
+    }
+  #endif
+`
 const marking = /* glsl */ `
   vec3 livery(vec3 base,vec3 dye){
     if(dye.g>2.1*dye.b){
@@ -114,6 +137,7 @@ const marking = /* glsl */ `
 
 const vertexHull = /* glsl */ `
   ${marking}
+  ${sockets}
   attribute vec4 paint;
   #ifdef MOUNTS
     uniform vec4 gunPorts[MOUNTS];
@@ -134,6 +158,9 @@ const vertexHull = /* glsl */ `
   void main() {
     vec4 pos=vec4(position,1.);
     vec3 norm=normal;
+    #ifdef HARDWARE
+      pose(pos,norm);
+    #endif
     #ifdef MOUNTS
       // Each socket has a disjoint vertex interval in the combined mesh.
       // Rotating within this draw preserves both seams and the baked UVs.
@@ -161,7 +188,9 @@ const vertexHull = /* glsl */ `
     #ifdef DETAIL
       vCoat=coatUV;
     #endif
-    #ifdef USE_INSTANCING_COLOR
+    #ifdef HARDWARE
+      vPaint.rgb=metalColor(vPaint.rgb);
+    #elif defined(USE_INSTANCING_COLOR)
       vPaint.rgb = livery(vPaint.rgb,instanceColor);
     #endif
     vec4 clip=projectionMatrix * viewMatrix * world;
@@ -198,6 +227,9 @@ const fragmentHull = /* glsl */ `
   varying vec3 vView;
   varying vec2 vUv;
   varying float vDistance;
+  #ifdef HARDWARE
+    varying vec2 wear;
+  #endif
   float sat(float x) {return clamp(x,0.,1.);}
   void main(){
     float mode=floor(vPaint.a*255.+.5);
@@ -306,6 +338,20 @@ const fragmentHull = /* glsl */ `
       color=albedo*(.09+.26*vent+flux*(2.03*core+.46*rings+.92*nozzle));
       color+=vec3(.98,1.,1.)*flux*(.73*core+.29*rings+.31*nozzle);
     }
+    #ifdef HARDWARE
+      if(wear.x>.01){
+        // Panel seams burn first. As more panels fail, a sooty front
+        // advances across the housing and orange light leaks through it.
+        float w=wear.x;
+        float edge=tech.r*.71+tech.b*.31;
+        float depth=smoothstep(edge-.07,edge+.21,w);
+        float fissure=(1.-smoothstep(.16,.36,tech.r))*smoothstep(.13,.83,w);
+        float ember=(.30+.19*sin(time*10.+tech.g*72.))*(1.-smoothstep(.025,.087,abs(edge-w)));
+        color=mix(color,color*vec3(.19,.115,.101)+vec3(.033,.012,.001),depth);
+        color+=vec3(1.53,.284,.035)*(fissure+ember*w);
+      }
+      color+=vec3(.67,.33,.13)*wear.y;
+    #endif
     #ifdef CAPITAL
       // Evaluate scorch rings in the plating's own coordinates. The two
       // drifting hull fragments keep the same scars as they pull apart.
@@ -367,6 +413,7 @@ const fragmentHull = /* glsl */ `
 // evaluated per vertex, with one plating sample for the large flat panels.
 const vertexCruise = /* glsl */ `
   ${marking}
+  ${sockets}
   attribute vec4 paint;
   uniform vec3 sun;
   uniform vec3 key;
@@ -381,6 +428,9 @@ const vertexCruise = /* glsl */ `
   void main(){
     vec4 p=vec4(position,1.);
     vec3 n=normal;
+    #ifdef HARDWARE
+      pose(p,n);
+    #endif
     #ifdef USE_INSTANCING
       p=instanceMatrix*p;
       n=mat3(instanceMatrix)*n;
@@ -390,7 +440,13 @@ const vertexCruise = /* glsl */ `
     float mode=floor(paint.a*255.+.5);
     n=normalize(mat3(modelMatrix)*n);
     vec3 glaze=paint.rgb;
-    #ifdef USE_INSTANCING_COLOR
+    #ifdef HARDWARE
+      glaze=metalColor(glaze);
+      float scorch=smoothstep(.21,.82,wear.x);
+      float uneven=fract(dot(position,vec3(.794,1.28,3.18)));
+      glaze*=1.-.71*scorch*uneven;
+      glaze+=vec3(1.,.29,.04)*(scorch*max(0.,.23-uneven)*2.43+wear.y*.59);
+    #elif defined(USE_INSTANCING_COLOR)
       glaze=livery(glaze,instanceColor);
     #endif
     vec3 v=normalize(cameraPosition-world.xyz);
@@ -481,10 +537,20 @@ export class PaintShop {
     fragmentShader: fragmentCruise,
     uniforms: { ...this.env, damage: { value: 0 }, power: { value: 1 } },
   })
+  readonly equipment = this.make(false)
+  readonly farEquipment = new ShaderMaterial({
+    name: 'Distant subsystem mounts',
+    vertexShader: vertexCruise,
+    fragmentShader: fragmentCruise,
+    defines: { HARDWARE: 1 },
+    uniforms: { ...this.env, damage: { value: 0 }, power: { value: 1 } },
+  })
   readonly hull = this.make(false)
   readonly hero = this.make(true)
   readonly charred = this.make(false)
   constructor() {
+    this.equipment.name = 'Subsystem mounts'
+    this.equipment.defines.HARDWARE = 1
     this.charred.uniforms.power.value = 0.08
   }
   useSoftware() {

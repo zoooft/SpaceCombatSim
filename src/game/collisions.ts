@@ -27,12 +27,11 @@ export class Collisions {
 
   /** Approximate rigid-body velocity at this point on a turning hull. */
   private velocity(c: Capital, p: Vector3) {
-    const omega = c.mobile ? c.turnRate : 0
+    const omega = c.spin
     return drift.set(c.v.x + (p.z - c.p.z) * omega, c.v.y, c.v.z - (p.x - c.p.x) * omega)
   }
 
-  /** Sweeps both deck sections and spherical mount collars. Returning to
-   * Atlas through the hangar mouth must remain possible with a damaged bay. */
+  /** Sweeps both deck sections and spherical mount collars. */
   private contact(c: Capital, from: Vector3, delta: Vector3, padding: number) {
     let f = c.cast(from, delta, padding, n)
     for (let index = 0; index < c.points.length; index++) {
@@ -62,6 +61,7 @@ export class Collisions {
       if (
         f <= 1 &&
         c === this.b.atlas &&
+        c.live('hangar') &&
         u.player &&
         u.ttl > 3 &&
         sphereCast(u.p, step, c.bay, DOCK_RADIUS) < f

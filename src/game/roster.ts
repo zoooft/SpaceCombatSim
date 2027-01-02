@@ -41,6 +41,7 @@ export class Roster {
   readonly rebuild = [0, 0]
   readonly bays: Hardpoint[][] = [[], []]
   private rotation = [0, 0]
+  readonly launches = [0, 0]
   constructor(
     readonly level: Level,
     readonly caps: Capital[],
@@ -96,6 +97,7 @@ export class Roster {
     return n
   }
   available(kind: ShipClass, team: Side) {
+    if (team && !this.hasBay(team)) return false
     if (kind !== 'gunship') return true
     return this.level >= 2 && this.rebuild[team] <= 0 && this.count(team, 'gunship') === 0
   }
@@ -145,12 +147,12 @@ export class Roster {
     let total = 0,
       active = 0
     for (const p of this.bays[team]) {
-      if (p.cap.active) {
+      if (p.cap.active && !p.cap.warded) {
         total++
         if (p.alive) active++
       }
     }
-    if (!total) return RESPAWN + 11
+    if (!active) return Infinity
     return (
       RESPAWN +
       (1 - active / total) * (team ? 9 : 3.35) +
@@ -160,24 +162,24 @@ export class Roster {
   private chooseBay(team: Side) {
     const bays = this.bays[team]
     const start = this.rotation[team]++
-    let backup: Hardpoint | undefined
     for (let i = 0; i < bays.length; i++) {
       const p = bays[(i + start) % bays.length]
-      if (!p.cap.active) continue
-      if (p.alive) return p
-      backup = p
+      if (p.alive && !p.cap.warded) return p
     }
-    return backup
+    return undefined
   }
   private spawn(u: Craft, kind: ShipClass, opening = false) {
     const bay = this.chooseBay(u.team)
-    if (!bay) return
-    const cap = bay.cap
+    // No fallback hangars. The pilot alone can redeploy from the rescue
+    // tender outside Atlas if the flight deck has been wrecked.
+    if (!bay && !u.player) return
+    const cap = bay?.cap ?? this.caps[0]
+    if (bay && !opening) this.launches[u.team]++
     const ally = !u.team
     const i = u.slot
     const ace = u.team === 1 && (i === 1 || (this.level >= 3 && i === 12))
     u.assign(kind, ace, this.role(u, kind))
-    u.home = cap
+    u.home = bay ? cap : null
     const rand = this.rng
     if (u.player) {
       if (opening) {
@@ -185,7 +187,8 @@ export class Roster {
         u.p.set(x, y, z)
         u.aimAt(a, b, c)
       } else {
-        u.p.set(cap.p.x, cap.p.y + 126, cap.p.z - 518)
+        if (bay) cap.toWorld(launch.set(0, 126, -518), u.p)
+        else cap.toWorld(launch.set(-777, 352, 214), u.p)
         const target = this.caps[1].active ? this.caps[1] : this.caps[2]
         u.aimAt(target.p.x, target.p.y + 239, target.p.z)
       }
@@ -234,7 +237,7 @@ export class Roster {
         u.p.set(cap.p.x + (rand() - 0.5) * 46, cap.p.y + 126 + rand() * 11, cap.p.z - 497 - rand() * 43)
         u.aimAt(u.hand * (178 + rand() * 1584), 135 + rand() * 326, -1804)
       } else {
-        launch.copy(bay.local)
+        launch.copy(bay!.local)
         if (cap.kind === 'carrier') launch.z -= 142
         else if (cap.station) launch.z += 105
         else launch.x -= cap.kind === 'dreadnought' ? 241 : 116
@@ -242,10 +245,10 @@ export class Roster {
         u.p.x += (rand() - 0.5) * 28
         u.p.y += 18 + rand() * 37
         u.aimAt(rand() * 690 - 345, 130 + rand() * 303, this.caps[0].p.z)
-        if (cap.kind === 'dreadnought') {
+        if (cap.kind === 'dreadnought' || cap.kind === 'corvette') {
           // Launch clear of the outer strake before banking into the fight.
-          launch.x -= 478
-          launch.y += 470
+          launch.x -= cap.kind === 'dreadnought' ? 478 : 230
+          launch.y += cap.kind === 'dreadnought' ? 470 : 190
           cap.toWorld(launch, u.waypoint)
           u.aimAt(u.waypoint.x, u.waypoint.y, u.waypoint.z)
           u.breakTime = 2.31
@@ -266,24 +269,19 @@ export class Roster {
     for (const u of this.units) {
       if (u.reserved || u.active) continue
       u.respawn = Math.max(0, u.respawn - dt)
-      if (!u.player && u.respawn === 0) this.spawn(u, this.standard(u))
+      if (!u.player && u.respawn === 0 && this.hasBay(u.team)) this.spawn(u, this.standard(u))
     }
     // An enemy gunship is a refit of three regular slots after a long rebuild.
     const captain = this.teams[1][0]
-    if (
-      this.level >= 2 &&
-      this.rebuild[1] === 0 &&
-      captain.kind !== 'gunship' &&
-      this.chooseBayAvailable(1)
-    ) {
+    if (this.level >= 2 && this.rebuild[1] === 0 && captain.kind !== 'gunship' && this.hasBay(1)) {
       this.reserve(1, true)
       this.spawn(captain, 'gunship')
       return true
     }
     return false
   }
-  private chooseBayAvailable(team: Side) {
-    for (const b of this.bays[team]) if (b.cap.active) return true
+  hasBay(team: Side) {
+    for (const b of this.bays[team]) if (b.alive && !b.cap.warded) return true
     return false
   }
   /** Called from tests and diagnostic mode, including every respawn boundary. */

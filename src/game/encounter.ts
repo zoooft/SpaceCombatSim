@@ -30,6 +30,8 @@ export class Encounter {
   private hitWave = new Uint16Array(40)
   private announced = false
   private siegeOrder = false
+  private lanceArmed = false
+  private pulseArmed = false
   private lastCarrier = 0
   private g: Battle
 
@@ -45,9 +47,13 @@ export class Encounter {
     const g = this.g
     return g.level === 2 && !!g.caps[1].find('hangar')?.alive && !!g.caps[2].find('hangar')?.alive
   }
+  get pulseGrid() {
+    const c = this.g.caps[1]
+    return this.g.level === 3 && c.active && this.pulseArmed && !c.coreOpen && c.grid > 0
+  }
   get charging() {
     const c = this.g.caps[1]
-    return this.g.level === 4 && c.active && !c.shield && !!c.live('bridge')
+    return this.g.level === 4 && c.active && (this.lanceArmed || !c.shield) && !!c.live('bridge')
   }
   tick(dt: number) {
     const g = this.g,
@@ -78,10 +84,14 @@ export class Encounter {
         }
         break
       case 3:
-        if (!c.shield) this.station(c, dt)
+        if (!c.shield) this.pulseArmed = true
+        if (this.pulseArmed) this.station(c, dt)
         break
       case 4:
-        if (this.charging) this.lance(c, dt)
+        if (this.charging) {
+          this.lanceArmed = true
+          this.lance(c, dt)
+        }
         break
     }
   }
@@ -97,10 +107,12 @@ export class Encounter {
     }
     const bay = c.find('hangar')!
     g.events.fx('fleet', bay.p, 288, 1)
+    // Link energy cannot bypass the 30-second field collapse or revive
+    // capacity belonging to a wrecked generator.
+    if (c.shield > 0) c.shield = Math.min(c.capacity, c.shield + 112)
     if (recipient) {
       const amount = Math.min(112, recipient.maxHp - recipient.hp)
       recipient.hp += amount
-      c.shield = Math.min(c.maxShield, c.shield + amount)
       g.events.fx('chain', bay.p, 4, 1, recipient.p)
     }
     for (const u of g.roster.teams[1]) {
@@ -130,7 +142,7 @@ export class Encounter {
       }
       return
     }
-    if (!c.live('defense')) return
+    if (!c.grid) return
     this.pulseTime -= dt
     if (this.pulseTime <= 0) {
       this.pulseTime = 14.5
@@ -180,7 +192,7 @@ export class Encounter {
     this.lanceTime -= dt
     bridge.charge = clamp(1 - this.lanceTime / LANCE_TIME)
     if (previous > 9 && this.lanceTime <= 9) {
-      g.events.call('beam')
+      g.events.call('lance')
       g.events.notice('Hit the bridge to stop the lance', 'danger')
     }
     if (this.lanceTime > 0) return
@@ -190,15 +202,10 @@ export class Encounter {
     const atlas = g.atlas
     const point = atlas.find('shield') ?? atlas.find('battery') ?? atlas.find('bridge') ?? atlas.find('core')
     const pos = point?.p ?? atlas.p
-    g.events.fx('beam', bridge.p, 26, 1, pos)
-    g.events.fx('system', pos, 159, 0)
+    g.fleet.strike(bridge, atlas, point, 1110, 26, true)
     g.events.cue('beam')
     g.events.cue('rupture', pos)
     g.events.notice('Atlas hit by the flagship lance', 'danger')
-    const power = 1110
-    const absorbed = point && point.vulnerable ? Math.min(point.hp, power) : 0
-    if (absorbed) g.damageCapital(atlas, point, absorbed, bridge, 'turret', pos)
-    if (atlas.active && power > absorbed) g.bleed(atlas, power - absorbed)
   }
 
   destroyed(p: Hardpoint) {
@@ -209,10 +216,11 @@ export class Encounter {
       if (other.active && other.live('hangar')) {
         this.linkFlash = 0
         g.events.notice('Carrier link severed', 'reward')
+        g.events.call('sister')
         g.ai.sortie('raid')
       }
     }
-    if (g.level === 3 && p.system === 'defense' && !p.cap.live('defense')) {
+    if (g.level === 3 && p.system === 'defense' && !p.ventral && !p.cap.grid) {
       this.radius = 0
       this.pulseETA = Infinity
       g.events.notice(
@@ -226,6 +234,7 @@ export class Encounter {
       p.charge = 0
       for (const q of p.cap.points) if (q.system === 'battery') q.charge = 0
       g.events.notice('Lance and batteries silenced', 'reward')
+      g.events.call('silenced')
     }
   }
 }

@@ -50,9 +50,18 @@ function watch(level: Level) {
   assert.ok(replacements.every((total) => total > SLOTS))
   assert.ok(shieldAt > 0 && maxRaid >= 3)
   assert.ok(b.time > 90, 'A new pilot must have time to make several passes')
-  assert.equal(b.phase, 'lost', 'Unopposed forces should eventually destroy Atlas in sector ' + level)
+  assert.equal(b.phase, 'lost', 'Unopposed forces should eventually defeat the fleet in sector ' + level)
   if (level !== 1) assert.ok(!warped)
-  assert.equal(b.atlas.integrity, 0)
+  if (b.withdrawn) {
+    // The final sortie can also be lost with hull left. Prove every
+    // possible launch source and the last allied ordnance are gone.
+    assert.equal(level, 4)
+    assert.equal(b.roster.hasBay(0), false)
+    assert.ok(!b.atlas.live('bridge') || !b.atlas.live('battery'))
+    assert.equal(b.roster.teams[0].filter((u) => !u.player && u.alive && u.kind === 'bomber').length, 0)
+    assert.ok(!b.ordnance.active.some((q) => !q.team && !q.player && q.mode === 'bomb'))
+    assert.ok(b.caps[1].points.some((p) => p.alive && p.seals))
+  } else assert.equal(b.atlas.integrity, 0)
   assert.equal(b.record.systems + b.record.kills, 0)
   assert.equal(b.progress.unlocked, initial)
   assert.equal(b.progress.cleared, false)
@@ -60,6 +69,7 @@ function watch(level: Level) {
     level,
     shieldBreak: Math.round(shieldAt),
     lostAt: Math.round(b.time),
+    cause: b.primary,
     maxRaid,
     warped,
     replacements,
@@ -69,10 +79,11 @@ function watch(level: Level) {
 
 const report = levels.map(watch)
 console.table(
-  report.map(({ level, shieldBreak, lostAt, maxRaid, replacements }) => ({
+  report.map(({ level, shieldBreak, lostAt, cause, maxRaid, replacements }) => ({
     level,
     shieldBreak,
     lostAt,
+    cause,
     maxRaid,
     replacements: replacements.join(' / '),
   })),

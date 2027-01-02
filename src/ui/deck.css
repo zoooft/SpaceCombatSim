@@ -544,6 +544,15 @@ kbd.long {
 .touch-power button {
   height: calc(var(--d) * 0.92);
 }
+.touch-mission {
+  left: 2.35vw;
+  top: 34%;
+}
+.touch-mission button {
+  color: #ffcd93;
+  border-color: #ffb070c2;
+  min-width: calc(var(--d) * 1.75);
+}
 .touch-lock {
   right: 2.4vw;
   top: 34%;
@@ -588,6 +597,9 @@ kbd.long {
   }
   .touch-fire {
     bottom: 19%;
+  }
+  .touch-mission {
+    top: 51.6%;
   }
   .touch-deck .touch-lock {
     display: grid;

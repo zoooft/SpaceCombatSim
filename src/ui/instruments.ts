@@ -1,3 +1,4 @@
+import { COVER_COST } from '../game/airCover'
 import type { Battle } from '../game/battle'
 import { orderNames } from '../game/director'
 import { BRACE_COOLDOWN, BRACE_DURATION, SHIELD_DELAY, clamp, missions } from '../game/data'
@@ -20,6 +21,7 @@ import {
   xs,
   mint,
   white,
+  dark,
   orange,
   body,
 } from './scope'
@@ -156,16 +158,26 @@ export function objectives(d: Scope, b: Battle, pad = false) {
     if (!compact || cover.charge || cover.strength) {
       const y1 = ty + 61
       const ready = cover.ready
-      const readyColor = cover.awaitingWing ? hot : ready ? mint : steel
-      const elite = cover.strength
+      const readyColor = cover.awaitingWing ? hot : ready || cover.coverRun ? mint : steel
+      const elite = cover.airborne
       const a = mid - (elite ? 154 : 99)
-      const label = cover.awaitingWing
-        ? 'ESCORT BOMBERS'
-        : cover.source.toUpperCase() + ' SALVO' + (ready ? '  ' + Math.ceil(cover.untilShot) + 's' : '')
+      const label =
+        cover.dominance && !ready
+          ? 'AIR CONTROL'
+          : cover.awaitingWing
+            ? 'ESCORT BOMBERS'
+            : cover.source.toUpperCase() + ' SALVO' + (ready ? '  ' + Math.ceil(cover.untilShot) + 's' : '')
       d.slant(a, y1 - 11, elite ? 308 : 198, 23, plate, 7, true)
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 2 * COVER_COST; i++) {
         const full = i < cover.charge
-        d.diamond(a + 15 + i * 11.5 + (i >= 3 ? 5 : 0), y1, 4.1, full ? mint : '#587590', 1.12, full)
+        d.diamond(
+          a + 16 + i * 14.8 + (i >= COVER_COST ? 9 : 0),
+          y1,
+          4.84,
+          full ? mint : '#587590',
+          1.12,
+          full,
+        )
       }
       d.text(label, a + 89, y1, xs, readyColor, 'left', false, 102)
       if (elite) {
@@ -186,7 +198,11 @@ const shipArrow = new Path2D('M0-6 4 5 0 3-4 5Z')
 function radar(d: Scope, b: Battle, x: number, y: number, r: number) {
   const p = b.player,
     c = d.c
-  d.dot(x, y, r, '#020a17ae')
+  const right = b.flight.sightRight,
+    dir = b.flight.sightDir
+  let warnings = 0,
+    flak = 0
+  d.dot(x, y, r, '#020a17de')
   d.arc(x, y, r, '#79b8da7a', 1.2)
   const support = p.kind === 'gunship' ? b.combat.radius : 0
   if (support) d.arc(x, y, (r - 5) * Math.sqrt(support / 1430), '#6cf7cc91', 1.6)
@@ -205,41 +221,72 @@ function radar(d: Scope, b: Battle, x: number, y: number, r: number) {
       line,
     )
   }
-  for (const u of b.units) {
-    if (!u.alive || u.player) continue
-    const dx = u.p.x - p.p.x,
-      dy = u.p.y - p.p.y,
-      dz = u.p.z - p.p.z
-    const dist = dx * dx + dy * dy + dz * dz
-    const locked = u === p.target
-    if (dist > 1500 ** 2 && !locked) continue
-    relative[0] = dx * p.right.x + dy * p.right.y + dz * p.right.z
-    relative[1] = -(dx * p.dir.x + dy * p.dir.y + dz * p.dir.z)
-    const mag = Math.sqrt(relative[0] ** 2 + relative[1] ** 2)
-    const k = ((r - 5) * clamp(Math.sqrt(mag / 1430))) / Math.max(0.01, mag)
-    const px = x + relative[0] * k,
-      py = y + relative[1] * k
-    if (locked) d.arc(px, py, 5, white, 1.34)
-    if (u.elite) d.arc(px, py, 6.7, amber, 1.46)
-    if (support && !u.team && u.ratio < 0.38) {
-      const color = dist <= support * support ? mint : hot
-      d.line(px - 3.5, py, px + 3.5, py, color, 2.2)
-      d.line(px, py - 3.5, px, py + 3.5, color, 2.2)
-    } else if (u.ace || u.kind === 'gunship')
-      d.diamond(px, py, 3.4, u.team ? (u.elite ? amber : hot) : cool, 1, true)
-    else d.dot(px, py, u.target === p ? 2.71 : 1.91, u.team ? red : cool)
+  // Active pursuers are drawn last. The ring remains legible when a
+  // whole bomber formation and a pilot's escort occupy the same bearing.
+  for (let urgent = 0; urgent < 2; urgent++)
+    for (const u of b.units) {
+      if (!u.alive || u.player) continue
+      const close = b.flight.closeAttack(u)
+      if (close !== !!urgent) continue
+      const dx = u.p.x - p.p.x,
+        dy = u.p.y - p.p.y,
+        dz = u.p.z - p.p.z
+      const dist = dx * dx + dy * dy + dz * dz
+      const locked = u === p.target
+      const ace = b.flight.hunting && u.ace && !!u.team
+      if (dist > 1500 ** 2 && !locked && !ace) continue
+      relative[0] = dx * right.x + dy * right.y + dz * right.z
+      relative[1] = -(dx * dir.x + dy * dir.y + dz * dir.z)
+      const mag = Math.sqrt(relative[0] ** 2 + relative[1] ** 2)
+      const k = ((r - 5) * clamp(Math.sqrt(mag / 1430))) / Math.max(0.01, mag)
+      const px = x + relative[0] * k,
+        py = y + relative[1] * k
+      if (close) {
+        warnings++
+        const pulse = b.settings.reducedMotion ? 0 : (b.time * 1.33) % 1
+        d.dot(px, py, 7.5, '#5b0e1f')
+        d.arc(px, py, 7.3, white, 1.25)
+        d.arc(px, py, 9.1 + pulse * 3, red, 2.54 - pulse * 1.68)
+        const up = dx * b.flight.sightUp.x + dy * b.flight.sightUp.y + dz * b.flight.sightUp.z
+        if (Math.abs(up) > 31) {
+          const sign = up > 0 ? -1 : 1
+          d.line(px - 3, py + 10 * sign, px, py + 14 * sign, white, 1.6)
+          d.line(px + 3, py + 10 * sign, px, py + 14 * sign, white, 1.6)
+        }
+      } else if (u.elite || ace) d.arc(px, py, 6.7, amber, 1.46)
+      if (locked) d.arc(px, py, 5, white, 1.34)
+      if (support && !u.team && u.ratio < 0.38) {
+        const color = dist <= support * support ? mint : hot
+        d.line(px - 3.5, py, px + 3.5, py, color, 2.2)
+        d.line(px, py - 3.5, px, py + 3.5, color, 2.2)
+      } else if (u.ace || u.kind === 'gunship')
+        d.diamond(px, py, 3.4, u.team ? (u.elite ? amber : hot) : cool, 1, true)
+      else d.dot(px, py, close ? 3.5 : 1.91, u.team ? red : cool)
+    }
+  for (const cap of b.caps) {
+    if (!cap.team || !cap.active) continue
+    for (const gun of cap.points) {
+      if (!gun.alive || gun.trackingPilot <= 0 || gun.trackingGen !== p.gen) continue
+      flak++
+      const dx = gun.p.x - p.p.x,
+        dy = gun.p.y - p.p.y,
+        dz = gun.p.z - p.p.z
+      const a = Math.atan2(-dx * dir.x - dy * dir.y - dz * dir.z, dx * right.x + dy * right.y + dz * right.z)
+      d.arc(x, y, r + 4, dark, 7, a - 0.14, a + 0.14)
+      d.arc(x, y, r + 4, hot, 4, a - 0.14, a + 0.14)
+    }
   }
   const home = b.atlas.bay
   const hx = home.x - p.p.x,
     hy = home.y - p.p.y,
     hz = home.z - p.p.z
   const homeAngle = Math.atan2(
-    -hx * p.dir.x - hy * p.dir.y - hz * p.dir.z,
-    hx * p.right.x + hy * p.right.y + hz * p.right.z,
+    -hx * dir.x - hy * dir.y - hz * dir.z,
+    hx * right.x + hy * right.y + hz * right.z,
   )
   const homeX = x + (r - 3) * Math.cos(homeAngle),
     homeY = y + (r - 3) * Math.sin(homeAngle)
-  const base = b.highAlert > 0 ? hot : cool
+  const base = !b.atlas.live('hangar') ? steel : b.highAlert > 0 ? hot : cool
   d.line(homeX - 4, homeY - 4, homeX - 4, homeY + 4, base, 1.9)
   d.line(homeX + 4, homeY - 4, homeX + 4, homeY + 4, base, 1.9)
   d.line(homeX - 4, homeY, homeX + 4, homeY, base, 1.9)
@@ -248,25 +295,37 @@ function radar(d: Scope, b: Battle, x: number, y: number, r: number) {
     const dx = t.p.x - p.p.x,
       dy = t.p.y - p.p.y,
       dz = t.p.z - p.p.z
-    const a = Math.atan2(
-      -dx * p.dir.x - dy * p.dir.y - dz * p.dir.z,
-      dx * p.right.x + dy * p.right.y + dz * p.right.z,
-    )
+    const a = Math.atan2(-dx * dir.x - dy * dir.y - dz * dir.z, dx * right.x + dy * right.y + dz * right.z)
     const r1 = r - 2.7
     d.diamond(x + r1 * Math.cos(a), y + r1 * Math.sin(a), 4.9, hot, 2)
   }
   c.save()
   c.translate(x, y)
+  if (b.gunner.active) c.rotate(Math.atan2(p.dir.dot(right), p.dir.dot(dir)))
   c.fillStyle = white
   c.fill(shipArrow)
   c.restore()
+  const threat = warnings > 0
+  d.text(
+    threat ? 'TAIL  ×' + warnings : flak ? 'FLAK  ×' + flak : '1.5 KM',
+    x,
+    y - r - 16,
+    threat || flak ? sm : xs,
+    threat ? red : flak ? hot : steel,
+    'center',
+    true,
+  )
 }
 
 export function flight(d: Scope, b: Battle) {
   const p = b.player,
     s = p.spec
   const velocity = Math.round(p.v.length())
-  const speedColor = p.boosting ? speedLimit : b.inputs.brake ? hot : bright
+  const speedColor = p.boosting
+    ? speedLimit
+    : (b.gunner.active ? b.gunner.drive : b.inputs).brake
+      ? hot
+      : bright
   const low = p.ratio < 0.31
   const x = d.edge,
     y = d.h - d.edge
@@ -281,6 +340,7 @@ export function flight(d: Scope, b: Battle) {
     d.rect(x1, y1 - 11, w, 5, line)
     d.rect(x1, y1 - 11, w * p.ratio, 5, low ? red : white)
     d.rect(x1, y1, w * p.boost, 3, hot)
+    if (d.w > 580 && d.h > 470) radar(d, b, d.cx, d.h - 108, 36)
     return
   }
   const w = d.narrow ? Math.min(262, d.w * 0.444) : 300
@@ -355,8 +415,7 @@ export function flight(d: Scope, b: Battle) {
     const lx = x + w + 83,
       ly = y - 66
     radar(d, b, lx, ly, 59)
-    d.text('1.5 KM', lx, ly - 78, xs, steel, 'center', true)
-  }
+  } else if (d.h > 522 && d.w > 599) radar(d, b, x + w - 46, y - 201, 39)
 }
 
 function ability(

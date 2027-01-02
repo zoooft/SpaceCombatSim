@@ -2,13 +2,15 @@ import { Quaternion, Vector3 } from 'three'
 import type { Hardpoint, Capital } from './capital'
 import { ships, SLOTS } from './data'
 import type { ShipClass, Side } from './data'
+import type { Seat } from './gunner'
 import type { Callout } from '../sound/radio'
 
 export type Target = Craft | Hardpoint
 export type AttackSource = Craft | Hardpoint | null
 export type Sortie = 'screen' | 'strike' | 'defend' | 'escort' | 'support' | 'wingman'
 export type Weapon =
-  'laser' | 'missile' | 'torpedo' | 'cluster' | 'barrage' | 'ion' | 'flak' | 'turret' | 'lance'
+  'laser' | 'missile' | 'bomb' | 'cluster' | 'barrage' | 'ion' | 'flak' | 'turret' | 'lance'
+export type HitLayer = 'craft' | 'shield' | 'hull' | 'system'
 export type Effect =
   | 'blast'
   | 'shield'
@@ -29,6 +31,11 @@ export type Effect =
   | 'boost'
   | 'missile'
 export type SoundCue =
+  | 'station'
+  | 'drop'
+  | 'membrane'
+  | 'charging'
+  | 'collapse'
   | 'interceptor'
   | 'strike'
   | 'bomber'
@@ -65,9 +72,10 @@ export type SoundCue =
 export interface Signals {
   fx(type: Effect, p: Vector3, scale: number, team: Side, end?: Vector3): void
   cue(type: SoundCue, p?: Vector3): void
-  call(line: Callout): void
+  /** False if a higher-priority transmission already owns the channel. */
+  call(line: Callout): boolean | void
   notice(text: string, tone?: 'danger' | 'reward' | 'normal'): void
-  confirm(dmg: number, kill: boolean, system: boolean): void
+  confirm(dmg: number, kill: boolean, layer: HitLayer): void
   hurt(intensity: number, from: Vector3, shield: boolean): void
   persist(): void
 }
@@ -95,10 +103,13 @@ export class Controls {
   pulse = false
   recall = false
   order = false
-  select: '' | 'threat' | 'reticle' | 'objective' | 'priority' = ''
+  seat: Seat | 'toggle' | 'swap' | '' = ''
+  navigate = false
+  select: '' | 'threat' | 'reticle' | 'objective' | 'priority' | 'mission' = ''
   /** Actions are latched through any render frames that have no physics tick. */
   consume() {
-    this.evade = this.action = this.pulse = this.order = false
+    this.evade = this.action = this.pulse = this.order = this.navigate = false
+    this.seat = ''
     this.select = ''
   }
   clear() {
@@ -169,6 +180,8 @@ export class Craft {
   specialCd = 0
   overdrive = 0
   lastDamage = -100
+  lastThreat = -100
+  threatGen = -1
   lastShield = -100
   lastPlayerHit = -100
   lastAimedHit = -100
@@ -243,7 +256,8 @@ export class Craft {
       this.specialCd =
       this.overdrive =
         0
-    this.lastDamage = this.lastShield = this.lastPlayerHit = this.lastAimedHit = -100
+    this.threatGen = -1
+    this.lastThreat = this.lastDamage = this.lastShield = this.lastPlayerHit = this.lastAimedHit = -100
     this.shootIndex =
       this.collisionCd =
       this.decision =
@@ -284,6 +298,9 @@ export function droneOffset(out: Vector3, ship: Craft, index: number) {
 }
 
 export class Projectile {
+  readonly acceleration = new Vector3()
+  ballistic = false
+  brokenLock = false
   active = false
   team: Side = 0
   mode: Weapon = 'laser'
@@ -306,7 +323,7 @@ export class Projectile {
   friendlyFire = false
   player = false
   get guided() {
-    return this.guidance > 0
+    return this.ballistic ? this.tracking : this.guidance > 0
   }
 }
 
@@ -344,6 +361,8 @@ export class Ordnance {
     q.player = !!(owner?.type === 'craft' && owner.player)
     q.team = team
     q.mode = weapon
+    q.acceleration.set(0, 0, 0)
+    q.ballistic = q.brokenLock = false
     q.p.copy(p)
     q.prev.copy(p)
     q.v.copy(direction).multiplyScalar(speed)

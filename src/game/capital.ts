@@ -4,6 +4,12 @@ import { hullPlans, type Rib } from './hullPlans'
 import { Loft } from './loft'
 import type { Level, Side } from './data'
 
+/** External fire must first exhaust the directional field. Each intact emitter
+ * owns an equal share of the field's energy and of its next restart. */
+export const FIELD_RESET = 30
+
+const atlasEmitterHp = [0, 1710, 2370, 2240, 2490]
+
 export type HullType = 'atlas' | 'corvette' | 'dreadnought' | 'carrier' | 'citadel'
 export type System = 'shield' | 'battery' | 'defense' | 'hangar' | 'engine' | 'bridge' | 'core'
 export type SectionType =
@@ -14,7 +20,7 @@ export const systemNames: Record<System, string> = {
   battery: 'Heavy battery',
   defense: 'Flak turret',
   hangar: 'Hangar bay',
-  engine: 'Drive array',
+  engine: 'Engine',
   bridge: 'Bridge',
   core: 'Reactor core',
 }
@@ -33,6 +39,7 @@ export class Hardpoint {
   readonly local = new Vector3()
   readonly team: Side
   readonly name: string
+  readonly label: string
   hp: number
   timer = 0
   hacked = 0
@@ -40,6 +47,18 @@ export class Hardpoint {
   charge = 0
   bearing = 0
   muzzleFlash = 0
+  elevation = 0
+  /** Positive only during a flak solution on the player's current airframe. */
+  trackingPilot = 0
+  trackingGen = -1
+  salvo = 0
+  burst = 0
+  flakId = -1
+  flakGen = -1
+  number = 1
+  readonly ventral: boolean
+  readonly bank: 'Port' | 'Center' | 'Starboard'
+  destroyedAt = -100
   lastPlayerHit = -100
   readonly initialSeals: number
   seals: number
@@ -59,17 +78,32 @@ export class Hardpoint {
     this.seals = this.initialSeals =
       cap.kind === 'dreadnought' ? (system === 'shield' ? 2 : system === 'core' ? 3 : 0) : 0
     this.hp = maxHp
+    this.ventral = y < 0 && (system === 'defense' || system === 'battery')
+    this.bank = x < 0 ? 'Port' : x > 0 ? 'Starboard' : 'Center'
+    for (const other of cap.points) if (other.system === system) this.number++
     this.local.set(x, y, z)
-    this.timer = (system === 'battery' ? 12 : 2) + ((id * 13) % 11)
-    this.name = cap.station && system === 'shield' ? 'Shield pylon' : systemNames[system]
+    this.timer = system === 'battery' ? 6.8 + ((id * 7) % 42) * 0.17 : 0.55 + ((id * 13) % 11) * 0.16
+    this.name =
+      system === 'engine'
+        ? this.bank + ' engine'
+        : cap.station && system === 'shield'
+          ? 'Shield pylon'
+          : this.ventral
+            ? 'Ventral flak'
+            : systemNames[system]
+    const indexed =
+      system === 'defense' ||
+      (system === 'battery' && cap.kind !== 'corvette' && cap.kind !== 'atlas') ||
+      (system === 'shield' && cap.kind !== 'corvette')
+    this.label = this.name.toUpperCase() + (indexed ? ' ' + this.number : '')
   }
   get alive() {
     return this.hp > 0 && this.cap.active
   }
   get vulnerable() {
     if (!this.alive || this.cap.warded) return false
-    if (this.system === 'shield') return true
-    if (this.cap.shield > 0) return false
+    // The shell absorbs incoming shots at its surface. Once inside, hardware
+    // is independent of the live field, including the generators themselves.
     return this.system !== 'core' || this.cap.coreOpen
   }
   get protectedHP() {
@@ -133,12 +167,39 @@ export class Capital {
   readonly origin = new Vector3()
   readonly shieldSize = new Vector3()
   readonly impact = new Vector3(0, 1, 0)
+  // Point contacts that are not on a mount live in the hull's own space.
+  // A concentrated burst heats a patch of plating before it blackens.
+  readonly burns = Array.from({ length: 4 }, () => ({ at: new Vector3(), radius: 0, hot: 0 }))
+  private nextBurn = 0
+  private readonly contact = new Vector3()
+  scar(point: Vector3, damage: number) {
+    this.toLocal(point, this.contact)
+    const radius = clamp(4.6 + Math.sqrt(damage) * 3.1, 5, 79)
+    for (const b of this.burns) {
+      if (b.radius > 0 && b.at.distanceToSquared(this.contact) < (b.radius * 0.67) ** 2) {
+        b.at.lerp(this.contact, 0.16)
+        b.hot = 1
+        b.radius = Math.min(90, Math.max(b.radius, radius) + radius * 0.12)
+        return
+      }
+    }
+    const mark = this.burns[this.nextBurn]
+    this.nextBurn = (this.nextBurn + 1) % this.burns.length
+    mark.at.copy(this.contact)
+    mark.hot = 1
+    mark.radius = radius
+  }
   readonly bay = new Vector3()
   readonly bayLocal = new Vector3()
   readonly station: boolean
   readonly maxHull: number
   readonly maxShield: number
   readonly turnRate: number
+  readonly generators: number
+  readonly engines: number
+  recharge = 0
+  /** Local path time advances more slowly as engines are lost. */
+  cruise = 0
   readonly team: Side
   readonly label: string
   hull: number
@@ -206,14 +267,19 @@ export class Capital {
               : 28200
         : kind === 'corvette'
           ? level === 1
-            ? 20600
+            ? 23200
             : 16500
           : kind === 'carrier'
             ? 24300
             : this.station
               ? 32700
               : 54000
-    this.maxShield = this.shield
+    this.generators = this.live('shield')
+    this.engines = this.live('engine')
+    this.maxShield = this.shield =
+      kind === 'dreadnought'
+        ? this.generators * Math.round((1.29 * this.shield) / this.generators)
+        : this.shield
     this.bound = Math.max(this.shieldSize.x, this.shieldSize.z) + 65
     this.recompute()
   }
@@ -247,7 +313,7 @@ export class Capital {
     if (system === 'hangar' && this.bayLocal.lengthSq() === 0) this.bayLocal.copy(p.local)
   }
   private atlas() {
-    this.shieldSize.set(260, 245, 628)
+    this.shieldSize.set(397, 336, 768)
     this.shape('keel', 0, -16, 0, 174, 104, 964)
     this.shape('bow', 0, -2, -450, 112, 99, 124)
     for (const s of [-1, 1]) {
@@ -258,57 +324,70 @@ export class Capital {
     // A flight deck open at both ends. The blue mouth is a physical return gate.
     this.shape('deck', 0, 150, -246, 251, 31, 245)
     this.shape('tower', 0, 86, 164, 139, 141, 182)
-    this.add('shield', -124, 78, -31, 34, 2460, true)
-    this.add('shield', 124, 78, -31, 34, 2460, true)
+    this.add('shield', -124, 78, -31, 34, atlasEmitterHp[this.level], true)
+    this.add('shield', 124, 78, -31, 34, atlasEmitterHp[this.level], true)
     this.add('defense', -137, 82, 193, 26, 1510)
     this.add('defense', 137, 82, 193, 26, 1510)
-    this.add('battery', 0, 44, -464, 33, 3110)
-    this.add('hangar', 0, 93, -379, 43, 2960)
+    this.add('battery', 0, 44, -464, 33, 4380)
+    this.add('hangar', 0, 93, -379, 43, 7160)
     this.add('bridge', 0, 176, 183, 45, 2650)
-    this.add('engine', 0, 14, 494, 54, 2350)
+    this.add('engine', 0, 14, 494, 40, 1120)
+    for (const s of [-1, 1]) this.add('engine', s * 105, 9, 496, 34, 840)
+    this.add('defense', 0, -81, -120, 27, 1270)
     this.add('core', 0, 87, 9, 44, 25700)
   }
   private corvette() {
-    this.shieldSize.set(207, 211, 411)
-    this.add('shield', 0, 73, -92, 39, this.level === 1 ? 6610 : 5150, true)
-    this.add('battery', 0, 81, -255, 37, this.level === 1 ? 5310 : 4370, true)
+    this.shieldSize.set(328, 304, 552)
+    this.add('shield', 0, 73, -92, 39, this.level === 1 ? 7090 : 5150, true)
+    this.add('battery', 0, 81, -255, 37, this.level === 1 ? 6200 : 4370, true)
     this.add('defense', 81, 66, -217, 24, 1030)
     this.add('defense', -83, 90, 175, 26, 1030)
-    this.add('hangar', -134, 6, 191, 38, 1560)
-    this.add('engine', 0, -3, 301, 65, this.level === 1 ? 4290 : 2210, this.level === 1)
-    this.add('core', 0, 137, 95, 42, this.level === 1 ? 7400 : 6010)
+    this.add('defense', 0, -88, -236, 24, 1030)
+    // Sable is the blockade picket. Only Warden carries a fighter bay.
+    if (this.level !== 1) this.add('hangar', -134, 6, 191, 38, 1560)
+    this.add('engine', 0, -3, 301, 39, this.level === 1 ? 2360 : 1310, this.level === 1)
+    for (const s of [-1, 1])
+      this.add('engine', s * 94, -3, 303, 29, this.level === 1 ? 1590 : 930, this.level === 1)
+    this.add('core', 0, 137, 95, 42, this.level === 1 ? 8200 : 6010)
   }
   private carrier() {
-    this.shieldSize.set(627, 438, 1175)
+    this.shieldSize.set(768, 608, 1350)
     for (const s of [-1, 1]) {
-      this.add('shield', s * 219, s === 1 ? 163 : 223, s === 1 ? -708 : 503, 65, 5190, true)
+      this.add('shield', s * 219, s === 1 ? 163 : 223, s === 1 ? -708 : 503, 65, 4250, true)
       this.add('defense', s * 238, 166, s === 1 ? -291 : -655, 41, 1230)
       this.add('battery', s * 397, 121, 202, 51, 2130)
     }
-    this.add('hangar', 0, 16, -245, 98, 5070, true)
-    this.add('engine', 0, 11, 862, 113, 2560)
-    this.add('bridge', 268, 304, 229, 60, 3280, true)
-    this.add('core', 0, 226, 420, 91, 7020)
+    this.add('hangar', 0, 16, -245, 98, 3840, true)
+    this.add('engine', 0, 11, 862, 90, 1610)
+    for (const s of [-1, 1]) {
+      this.add('engine', s * 222, 19, 836, 70, 1240)
+      this.add('defense', s * 265, -158, s === 1 ? 401 : -198, 41, 1340)
+    }
+    this.add('bridge', 268, 304, 229, 60, 2770, true)
+    this.add('core', 0, 226, 420, 91, 5780)
   }
   private dreadnought() {
-    this.shieldSize.set(2170, 980, 4410)
-    for (const s of [-1, 1]) this.add('engine', s * 672, 0, 3505, 181, 3100, true)
+    const refit = this.level === 4
+    this.shieldSize.set(2400, 1120, 4690)
+    for (const s of [-1, 1]) this.add('engine', s * 672, 0, 3505, 181, refit ? 4590 : 3100, true)
     const hp = this.level === 1 ? 7560 : 7780
     this.add('shield', 0, 159, -2450, 105, hp, true)
     this.add('shield', -627, 229, 34, 105, hp, true)
     this.add('shield', 903, 276, 2036, 105, hp, true)
-    this.add('defense', 356, 151, -1650, 62, 1780, true)
-    this.add('defense', -487, 175, -415, 62, 1780, true)
-    this.add('defense', -1006, 278, 1770, 62, 1780, true)
-    this.add('defense', 851, 250, 2786, 62, 1780, true)
-    this.add('battery', 0, 169, -1634, 92, 3220, true)
-    this.add('battery', 707, 242, 752, 92, 3220, true)
+    this.add('defense', 356, 151, -1650, 62, refit ? 2110 : 1780, true)
+    this.add('defense', -487, 175, -415, 62, refit ? 2110 : 1780, true)
+    this.add('defense', -1006, 278, 1770, 62, refit ? 2110 : 1780, true)
+    this.add('defense', 851, 250, 2786, 62, refit ? 2110 : 1780, true)
+    this.add('defense', -284, -154, -1368, 63, 1540)
+    this.add('defense', 563, -240, 1692, 63, 1540)
+    this.add('battery', 0, 169, -1634, 92, refit ? 3910 : 3220, true)
+    this.add('battery', 707, 242, 752, 92, refit ? 3910 : 3220, true)
     this.add('hangar', -1680, -20, 1955, 116, 2490)
     this.add('bridge', 0, 636, 1933, 111, 2870)
-    this.add('core', 0, 211, 220, 136, 7810)
+    this.add('core', 0, 211, 220, 136, refit ? 11400 : 7810)
   }
   private citadel() {
-    this.shieldSize.set(1990, 827, 1990)
+    this.shieldSize.set(2210, 937, 2210)
     // Two concentric habitable rings. Axial gaps leave a real fly-through trench.
     for (let i = 0; i < 2; i++) {
       const count = i ? 24 : 36
@@ -340,6 +419,7 @@ export class Capital {
       this.shape('arm', s * 941, 1, 0, 1480, 208, 305)
       this.shape('arm', s * 1599, -44, 0, 294, 205, 572)
       this.add('hangar', s * 1642, 59, 296, 79, 2610)
+      this.add('defense', s * 1204, -137, 0, 56, 1790)
       this.add('battery', s * 1086, 162, 0, 78, 3950, true)
       for (const t of [-1, 1]) {
         const x = s * 1131,
@@ -349,8 +429,8 @@ export class Capital {
         this.shape('spar', s * 881, 4, t * 881, 111, 84, 685, Math.atan2(s, t))
         this.shape('fin', s * 196, 260, t * 429, 103, 146, 203)
         this.shape('tower', x, 37, z, 178, 318, 176)
-        this.add('shield', x, 224, z, 84, 6840, true)
-        this.add('defense', s * 627, 171, t * 627, 55, 3080, true)
+        this.add('shield', x, 224, z, 84, 5430, true)
+        this.add('defense', s * 627, 171, t * 627, 55, 2610, true)
       }
     }
     this.add('core', 0, 37, 0, 82, 9820)
@@ -369,8 +449,53 @@ export class Capital {
     for (const p of this.points) if (p.required && p.hp > 0) n++
     return n
   }
-  get mobile() {
-    return this.station || this.live('engine') > 0
+  /** Only the inner-ring batteries feed the citadel pulse grid. */
+  get grid() {
+    let live = 0
+    for (const p of this.points) if (p.hp > 0 && p.system === 'defense' && !p.ventral) live++
+    return live
+  }
+  get thrust() {
+    if (this.station) return 0
+    const active = this.live('engine')
+    // Dead ships coast. Taking out an individual engine is immediately useful.
+    return active ? active / this.engines : 0.032
+  }
+  get spin() {
+    return this.station ? this.turnRate : (this.turnRate * this.live('engine')) / this.engines
+  }
+  get capacity() {
+    return (this.maxShield / this.generators) * this.live('shield')
+  }
+  /** Relative to the same oriented ellipsoid used by shieldCast and the GPU. */
+  fieldRadiusSq(p: Vector3) {
+    const x = p.x - this.p.x,
+      z = p.z - this.p.z
+    return (
+      ((this.c * x - this.s * z) / this.shieldSize.x) ** 2 +
+      ((p.y - this.p.y) / this.shieldSize.y) ** 2 +
+      ((this.s * x + this.c * z) / this.shieldSize.z) ** 2
+    )
+  }
+  inside(p: Vector3) {
+    return this.fieldRadiusSq(p) < 1
+  }
+  /** A destroyed generator takes its own share of the remaining energy.
+   * The others keep exactly the fraction of charge they had before the hit. */
+  loseEmitter() {
+    const n = this.live('shield')
+    this.shield = (this.shield * n) / (n + 1)
+    if (!n) this.recharge = 0
+  }
+  /** Do not reset the countdown when the hull is hit during a brownout. */
+  restart(dt: number) {
+    if (this.recharge <= 0 || !this.active) return false
+    this.recharge -= dt
+    if (this.recharge > 1e-8) return false
+    this.recharge = 0
+    this.shield = this.capacity
+    this.shieldFlash = 1
+    return this.shield > 0
   }
   get broadside() {
     if (!this.station && this.kind !== 'corvette' && !this.live('bridge')) return Infinity
@@ -382,7 +507,7 @@ export class Capital {
   recompute() {
     this.c = Math.cos(this.yaw)
     this.s = Math.sin(this.yaw)
-    const omega = this.mobile ? this.turnRate : 0
+    const omega = this.spin
     for (const p of this.points) {
       this.toWorld(p.local, p.p)
       p.v.copy(this.v)

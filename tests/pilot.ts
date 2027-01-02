@@ -17,12 +17,14 @@ export class Pilot {
   private entrance = 0
   private side = 0
   private hunting = false
+  private flak: Hardpoint | null = null
   private local = new Vector3()
   private aim = new Vector3()
   private dir = new Vector3()
   constructor(
     readonly kind: ShipClass,
     readonly bonus = false,
+    readonly wingOnly = false,
   ) {}
 
   relaunch(b: Battle): ShipClass {
@@ -37,6 +39,7 @@ export class Pilot {
     if (p.ttl < 0.04) {
       this.escape = this.entrance = this.side = this.nextSearch = 0
       this.hunting = false
+      this.flak = null
     }
     if (this.bonus && !b.bonus) {
       if (b.level <= 2) {
@@ -54,15 +57,18 @@ export class Pilot {
     const warden = this.bonus && b.level === 4 && b.caps[2].active
     // Light craft can win by keeping the attack wings alive and earning
     // allied salvos. Do not sit there trying to drill a hole in heavy plate.
-    const light = p.kind === 'interceptor' && !warden
-    if (p.kind === 'strike' && !warden) {
-      if (b.flight.tailing && !this.hunting && b.time > this.nextSearch) {
+    const light = (p.kind === 'interceptor' || this.wingOnly) && !warden
+    if (p.kind === 'strike' && !warden && !light) {
+      // As a multi-role fighter, answer an ace challenge before turning
+      // back to the next mount. Keep intercepts within the combat area.
+      const elite = b.level >= 2 && b.cover.strength > 0 && !b.enemy.coreOpen
+      if ((b.flight.tailing || elite) && !this.hunting && b.time > this.nextSearch) {
         this.hunting = true
-        this.nextSearch = b.time + 9
-        i.select = 'threat'
+        this.nextSearch = b.time + (elite ? 19 : 9)
+        i.select = elite ? 'priority' : 'threat'
       } else if (this.hunting && (b.time > this.nextSearch || p.target?.type !== 'craft')) {
         this.hunting = false
-        this.nextSearch = b.time + 14
+        this.nextSearch = b.time + (b.level >= 2 ? 8 : 14)
       }
     }
     if (light || this.hunting) {
@@ -88,6 +94,37 @@ export class Pilot {
       }
     }
     const cap = warden ? b.caps[2] : b.enemy
+    // A bomber can clear its lane instead of eating all three shots on
+    // every pass. The pilot has the H key and visible turret warnings only.
+    if (p.kind === 'bomber') {
+      if (
+        this.flak &&
+        (!this.flak.vulnerable ||
+          this.flak.p.distanceToSquared(p.p) > 1680 ** 2 ||
+          !visible(p.p, this.flak, b.caps))
+      )
+        this.flak = null
+      if (
+        !this.flak &&
+        b.ai.flakOnPilot &&
+        !(p.target?.type === 'system' && p.lock > 0.45 && p.target.hp < 1400)
+      ) {
+        let nearest = 1500 ** 2
+        for (const mount of cap.points) {
+          if (mount.trackingPilot <= 0 || mount.trackingGen !== p.gen || !mount.vulnerable) continue
+          const d = p.p.distanceToSquared(mount.p)
+          if (d < nearest && visible(p.p, mount, b.caps)) {
+            this.flak = mount
+            nearest = d
+          }
+        }
+        if (this.flak && p.target !== this.flak) i.select = 'objective'
+      }
+      if (this.flak) {
+        this.assault(b, this.flak)
+        return
+      }
+    }
     const selected = p.target?.type === 'system' && p.target.cap === cap ? p.target : null
     const t =
       selected?.vulnerable && !selected.sealed && (selected.required || selected.system === 'core')
@@ -103,7 +140,11 @@ export class Pilot {
     const d = p.p.distanceTo(t.p)
     if (b.ai.order === 'auto' && p.target === t && p.ttl > 1) i.order = true
     // When the two carrier wings get through, commit four defenders.
-    if (b.level === 2 && b.ai.order === 'focus' && b.atlas.shield < b.atlas.maxShield * 0.39) i.order = true
+    if (
+      b.ai.order === 'focus' &&
+      (b.atlas.shield < b.atlas.maxShield * (b.level === 2 ? 0.39 : 0.22) || b.atlas.live('shield') < 2)
+    )
+      i.order = true
     const blocked = !visible(p.p, t, b.caps)
     const flank = p.target === t && f.approach.active
     if (flank) this.aim.copy(f.approach.point)
@@ -122,11 +163,12 @@ export class Pilot {
     i.boost = dot > 0.89 && this.escape < b.time && (flank ? this.aim.distanceTo(p.p) > 970 : d > 1300)
     if (p.target !== t && dot > 0.997 && b.tickCount % 12 === 0) i.select = 'reticle'
     i.fire = !turning && !blocked && dot > 0.996 && d < gunRange(p.kind)
-    i.secondary = !turning && p.target === t && p.lock >= 1 && dot > 0.985 && d < lockRange(p.kind)
+    const release = p.kind !== 'bomber' || (f.bombs.hit.part === t && !f.bombs.hit.field)
+    i.secondary = release && !turning && p.target === t && p.lock >= 1 && dot > 0.985 && d < lockRange(p.kind)
     i.action =
       p.kind === 'gunship'
         ? p.shield < p.maxShield * 0.79 || b.combat.support().critical > 0
-        : i.fire && (p.kind === 'bomber' ? d < 691 : d < 1150 && p.lock === 1)
+        : i.fire && (p.kind === 'bomber' ? i.secondary && d < 823 : d < 1150 && p.lock === 1)
     i.pulse = p.kind === 'gunship' && i.fire && p.ammo < 4
     if (p.kind === 'gunship' && d < 1250 && !turning) i.roll = Math.sin(b.time * 0.51)
   }

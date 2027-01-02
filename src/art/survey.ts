@@ -86,6 +86,7 @@ export class Survey {
           : ship.kind === 'corvette' || ship.kind === 'dreadnought'
             ? Math.PI / 2
             : 0
+      if (p.ventral) m.rotation.z = Math.PI
       if (p.system === 'battery') m.rotation.y = Math.PI * 0.05
       this.scene.add(m)
     }
@@ -130,7 +131,7 @@ export class Survey {
       this.pitch = 0.09
     } else {
       this.yaw = p.local.x < 0 ? -2.26 : 2.26
-      this.pitch = c.station && p.system === 'core' ? 1.29 : 0.77
+      this.pitch = p.ventral ? -0.91 : c.station && p.system === 'core' ? 1.29 : 0.77
     }
     this.zoom = clamp(c.bound / (p.radius * 8), 2.1, 6.5)
   }

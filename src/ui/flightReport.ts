@@ -28,12 +28,12 @@ export function flightReport(profile: Profile, b: Battle) {
     ['Talon kills', b.cover.downed],
     ['Fleet salvos', b.cover.volleys],
     ['Seals broken', r.seals],
-    ['Missiles shaken', r.shaken],
+    ['Missiles evaded', r.shaken + r.outflown],
     ['Intercepts', b.combat.interceptions],
     ['Shield breaks', r.breaks],
   ]
   return `<section class="page screen recorder-page" aria-label="Flight recorder">
-   ${mast('Flight recorder', profile, `<span class="micro outcome-label">${b.won ? 'Sector clear' : 'Atlas lost'} &nbsp; / &nbsp; ${clock(b.time)}</span>`)}
+   ${mast('Flight recorder', profile, `<span class="micro outcome-label">${b.won ? 'Sector clear' : b.withdrawn ? 'Strike wing lost' : 'Atlas lost'} &nbsp; / &nbsp; ${clock(b.time)}</span>`)}
    <div class="record-scroll">
      <div class="record-head">
        <h1>${number(b.level)} &nbsp; ${stage.name}</h1>
@@ -51,9 +51,10 @@ export function flightReport(profile: Profile, b: Battle) {
        <input type="range" min="0" value="${r.count - 1}" max="${r.count - 1}" step="1" aria-label="Inspect flight time" id="replay">
      </section>
      <div class="record-charts">
-       <section>${barTitle('Damage taken · full mission')}<ul>${chart(r.hits, incoming, paint)}</ul></section>
+       <section>${barTitle('Damage taken · full mission')}<ul>${chart(r.hits, incoming, paint)}</ul>
+       <p>Missiles &nbsp; / &nbsp; Shaken ${r.shaken} &nbsp; · &nbsp; Flown clear ${r.outflown} &nbsp; · &nbsp; Reflected ${r.reflected}</p></section>
        <section>${barTitle('Subsystem damage · full mission')}<ul>${chart(r.siege, sorties, ship)}</ul>
-       <p>Includes generator and core hits. Excludes direct hull damage.</p></section>
+       <p>Other hits &nbsp; / &nbsp; Shields ${hullValue(r.energy[0] + r.energy[1] + r.energy[2])} &nbsp; · &nbsp; Bare hull ${hullValue(r.plating[0] + r.plating[1] + r.plating[2])}</p></section>
      </div>
      <dl class="record-numbers">${totals.map(([caption, value]) => `<div><dt class="micro">${caption}</dt><dd>${value}</dd></div>`).join('')}</dl>
    </div>

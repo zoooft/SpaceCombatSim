@@ -3,6 +3,7 @@ import type { BattleView } from '../art/battleview'
 import type { Mixer } from '../sound/mixer'
 import type { PilotInput } from '../input'
 import { clamp, missions } from '../game/data'
+import type { HitLayer } from '../game/actors'
 import type { Battle } from '../game/battle'
 import { recallTime } from '../game/flight'
 import { Scope, bright, body, cool, dark, font, hot, line, md, mint, red, sm, steel, white } from './scope'
@@ -20,15 +21,22 @@ const radio = body(16),
 const area = '#030b18cc'
 const message = '#c9def2'
 type Tone = 'danger' | 'normal' | 'reward'
-type Flash = { msg: string; tone: Tone; life: number }
+type Flash = { msg: string; tone: Tone; life: number; text: string; width: number }
 const direction = new Vector3()
 
 /** One transparent, full-resolution vector layer. Frame-independent timers
  * keep hit confirmation and warnings in sync with the physics timeline. */
 export class HUD extends Scope {
-  private notices: Flash[] = Array.from({ length: 3 }, () => ({ msg: '', tone: 'normal', life: 0 }))
+  private notices: Flash[] = Array.from({ length: 3 }, () => ({
+    msg: '',
+    tone: 'normal',
+    life: 0,
+    text: '',
+    width: 0,
+  }))
   private salvo = 0
   private striking = 0
+  private contact: HitLayer = 'craft'
   private hit = 0
   private kill = 0
   private injury = 0
@@ -37,6 +45,7 @@ export class HUD extends Scope {
   private critical = 0
   private clock = 0
   private lastHelp = 0
+  private lastContext = -1
   private lastLine = ''
   private lineWidth = 0
   private help = ''
@@ -64,11 +73,15 @@ export class HUD extends Scope {
     this.notices.unshift(last)
     last.life = tone === 'reward' ? 3.39 : 2.69
     last.msg = msg
+    last.text = msg.toUpperCase()
+    this.c.font = toast
+    last.width = this.c.measureText(last.text).width
     last.tone = tone
   }
-  confirm(kill: boolean, amount: number, system: boolean) {
-    if (system) {
-      if (this.striking <= 0) this.salvo = 0
+  confirm(kill: boolean, amount: number, layer: HitLayer) {
+    if (layer !== 'craft') {
+      if (this.striking <= 0 || this.contact !== layer) this.salvo = 0
+      this.contact = layer
       this.salvo += amount
       this.striking = 0.56
     }
@@ -105,15 +118,22 @@ export class HUD extends Scope {
       tactical(this, b, input.plot, pad)
       return
     }
+    if (b.flight.crossing > 0 && !b.settings.reducedMotion) this.crossing(b)
     this.edges(b)
-    if (view.chase.nose && !input.rear) navigation(this, b)
-    this.sight.draw(this, view, input, this.clock, this.hit, this.kill)
+    if (view.chase.nose && !input.rear && !b.gunner.active) navigation(this, b)
+    let noticeCount = 0
+    for (const n of this.notices) if (n.life > 0) noticeCount++
+    const end = noticeCount ? this.noticeTop(b) + (this.touch ? 0 : 28 * (noticeCount - 1)) : 0
+    this.sight.draw(this, view, input, this.clock, this.hit, this.kill, end)
     if (!input.rear && this.striking > 0 && b.player.overheat <= 0 && b.flight.terrainETA > 1.87) {
       const amount = this.salvo
       const label = amount < 0.1 ? '< 0.1' : amount < 10 ? amount.toFixed(1) : String(Math.round(amount))
       const sy = this.sight.sy + 50
       this.c.globalAlpha = clamp(this.striking * 5)
-      this.text(label + ' DMG', this.sight.sx, sy, sm, amount < 1 ? hot : bright, 'center', true)
+      const target = this.contact === 'shield' ? 'FIELD' : this.contact === 'hull' ? 'HULL' : 'SYS'
+      const color =
+        this.contact === 'shield' ? cool : amount < 1 ? hot : this.contact === 'hull' ? mint : bright
+      this.text(target + '  −' + label, this.sight.sx, sy, sm, color, 'center', true)
       this.c.globalAlpha = 1
     }
     objectives(this, b, pad)
@@ -123,6 +143,35 @@ export class HUD extends Scope {
     this.warnings(b, pad)
     this.tips(b, input)
     this.radio(audio, b)
+  }
+  /** A short sequence of hexagonal light bands at the field boundary.
+   * Keep the sight picture clear. The shell itself is rendered in 3D. */
+  private crossing(b: Battle) {
+    const k = b.flight.crossing,
+      entering = !!b.flight.field
+    const t = 1 - k
+    const c = this.c
+    c.save()
+    c.globalAlpha = k * k * (entering ? 0.45 : 0.23)
+    this.rect(0, 0, this.w, this.h, this.fieldSweep)
+    c.translate(this.cx, this.cy)
+    c.scale(this.cx / this.cy, 1)
+    c.rotate(Math.PI / 6)
+    c.strokeStyle = entering ? '#98fcff' : '#78acd8'
+    const radius = this.cy * (0.45 + 1.22 * Math.sqrt(t))
+    for (let i = 0; i < 4; i++) {
+      const r = radius - i * 26
+      if (r < 96) continue
+      c.beginPath()
+      for (let j = 0; j <= 6; j++) {
+        const a = (j * Math.PI) / 3
+        c.lineTo(r * Math.cos(a), r * Math.sin(a))
+      }
+      c.globalAlpha = k * k * (0.38 - i * 0.084)
+      c.lineWidth = i ? 1.4 : 3.5
+      c.stroke()
+    }
+    c.restore()
   }
   private edges(b: Battle) {
     const k = this.injury,
@@ -135,9 +184,8 @@ export class HUD extends Scope {
       c.globalAlpha = 1
     }
     if (k > 0.01) {
-      const p = b.player
       direction.copy(this.lastHurt)
-      const a = Math.atan2(-direction.dot(p.up), direction.dot(p.right))
+      const a = Math.atan2(-direction.dot(b.flight.sightUp), direction.dot(b.flight.sightRight))
       const x = this.cx + Math.cos(a) * 119,
         y = this.cy + Math.sin(a) * 119
       this.c.globalAlpha = k
@@ -162,7 +210,8 @@ export class HUD extends Scope {
       const color = danger ? (this.clock % 0.304 < 0.22 ? red : '#ffa984') : hot
       const x = this.sight.sx,
         y = this.sight.sy + 67
-      const msg = (danger ? 'PULL UP' : 'HULL AHEAD') + '   ' + etaHit.toFixed(1) + 's'
+      const msg =
+        (b.gunner.active ? 'DIVERT' : danger ? 'PULL UP' : 'HULL AHEAD') + '   ' + etaHit.toFixed(1) + 's'
       this.slant(x - 84, y - 13, 168, 26, dark, 7)
       this.text(msg, x, y, md, color, 'center')
       for (let sign = -1; sign < 2; sign += 2) {
@@ -204,6 +253,10 @@ export class HUD extends Scope {
     } else if (b.encounter.charging && b.encounter.lanceTime < 4.5) {
       title = 'LANCE CHARGING'
       detail = 'DISABLE THE BRIDGE'
+    } else if (b.ai.flakOnPilot > 0 && !b.flight.nearBay) {
+      title = 'TRACKING FLAK'
+      detail = this.touch ? 'CYCLE SYSTEMS' : (pad ? '←' : 'H') + '   TARGET TURRET'
+      hue = hot
     } else if (this.critical > 0.36 && this.clock % 5 < 1.98) {
       title = 'HULL CRITICAL'
       detail = this.touch ? 'HOLD DOCK' : pad ? 'HOLD ↓ TO RETURN' : 'HOLD G TO RETURN'
@@ -222,9 +275,9 @@ export class HUD extends Scope {
     const threat = title === 'ENEMY LOCK' || (f.incoming > 0 && title.endsWith('INBOUND'))
     if (threat) {
       direction.subVectors(f.threatPos, p.p).normalize()
-      const right = direction.dot(p.right),
-        up = direction.dot(p.up),
-        forward = direction.dot(p.dir)
+      const right = direction.dot(b.flight.sightRight),
+        up = direction.dot(b.flight.sightUp),
+        forward = direction.dot(b.flight.sightDir)
       const a =
         right * right + up * up < 0.007 ? Math.PI * (forward < 0 ? 0.5 : -0.5) : Math.atan2(-up, right)
       const x = this.sight.sx,
@@ -263,21 +316,27 @@ export class HUD extends Scope {
     }
   }
 
-  private messages(b: Battle) {
-    let y = this.narrow
+  private noticeTop(b: Battle) {
+    return this.narrow
       ? this.h * 0.248
       : this.touch
         ? this.h * 0.283
         : b.encounter.charging || b.encounter.linked || Number.isFinite(b.encounter.siegeTime)
           ? 154
           : 137
+  }
+  private messages(b: Battle) {
+    let y = this.noticeTop(b)
     let i = 0
     for (const n of this.notices) {
       if (n.life <= 0) continue
       if (i++ > 0 && this.touch) break
-      const hue = n.tone === 'reward' ? hot : n.tone === 'danger' ? red : bright
-      this.c.globalAlpha = clamp(n.life * 2)
-      this.text(n.msg.toUpperCase(), this.edge + 14, y, toast, hue, 'left', true, this.w * 0.35)
+      const hue = n.tone === 'reward' ? mint : n.tone === 'danger' ? '#ff8975' : bright
+      this.c.globalAlpha = clamp(n.life * 2) * (i === 1 ? 1 : 0.83)
+      const span = Math.min(n.width, this.w * (this.narrow ? 0.68 : 0.35))
+      this.slant(this.edge, y - 13, span + 29, 25, '#020a18b8', 8)
+      this.rect(this.edge, y - 10, 3, 19, hue)
+      this.text(n.text, this.edge + 13, y, toast, hue, 'left', true, span)
       y += 28
     }
     this.c.globalAlpha = 1
@@ -296,7 +355,13 @@ export class HUD extends Scope {
   private tips(b: Battle, input: PilotInput) {
     if (this.touch || !b.settings.hints) return
     const small = this.w < 1260
-    if (this.clock - this.lastHelp > 0.25 || !this.help) {
+    const context =
+      (b.flight.field?.index ?? 0) +
+      Number(b.player.lock === 1) * 4 +
+      Number(b.gunner.active) * 8 +
+      Number(b.flight.bombs.hit.field) * 16
+    if (this.clock - this.lastHelp > 0.25 || !this.help || context !== this.lastContext) {
+      this.lastContext = context
       this.lastHelp = this.clock
       this.help = flightHint(b, input.guide === 'controller', input.steering)
     }

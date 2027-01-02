@@ -219,7 +219,16 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
   await frame('result-' + level)
   assert.ok(end.telemetry.systems[1] > 0, 'AI pilots contributed')
   assert.ok(end.telemetry.incoming.some((value) => value > 0))
-  if (level === 1 || level === 4) assert.equal(end.telemetry.seals, level === 1 ? 6 : 9)
+  if (level === 1) {
+    assert.equal(
+      end.telemetry.seals +
+        end.capitals[1].systems.reduce((total, p) => total + (p.kind === 'shield' ? p.seals : 0), 0),
+      6,
+    )
+    assert.equal(end.team[1].bays, 0)
+  }
+  if (level === 4) assert.equal(end.telemetry.seals, 9)
+  assert.ok(end.fleet.fired.every((n) => n > 0))
   await press('recorder')
   await wait('recorder')
   const instant = page.locator('#instant')
@@ -271,7 +280,13 @@ async function campaignRun(ctx) {
   await frame('title')
   await press('controls')
   await frame('controls')
-  for (const id of ['controller', 'touch', 'keyboard']) await press('guide', id)
+  for (const id of ['controller', 'touch', 'tactics', 'keyboard']) {
+    await press('guide', id)
+    if (id === 'tactics') {
+      assert.equal(await page.locator('.training-plate').count(), 3)
+      await frame('tactics')
+    }
+  }
   await press('settings')
   await frame('settings')
   await press('back')
@@ -294,7 +309,15 @@ async function campaignRun(ctx) {
   await frame('all-cleared')
   const end = await snap()
   assert.equal(end.audio.status, 'ready')
-  assert.deepEqual(end.audio.clips.sort(), ['armory', 'control', 'detonations', 'impact', 'wing'])
+  assert.deepEqual(end.audio.clips.sort(), [
+    'armory',
+    'assault',
+    'comms',
+    'control',
+    'detonations',
+    'impact',
+    'wing',
+  ])
   assert.ok(end.audio.total >= 10)
   assert.equal(end.save.cleared, true)
   assert.deepEqual(end.save.ribbons, [1, 2, 3, 4])

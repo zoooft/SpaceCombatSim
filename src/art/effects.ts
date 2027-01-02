@@ -21,7 +21,8 @@ const PULSE = 0,
   BEAM = 3,
   ARC = 4,
   FLASH = 5,
-  WARP = 6
+  WARP = 6,
+  SHARD = 7
 class Particle {
   readonly origin = new Vector3()
   readonly velocity = new Vector3()
@@ -108,6 +109,26 @@ export class Effects {
       )
     }
   }
+  // Hot fragments tumble away from a collapsing mount. Emit them through
+  // the existing optical batch so a chain reaction adds no draw calls.
+  private spall(origin: Vector3, size: number, core: boolean) {
+    const count = core ? 29 : this.lite ? 6 : 15
+    for (let i = 0; i < count; i++) {
+      const x = rng() * 2 * Math.PI,
+        y = rng() * 2 - 1,
+        w = Math.sqrt(Math.max(0, 1 - y * y))
+      scratch.set(w * Math.cos(x), y, w * Math.sin(x)).multiplyScalar(size * (0.46 + rng() * 1.45))
+      this.particle(
+        SHARD,
+        origin,
+        (0.78 + rng() * 1.65) * (core ? 1.42 : 1),
+        clamp(size * 0.023, 0.83, 16),
+        i % 4 ? EMBERS : ICE,
+        1.35,
+        scratch,
+      )
+    }
+  }
   private smoke(origin: Vector3, size: number, speed: number, life: number, power: number, flame: number) {
     scratch.set(rng() - 0.5, rng() - 0.32, rng() - 0.5).multiplyScalar(speed)
     const p = this.particle(CLOUD, origin, life, size, FIRE, power, scratch)
@@ -137,6 +158,28 @@ export class Effects {
           EMBERS,
           1.04,
         )
+        if (heavy) {
+          if (core || distance < r * 30 + 921) this.spall(p, r, core)
+          if (!this.lite || core) {
+            const delay = Math.min(0.17 * scale, 0.28)
+            for (let n = 0; n < (core ? 6 : 3); n++) {
+              const a = n * 2.39996 + rng() * 0.64
+              scratch
+                .set(Math.cos(a) * 0.68, rng() * 1.4 - 0.48, Math.sin(a) * 0.68)
+                .multiplyScalar(r)
+                .add(p)
+              const flash = this.particle(
+                FLASH,
+                scratch,
+                0.47 * scale,
+                r * (0.31 + rng() * 0.53),
+                n % 3 ? EMBERS : 0xfff8d8,
+                1.42,
+              )
+              if (flash) flash.age = -delay * (0.47 + n * 0.44)
+            }
+          }
+        }
         if (heavy) this.spray(p, 24, r * 1.64, 1.32 * scale, Math.max(0.88, r * 0.014), 0xffeaab, 1.1)
         const amount = flak ? 1 : core ? 14 : heavy ? 7 : 3
         for (let i = 0; i < amount; i++) {
@@ -149,11 +192,15 @@ export class Effects {
             flak ? 0.85 : i === 0 ? 1.68 : 1.05 + rng() * 0.3,
           )
         }
-        if (heavy || distance < 133)
+        const reach = heavy ? 730 + r * 5 : flak ? 154 : 145 + r * 4.2
+        if (core || distance < reach) {
+          const near = clamp(1 - distance / reach)
           this.shake = Math.max(
             this.shake,
-            core ? 1.37 : (heavy ? 0.86 : 0.39) * clamp(780 / (distance + 96)),
+            core ? 1.44 : Math.sqrt(near) * (heavy ? 1.04 : flak ? 0.32 : 0.56),
           )
+          if (!flak && near > 0.34) this.glare = Math.max(this.glare, (heavy ? 0.105 : 0.045) * near)
+        }
         break
       }
       case 'jump':
@@ -185,7 +232,14 @@ export class Effects {
           this.particle(BEAM, p, r > 5 ? 0.91 : 0.24, r, hue, 1.2, target)
           this.particle(FLASH, target, 0.51, r * 9, hue, 1.4)
           this.spray(target, 17, r * 12, 0.968, r * 0.23, EMBERS, 0.96)
-          if (r > 5 && distance < 1100) this.shake = Math.max(this.shake, 0.42)
+          if (r > 5 && listener) {
+            const ray = scratch.subVectors(target, p)
+            const frac = clamp(end.subVectors(listener, p).dot(ray) / Math.max(1, ray.lengthSq()))
+            const miss = end.copy(p).addScaledVector(ray, frac).distanceTo(listener)
+            const close = clamp(1 - miss / (243 + r * 22))
+            this.shake = Math.max(this.shake, 0.85 * close, distance < 1100 ? 0.37 : 0)
+            this.glare = Math.max(this.glare, close * 0.096)
+          }
         }
         break
       case 'repair':
@@ -195,7 +249,9 @@ export class Effects {
         break
       case 'boost':
         this.spray(p, 12, 44, 0.38, 0.31, ICE, 0.56)
-        this.shake = Math.max(0.18, this.shake)
+        // Talon pilots also flare their drives on entry. A distant launch
+        // must not kick the local pilot's camera.
+        this.shake = Math.max(0.18 * clamp(1 - distance / 130), this.shake)
         break
       case 'flare':
         this.spray(p, 27, 89, 1.38, 0.95, 0xffefaa, 1.36, true)
@@ -227,19 +283,33 @@ export class Effects {
     for (const cap of battle.caps) {
       if (!cap.active || cap.jump) continue
       for (const p of cap.points) {
-        if (p.ratio > 0.38) continue
-        if (p.hp > 0 && rng() > 0.5) continue
-        a.copy(p.p)
-        const size = p.radius
-        a.y += size * 0.11
+        if (p.ratio >= 0.67) continue
+        const damage = 1 - p.ratio
+        const fresh = !p.alive && battle.time - p.destroyedAt < 2.24
+        if (p.alive && rng() > damage * 0.93) continue
+        const size = p.radius * (0.31 + damage * 0.78)
+        // Gas is ejected from broken plumbing along the surface normal,
+        // including the aft drive banks and the underside of the ship.
+        const drive = p.system === 'engine'
+        const side = p.ventral ? -1 : 1
+        if (drive) b.set(cap.s, 0, cap.c)
+        else if (p.system === 'hangar' && cap.kind === 'dreadnought') b.set(-cap.c, 0, cap.s)
+        else b.set(0, side, 0)
+        a.copy(p.p).addScaledVector(b, p.radius * (p.hp > 0 ? 0.46 : 0.15))
         a.x += size * (rng() - 0.5) * 0.52
         a.z += size * (rng() - 0.5) * 0.44
-        const q = this.particle(CLOUD, a, 1.16 + rng() * 0.8, size * 1.07, FIRE, 0.54)
+        const q = this.particle(CLOUD, a, 1.08 + rng() * 0.86, size, FIRE, 0.29 + 0.31 * damage)
         if (q) {
-          q.velocity.set(rng() - 0.45, rng() * 0.7 + 0.6, 0.31 + rng() * 0.34).multiplyScalar(size * 0.93)
-          q.fire = rng() * 0.51 + 0.12
+          q.velocity
+            .set(rng() - 0.5, rng() - 0.5, rng() - 0.5)
+            .addScaledVector(b, 0.63 + rng() * 0.52)
+            .multiplyScalar(size * (fresh ? 1.36 : 0.86))
+            .add(p.v)
+          q.fire = fresh ? 1.12 + rng() * 0.26 : rng() * 0.65 + 0.09
         }
-        if (rng() > 0.64) this.spray(a, 6, size * 1.21, 0.76, 0.72, EMBERS, 0.86)
+        if (fresh || rng() < damage * 0.36)
+          this.spray(a, fresh ? 8 : 4, size * 1.32, 0.71, 0.72, EMBERS, 0.95)
+        if (!this.lite && fresh && rng() < 0.46) this.particle(FLASH, a, 0.43, size * 1.24, FIRE, 0.79)
       }
     }
     for (const u of battle.units)
@@ -251,6 +321,7 @@ export class Effects {
     const gas = this.gas
     gas.begin()
     for (const p of this.active) {
+      if (p.age < 0) continue
       const x = p.age / p.life,
         k = 1 - x
       const z = p.age * (1 - x * 0.33)
@@ -265,6 +336,19 @@ export class Effects {
         l.ray(o, v, w * 5.37, color, power * 0.38)
         l.ray(o, v, w * 0.48, 0xffe8e4, power)
         l.flare(o, 22 * r, color, power)
+        if (r > 5) {
+          l.glow(v, r * 15, color, power * 0.76)
+          l.flare(v, r * 26, color, power * 0.86)
+          if (!this.lite) {
+            // A series of ion pulses moves from the live barrel to impact.
+            for (let i = 0; i < 3; i++) {
+              const f = (2.6 * x + i / 3) % 1
+              a.copy(o).lerp(v, f)
+              b.copy(o).lerp(v, Math.min(1, f + 0.071))
+              l.draw(7, b, a, w * 1.77, w * 0.47, p.color === ICE ? 0xb8faff : 0xffc8a8, power * 1.24)
+            }
+          }
+        }
         continue
       }
       if (p.type === ARC) {
@@ -290,6 +374,17 @@ export class Effects {
       sphere.radius = r * (p.type === WARP ? 4 : 2) + 6
       if (!frustum.intersectsSphere(sphere)) continue
       switch (p.type) {
+        case SHARD: {
+          const tumble = p.seed + 18.3 * p.age
+          b.copy(a).addScaledVector(v, -0.091)
+          l.draw(7, a, b, r * 0.65, r * 0.12, color, power * 1.29)
+          b.set(Math.sin(tumble), Math.cos(tumble * 1.24), Math.sin(tumble * 0.66))
+            .multiplyScalar(r * 1.4)
+            .add(a)
+          l.draw(4, a, b, r * 0.68, r * 0.37, 0xffd79d, power)
+          if (!this.lite) l.hot(a, r * 3.83, color, power * 1.03)
+          break
+        }
         case SPARK:
           end.copy(a).addScaledVector(v, -Math.min(0.097, p.age * 0.37 + 0.008))
           l.draw(7, a, end, r, 0.21 * r, color, power)

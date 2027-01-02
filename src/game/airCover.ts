@@ -1,8 +1,9 @@
+import { visible } from './aim'
 import type { Craft } from './actors'
 import type { Battle } from './battle'
 import type { Hardpoint } from './capital'
 
-export const COVER_COST = 3
+export const COVER_COST = 2
 export const BOMBER_REACH = 2950
 export const RELAY_REACH = 4530
 export const TALON_SLOTS = [7, 10, 14] as const
@@ -20,8 +21,29 @@ export class AirCover {
   lastRally = -45
   private sortieAt = 0
   private lastVolley = -25
-  private refit = 23
+  private refit = 17
   private nextStrike = 0
+  private marker: Hardpoint | null = null
+  private expires = 0
+  get request() {
+    return this.marker?.sealed && this.marker.vulnerable && this.b.time < this.expires ? this.marker : null
+  }
+  /** A pilot who has stripped a sealed face can call in the siege wing.
+   * This is a route for two actual bombers, not another source of damage. */
+  requestRun(t: Hardpoint) {
+    if (!t.sealed || !t.vulnerable || t === this.request) return
+    this.marker = t
+    this.expires = this.b.time + 68
+    this.b.events.notice('Seal marked  ·  Cover incoming bombers')
+  }
+  /** A broken turret creates the same opportunity as clearing an escort.
+   * Count only the pilot's actual finish, never a called-in salvo. */
+  suppress(t: Hardpoint) {
+    if (t.system === 'core') return
+    const opening = t.system === 'defense' || t.system === 'hangar'
+    this.clearAt = Math.max(this.clearAt, this.b.time + (opening ? 29 : 17))
+    this.earn(opening ? COVER_COST : 1)
+  }
   charge = 0
   volleys = 0
   deployed = 0
@@ -30,7 +52,20 @@ export class AirCover {
   lastShot = -15
   relays = 0
   awaitingWing = false
+  dominance = false
+  earned = 0
+  private patrolAt = 0
+  private clearAt = -100
+  private clearReported = false
+  private nextPass = 0
+  get coverRun() {
+    return this.dominance || this.b.time < this.clearAt
+  }
+  get nextPassIn() {
+    return this.dominance ? Math.max(0, this.nextPass - this.b.time) : Infinity
+  }
   get nextWave() {
+    if (!this.b.roster.hasBay(1)) return Infinity
     return Math.max(0, this.sortieAt - this.b.time)
   }
   get untilShot() {
@@ -44,6 +79,17 @@ export class AirCover {
     for (const id of TALON_SLOTS) if (this.squad & (1 << id)) n++
     return n
   }
+  /** Only live contacts can be pursued. The rest of a wave may still
+   * be waiting on a bay when its three reserve slots are assigned. */
+  get airborne() {
+    if (!this.squad) return 0
+    let n = 0
+    for (const id of TALON_SLOTS) {
+      const u = this.b.roster.teams[1][id]
+      if (u.alive && u.elite && this.squad & (1 << id)) n++
+    }
+    return n
+  }
   get cooldown() {
     return Math.max(0, this.lastVolley + this.refit - this.b.time)
   }
@@ -51,7 +97,7 @@ export class AirCover {
     return this.charge >= COVER_COST
   }
   get source() {
-    if (this.b.atlas.live('battery')) return 'Atlas'
+    if (this.b.atlas.live('battery') && this.b.atlas.live('bridge')) return 'Atlas'
     return 'Bombers'
   }
   private scramble() {
@@ -60,7 +106,9 @@ export class AirCover {
     this.deployed++
     this.waveCredit = 0
     this.sortieAt = g.time + (g.level === 4 ? 103 : 126)
-    g.events.call(this.deployed % 2 ? 'talon' : 'elites')
+    const full = TALON_SLOTS.every((slot) => g.roster.teams[1][slot].alive)
+    if (TALON_SLOTS.some((slot) => g.roster.teams[1][slot].alive))
+      g.events.call(this.deployed % 2 || !full ? 'talon' : 'elites')
     g.events.notice('Talon squadron  ·  Protect our bombers', 'danger')
   }
   private track() {
@@ -102,7 +150,10 @@ export class AirCover {
       }
     }
     if (!u.team || !pilotCredit) return
-    this.earn(u.elite || u.kind === 'gunship' ? 3 : u.ace ? 2 : 1)
+    const points = u.elite || u.ace || u.kind === 'gunship' ? COVER_COST : 1
+    this.earned += points
+    this.clearAt = Math.min(this.b.time + 45, Math.max(this.clearAt, this.b.time) + points * 11)
+    this.earn(points)
   }
   private rally() {
     let n = 0
@@ -138,16 +189,28 @@ export class AirCover {
     const g = this.b,
       t = g.player.target
     if (t?.type === 'system' && t.vulnerable && t.team) return t
-    return g.objective?.vulnerable ? g.objective : g.pickObjective(g.player.p)
+    return this.request ?? (g.objective?.vulnerable ? g.objective : g.pickObjective(g.player.p))
   }
   private volley() {
     const g = this.b
     const t = this.target()
     if (!t) return
-    let support: Craft | Hardpoint | null = g.atlas.find('battery')
-    // A full reserve buys a long-range launch against Harbinger. Pilots
-    // still need a living bomber within reach, even with six charges.
+    let support: Craft | Hardpoint | null = g.atlas.live('bridge') ? g.atlas.find('battery') : null
+    // A full reserve buys a long-range launch against Harbinger. The
+    // attacking wing has to exist and reach its release point first.
     let relay = false
+    if (t.cap.shield) {
+      // A clear shot by a real allied bomber inside the field takes priority
+      // over an Atlas salvo that would splash on the outside.
+      let near = 1240 ** 2
+      for (const wing of g.roster.teams[0]) {
+        if (!wing.alive || wing.player || wing.kind !== 'bomber') continue
+        const d = wing.p.distanceToSquared(t.p)
+        if (d >= near || !t.cap.inside(wing.p) || !visible(wing.p, t, g.caps)) continue
+        support = wing
+        near = d
+      }
+    }
     if (!support) {
       const extended = this.charge >= 2 * COVER_COST && t.cap.kind === 'dreadnought'
       let best = (extended ? RELAY_REACH : BOMBER_REACH) ** 2
@@ -171,28 +234,47 @@ export class AirCover {
     const heavy = t.cap.kind === 'dreadnought' && t.cap.shield === 0
     // Once the flagship shield is down, bombers can use shorter attack
     // runs on the naked deck. Killing threats keeps these salvos coming.
-    this.refit = heavy ? 14 : 23
+    this.refit = heavy && g.level === 4 ? 19 : g.level === 1 && t.cap.kind === 'corvette' ? 21 : 17
     g.events.notice((capital ? 'Atlas' : relay ? 'Long-range' : 'Bomber') + ' salvo  ·  ' + t.name, 'reward')
-    if (this.volleys % 2) g.events.call(capital && this.volleys % 4 === 1 ? 'volley' : 'salvo')
+    if (this.volleys % 2) g.events.call(capital && this.dominance ? 'volley' : 'salvo')
     g.events.cue('salvo')
-    g.events.fx('beam', support.p, capital ? 17 : 9, 0, t.p)
-    g.events.fx('system', t.p, t.radius, 1)
-    t.lastPlayerHit = g.time
-    // The salvo comes from a surviving ally. It also pierces a single
-    // flagship seal, using the same rules as a normal siege run.
-    g.damageCapital(
-      t.cap,
-      t,
-      capital ? (heavy ? 2820 : 1580) : heavy ? 5900 : 3100,
-      support,
-      capital ? 'turret' : 'torpedo',
-      t.p,
-    )
+    // Fleet salvos obey the same barrier as every other shot. A designated
+    // attack on a shielded target softens the field for the whole wing.
+    if (!t.cap.shield || t.cap.inside(support.p)) t.lastPlayerHit = g.time
+    g.fleet.strike(support, t.cap, t, capital ? (heavy ? 2460 : 1930) : heavy ? 4990 : 3960, capital ? 17 : 9)
   }
+
   tick() {
     const g = this.b
-    if (!this.squad && g.time >= this.sortieAt) this.scramble()
-    if (this.squad) this.track()
+    const liveBay = g.roster.hasBay(1)
+    if (liveBay && !this.squad && g.time >= this.sortieAt) this.scramble()
+    if (this.squad) {
+      if (!liveBay) for (const id of TALON_SLOTS) if (!g.roster.teams[1][id].alive) this.squad &= ~(1 << id)
+      if (this.squad) this.track()
+    }
+    if (g.time >= this.patrolAt) {
+      this.patrolAt = g.time + 0.33
+      // Once the last launch bay is gone, a fighter pilot must still be
+      // able to finish the operation after the last target disappears.
+      // Sustained numerical control allows repeated real allied strikes.
+      const hostile = g.roster.slots(1, false)
+      const friendly = g.roster.slots(0, false)
+      const advantage = !liveBay && hostile <= 7 && friendly >= hostile + 3
+      if (advantage && !this.dominance) {
+        this.nextPass = g.time + 5
+        this.rally()
+        g.events.notice('Air superiority  ·  Fleet on attack runs', 'reward')
+      }
+      if (!this.clearReported && !liveBay && hostile === 0 && g.roster.count(0, 'bomber') > 0) {
+        this.clearReported = true
+        g.events.call('airControl')
+      }
+      this.dominance = advantage
+      if (advantage && g.time >= this.nextPass) {
+        this.earn(COVER_COST)
+        this.nextPass = g.time + 20
+      }
+    }
     if (this.ready && !this.cooldown && g.time >= this.nextStrike) {
       this.nextStrike = g.time + 0.5
       this.volley()

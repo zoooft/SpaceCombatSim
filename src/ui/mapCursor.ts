@@ -19,6 +19,10 @@ export interface PlotContact {
 export class MapCursor {
   private u = 0.5
   private v = 0.5
+  private ox = 0
+  private oy = 0
+  private worldScale = 0
+  private readonly bounds = { left: 0, top: 0, right: 0, bottom: 0 }
   private width = 1
   private height = 1
   visible = false
@@ -42,12 +46,34 @@ export class MapCursor {
     return this.v * this.height
   }
   begin(width: number, height: number) {
+    this.worldScale = 0
     this.lastCount = Math.max(this.count, this.lastCount)
     this.count = 0
     this.width = width
     this.height = height
   }
+  chart(x: number, y: number, w: number, h: number, ox: number, oy: number, scale: number) {
+    this.ox = ox
+    this.oy = oy
+    this.worldScale = scale
+    this.bounds.left = x
+    this.bounds.top = y
+    this.bounds.right = x + w
+    this.bounds.bottom = y + h
+  }
+  get onChart() {
+    const box = this.bounds
+    return (
+      this.worldScale > 0 &&
+      this.visible &&
+      this.x >= box.left &&
+      this.x <= box.right &&
+      this.y >= box.top &&
+      this.y <= box.bottom
+    )
+  }
   close() {
+    this.worldScale = 0
     const limit = Math.max(this.count, this.lastCount)
     for (let i = 0; i < limit; i++) this.points[i].mark = null
     this.picked = null
@@ -110,17 +136,21 @@ export class MapCursor {
   choose(b: Battle, focus: boolean) {
     if (!b.controlsEnabled) return false
     const item = this.hover()
-    if (!item?.mark) return false
+    if (!item?.mark) {
+      if (!this.onChart || !b.gunner.active) return false
+      return b.gunner.waypoint((this.x - this.ox) / this.worldScale, (this.y - this.oy) / this.worldScale)
+    }
     const t = item.mark
     this.picked = t
     this.acknowledged = b.time + 0.8
     b.inputs.order = false
+    if (b.gunner.active) b.gunner.order(t)
     if (t === 'guard') b.ai.orderWing('guard')
     else {
       b.inputs.select = ''
       b.flight.target(t)
       if (focus) b.ai.orderWing('focus')
-      else
+      else if (!b.gunner.active)
         b.events.notice(
           'Target set  ·  ' +
             (t.type === 'system' ? t.cap.name + ' / ' + t.name : t.elite ? 'Talon' : t.spec.name),

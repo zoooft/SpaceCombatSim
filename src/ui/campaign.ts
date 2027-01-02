@@ -91,10 +91,18 @@ export function outcome(profile: Profile, b: Battle) {
     : profile.progress.ribbons.includes(level)
       ? distinctions[level].name
       : 'Bonus · ' + distinctions[level].objective
-  const endTitle = !won ? 'Carrier lost' : victory ? 'Victory' : 'Mission clear'
-  const lead = !won
-    ? 'The Atlas went down under enemy fire. Intercept bombers and silence heavy batteries to keep your carrier in the fight.'
-    : resolved[level]
+  const endTitle = b.withdrawn
+    ? 'Strike wing lost'
+    : !won
+      ? 'Carrier lost'
+      : victory
+        ? 'Victory'
+        : 'Mission clear'
+  const lead = b.withdrawn
+    ? 'The last allied siege craft fell with Harbinger’s armor still sealed. Defend the launch bay and battery on Atlas, or escort the bombers to the reactor.'
+    : !won
+      ? 'The Atlas went down under enemy fire. Intercept bombers and silence heavy batteries to keep your carrier in the fight.'
+      : resolved[level]
   return `<section class="result page screen ${won ? 'won' : 'failure'} ${victory ? 'victory' : ''}" aria-label="Mission results">
     <header class="mast">${mark}<strong>${victory ? 'Campaign complete' : 'Flight report'}</strong>
       <span class="spacer"></span><span class="micro">${profile.dev ? 'Dev sortie' : profileHint(profile)}</span><button class="log-link recorder-link" data-action="recorder" title="Flight recorder [I]">${icon('log')}Recorder</button></header>

@@ -42,13 +42,19 @@ function testFlight(
     worst = 0,
     peak = 0,
     launchTime = 0
-  let jump: number | null = null
+  let jump: number | null = null,
+    lastLaunch = -1
   const player = b.player
   while (b.live && b.time < maxSeconds) {
     pilot.fly(b)
     if (!evade) b.inputs.evade = false
     b.tick()
-    if (b.phase === 'warp' && jump === null) jump = rounded(b.time)
+    if (b.phase === 'warp' && jump === null) {
+      jump = rounded(b.time)
+      lastLaunch = b.roster.launches[1]
+      assert.equal(b.caps[1].shield, 0)
+    }
+    if (jump !== null) assert.equal(b.roster.launches[1], lastLaunch, 'No reinforcements after warp')
     if (!player.alive || b.phase !== 'combat') continue
     if (firstBreak === null && b.recorder.breaks > 0) firstBreak = rounded(b.time)
     launchTime += STEP
@@ -80,6 +86,10 @@ function testFlight(
     reinforcedWings: b.cover.rallies,
     salvos: b.cover.volleys,
     missilesShaken: r.shaken,
+    outflown: r.outflown,
+    energy: Array.from(r.energy, rounded),
+    batteries: [...b.fleet.shots],
+    launches: [...b.roster.launches],
     incomingSeconds: rounded(warning),
     firstBreak,
     unshieldedSeconds: rounded(exposed),
@@ -102,7 +112,15 @@ function testFlight(
   assert.ok(worst <= 2)
   if (b.won) {
     assert.ok(r.siege[1] + r.siege[2] > 0)
-    if (level === 1 || level === 4) assert.ok(r.seals >= (level === 1 ? 6 : 9))
+    if (level === 1) {
+      assert.ok(jump !== null && b.caps[1].jumped && !b.roster.hasBay(1))
+      assert.equal(
+        r.seals + b.caps[1].points.reduce((total, p) => total + (p.system === 'shield' ? p.seals : 0), 0),
+        6,
+      )
+    }
+    if (level === 4) assert.equal(r.seals, 9)
+    assert.ok(b.fleet.shots.every((x) => x > 0))
   }
   return score
 }

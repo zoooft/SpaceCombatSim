@@ -71,6 +71,13 @@ async function fly(ctx, level) {
   let mx = width / 2,
     my = height / 2
   const phases = new Set()
+  let nextFight = 11,
+    dogfightUntil = 0,
+    nextSystem = 0,
+    switchClass = '',
+    lostHangar = null
+  const steeringLog = { ace: 0, defense: 0, exit: 0, attack: 0, threat: 0, inside: 0, release: 0, support: 0 }
+  const deployments = [ships[level]]
   let count = 0,
     locks = 0,
     last = '',
@@ -94,6 +101,10 @@ async function fly(ctx, level) {
       p = b.player,
       t = p.guidance
     const step = s.page + ' / ' + b.phase + ' / ' + b.objective
+    if (!b.team[1].bays) {
+      if (lostHangar === null) lostHangar = b.team[1].launches
+      assert.equal(b.team[1].launches, lostHangar, 'No reinforcements without a live launch bay')
+    }
     if (last !== step) {
       last = step
       console.log(seconds().toFixed(1) + 's', step, s.steering)
@@ -122,7 +133,16 @@ async function fly(ctx, level) {
     if (b.phase !== 'combat' || !p.alive) {
       await release()
       if (s.page === 'hangar' && !p.alive && !p.respawn) {
-        await press('craft', 'bomber')
+        const choice =
+          switchClass ||
+          (level === 1 ? 'strike' : level === 2 && b.team[0].gunshipWait <= 0 ? 'gunship' : 'bomber')
+        deployments.push(choice)
+        await press('craft', choice)
+        switchClass = ''
+        dogfightUntil = flankUntil = evadingUntil = 0
+        nextFight = b.time + 8
+        nextSystem = b.time
+        prior = undefined
         mx = width / 2
         my = height / 2
         await page.mouse.move(mx, my)
@@ -143,17 +163,71 @@ async function fly(ctx, level) {
     }
     peak = Math.max(peak, b.projectiles)
     attackers = Math.max(attackers, b.team[1].attackers)
+    const home = b.capitals[0]
     if (
       b.order === 'auto' ||
-      (level === 2 && b.order === 'focus' && b.capitals[0].shield < 0.39 * b.capitals[0].maxShield)
+      (b.order === 'focus' &&
+        (home.shield < home.maxShield * (level === 2 ? 0.39 : 0.22) || home.generators < 2))
     )
       await key('KeyC')
-    if (!t) {
+    const fighter = p.kind === 'strike' || p.kind === 'interceptor'
+    const hunting = b.time < dogfightUntil
+    const abandon = t?.sealed && !b.finishField
+    const underAttack = p.nearAttackers.length > 0
+    const jammed = level === 4 && t?.sealed && t.id === b.objectiveId && p.target === 'core'
+    if (jammed && !fighter && b.team[1].active && b.capitals[1].coreOpen) {
+      // A sealed reactor is a cue to protect the siege wing. Dock with
+      // ordinary inputs, then switch to a fighter for the final screen.
+      switchClass = 'strike'
       await release()
-      await key('KeyH')
-      await page.waitForTimeout(90)
+      await hold('KeyG', true)
+      await page.waitForTimeout(1960)
+      await hold('KeyG', false)
       continue
     }
+    const hunt =
+      fighter &&
+      (jammed || (!b.finishField && b.time >= nextFight && (b.cover.talon || underAttack || abandon)))
+    let redirect = ''
+    if (hunt && !hunting && b.team[1].active) {
+      dogfightUntil = b.time + (b.cover.talon ? 15 : 10)
+      nextFight = dogfightUntil + 15
+      redirect = b.cover.talon ? 'KeyX' : 'KeyT'
+    } else if (t?.type === 'craft' && (!hunting || (t.range > 2810 && !p.targetElite))) {
+      redirect = 'KeyY'
+      dogfightUntil = 0
+    } else if (!t || (abandon && t.id !== b.objectiveId)) {
+      redirect = 'KeyY'
+    } else if (
+      b.time > nextSystem &&
+      t.type === 'system' &&
+      !hunting &&
+      p.target !== 'core' &&
+      !b.finishField
+    ) {
+      if (p.flak && p.target !== 'defense' && p.lock < 0.69 && t.range > 449) {
+        redirect = 'KeyH'
+        nextSystem = b.time + 4
+      } else if (
+        t.id !== b.objectiveId &&
+        !t.required &&
+        p.target !== 'bridge' &&
+        (t.range > 1690 || t.blocked)
+      ) {
+        redirect = 'KeyY'
+      }
+    }
+    if (redirect) {
+      await release()
+      await key(redirect)
+      await page.waitForTimeout(76)
+      continue
+    }
+    if (p.inside !== null) steeringLog.inside++
+    if (t.flank?.exiting) steeringLog.exit++
+    if (underAttack) steeringLog.threat++
+    if (p.targetElite || p.targetAce) steeringLog.ace++
+    if (p.target === 'defense') steeringLog.defense++
     if (prior !== t.id) {
       blockedAt = flankUntil = 0
       prior = t.id
@@ -174,14 +248,37 @@ async function fly(ctx, level) {
     const evasive = b.time < evadingUntil
     const flank = !!t.flank || b.time < flankUntil || evasive
     if (flank) detours++
-    const right = aim.forward < 0 && Math.abs(aim.right) + Math.abs(aim.up) < 0.15 ? 0.8 : aim.right
+    const right = evasive
+      ? 0.145
+      : aim.forward < 0 && Math.abs(aim.right) + Math.abs(aim.up) < 0.15
+        ? 0.8
+        : aim.right
     const up = evasive ? 0.85 : flank && !t.flank ? 0.54 : aim.up
     const dist = t.range
-    const power = evasive ? 0.3 : flank ? 1 : dist > 1130 ? 0.87 : dist > 650 ? 0.61 : dist < 310 ? 0 : 0.27
+    const power = evasive
+      ? 0.52
+      : flank
+        ? 1
+        : t.type === 'craft'
+          ? dist < 265
+            ? 0.21
+            : dist < 672
+              ? 0.69
+              : 1
+          : dist > 990
+            ? 0.94
+            : dist > 650
+              ? 0.61
+              : dist < 310
+                ? 0.015
+                : 0.31
     await hold('KeyS', p.throttle > power + 0.022)
     await hold('KeyW', p.throttle < power - 0.022)
     await hold('Space', evasive || aim.forward < 0.58)
-    await hold('ShiftLeft', !evasive && aim.forward > 0.89 && aim.range > 1480)
+    await hold(
+      'ShiftLeft',
+      !evasive && aim.forward > 0.89 && aim.range > (t.flank ? 905 : t.type === 'craft' ? 1000 : 1260),
+    )
     if (s.steering === 'stick') {
       const motion = (d) =>
         clamp(Math.sign(d) * (0.052 + Math.abs(d * 4.2) ** (1 / 1.29)), 1.15) * height * 0.255
@@ -199,18 +296,40 @@ async function fly(ctx, level) {
       my -= coarseY ? 0 : motion(up)
     }
     await page.mouse.move(mx, my)
-    const firing = t.forward > 0.994 && !flank && dist < 1780
-    const ready = p.lock >= 1 && !flank && t.forward > 0.985 && dist < (p.kind === 'bomber' ? 2120 : 1650)
-    if (ready) locks++
+    const armor = t.sealed && !t.external
+    const finishing = level === 1 && t.carrier === 1 && t.external && b.finishField
+    const effective = finishing ? t.fieldRange : dist
+    const firing =
+      t.forward > 0.994 &&
+      !flank &&
+      !armor &&
+      (!t.blocked || finishing) &&
+      effective < (p.kind === 'bomber' ? 1460 : p.kind === 'gunship' ? 1640 : 1550)
+    const mark = b.bombs
+    const ballistic = (mark?.impact === t.id && !mark.field) || (finishing && mark?.field)
+    const ready =
+      p.lock === 1 &&
+      !flank &&
+      t.forward > 0.972 &&
+      !armor &&
+      (p.kind === 'bomber' ? dist <= 1060 && ballistic : dist <= 1650)
+    if (ready) {
+      locks++
+      if (p.ammo && !p.secondaryCd) steeringLog.release++
+    }
+    if (firing) steeringLog.attack++
     await hold('left', firing)
     await hold('right', ready)
     if (p.kind === 'gunship') {
       const slide = flank || dist > 1250 ? 0 : Math.sin(b.time * 0.51)
       await hold('KeyA', slide < -0.25)
       await hold('KeyD', slide > 0.25)
-      if (p.special <= 0 && (p.shield < 540 || b.support?.critical)) await key('KeyF')
+      if (p.special <= 0 && (p.shield < 540 || b.support?.critical)) {
+        steeringLog.support++
+        await key('KeyF')
+      }
       if (p.pulse <= 0 && p.ammo <= 4) await key('KeyR')
-    } else if (ready && p.special <= 0 && dist < (p.kind === 'bomber' ? 694 : 1170)) await key('KeyF')
+    } else if (ready && p.special <= 0 && dist < (p.kind === 'bomber' ? 814 : 1170)) await key('KeyF')
     if (
       ((p.incoming && p.missileETA < 0.73) ||
         (b.encounter.pulseETA !== null && b.encounter.pulseETA < 0.44)) &&
@@ -258,7 +377,12 @@ async function fly(ctx, level) {
   assert.equal(result.save.cleared, level === 4)
   assert.ok(result.battle.telemetry.systems[0] > 0)
   assert.ok(result.battle.telemetry.systems[1] + result.battle.telemetry.systems[2] > 0)
-  if (level === 1 || level === 4) assert.ok(result.battle.telemetry.seals >= (level === 4 ? 9 : 6))
+  if (level === 1) {
+    assert.ok(result.battle.capitals[1].jumped && !result.battle.capitals[1].shield)
+    assert.equal(result.battle.team[1].bays, 0)
+  }
+  if (level === 4) assert.equal(result.battle.telemetry.seals, 9)
+  assert.ok(result.battle.fleet.fired.every((n) => n > 0))
   assert.ok(result.battle.capitals[0].active)
   const report = {
     level,
@@ -266,6 +390,10 @@ async function fly(ctx, level) {
     seconds: seconds(),
     steering,
     samples: count,
+    deployments,
+    steeringLog,
+    launches: result.battle.team.map((t) => t.launches),
+    broadsides: result.battle.fleet.fired,
     locks,
     detours,
     respawns,

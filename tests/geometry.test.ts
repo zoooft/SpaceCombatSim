@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import { type BufferGeometry, Vector3 } from 'three'
 import { boom, centered, chaseHull, onTail } from '../src/art/chaseHull'
+import { glideAssembly } from '../src/art/payload'
 import { makeCraft } from '../src/art/fighters'
 import { outline } from '../src/art/silhouettes'
 import { Shipyard } from '../src/art/shipyard'
@@ -42,6 +43,12 @@ function checkCoating(id: string, meshes: BufferGeometry[]) {
   assert.ok(statSync('public/textures/' + id + '-ao.webp').size > 1000)
 }
 
+test('the folded wings and fins on a glide bomb fit its swept contact radius', () => {
+  const bomb = glideAssembly()
+  assert.ok(checkFan(bomb) > 100)
+  bomb.computeBoundingSphere()
+  assert.ok(bomb.boundingSphere!.radius < 3.5)
+})
 test('all faction airframes retain their face normals, coatings and engine sockets', () => {
   for (const kind of classes) {
     for (const team of [0, 1] as const) {

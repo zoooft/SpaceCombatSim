@@ -11,21 +11,21 @@ import { icon } from './icons'
 const order: System[] = ['shield', 'battery', 'defense', 'hangar', 'engine', 'bridge', 'core']
 const badges = ['shield', 'primary', 'target', 'home', 'speed', 'compass', 'node']
 const tips: Record<System, string> = {
-  shield: 'Strike the generator collar. The barrier absorbs most shots aimed elsewhere.',
-  battery: 'Disable this mount to cut the next broadside against Atlas.',
+  shield: 'Fly inside to hit generators. A depleted field reboots in 30s if a generator survives.',
+  battery: 'Kill this gun during the 3.6s charge to cancel its next shot against Atlas.',
   defense:
     'Silence this gun to clear a safer approach for your slow bombers. Even light guns penetrate its housing.',
-  hangar: 'Destroy the launch bay to slow replacement wings from this ship.',
-  engine: 'Approach from astern. Disabling the last drive stops the ship from maneuvering.',
+  hangar: 'Wreck this bay to stop its launches. Once the last bay closes, no enemy ship can return.',
+  engine: 'Hit this bank from astern to slow the ship. With no drives it coasts at 3% thrust and loses hull.',
   bridge: 'Take out the command deck to interrupt the ship’s heavy broadsides.',
   core: 'Clear the required defenses, then destroy the exposed core to sink the ship.',
 }
 const friendly: Record<System, string> = {
-  shield: 'Intercept incoming torpedoes or bring the Gunship alongside to repair your carrier.',
+  shield: 'Each emitter supplies half of Atlas’s field. Protect both from bomber runs and main guns.',
   battery: 'This battery can break seals. Keep it firing to direct fleet salvos from any distance.',
   defense: 'These guns protect the flight deck. Clear attacking bombers to keep them firing.',
   hangar: 'Fly through the blue gate to repair, rearm and switch ships. Hold G to recall from range.',
-  engine: 'Cover the stern. A disabled drive costs Atlas hull integrity.',
+  engine: 'Each bank lost slows Atlas. Once all three fail the carrier drifts and loses hull.',
   bridge: 'Protect the bridge. Losing it interrupts heavy fire support from Atlas.',
   core: 'If the reactor falls, the battle is lost. Recall your wing to guard Atlas.',
 }
@@ -34,23 +34,29 @@ function tip(p: Hardpoint) {
   if (!c.team) return friendly[p.system]
   if (c.kind === 'dreadnought') {
     if (p.system === 'shield')
-      return 'Allied siege hits must break two seals. Escort bombers or hunt Talon to call a salvo.'
-    if (c.level === 1)
-      return 'Harbinger will jump when its last shield fails. Engage this mount in the final battle.'
+      return c.level === 1
+        ? 'Drain the field to force a jump, or cross it. Each generator has two seals for allied siege weapons.'
+        : 'This emitter powers one third of the shield. Escort allied bombers to break its two seals.'
+    if (c.level === 1 && p.system === 'core')
+      return 'Harbinger jumps as soon as its field collapses. You can only reach the reactor in the final sector.'
+    if (c.level === 1 && p.system === 'hangar')
+      return 'The entire blockade relies on this one hangar. Disable it or force the flagship to retreat.'
     if (p.system === 'core')
       return 'The last three seals protect 51% of this reactor. Cover allied bombers until they breach it.'
-    if (p.system === 'bridge')
-      return 'Destroy the bridge to interrupt the 34-second lance charge and stop heavy broadsides.'
+    if (p.system === 'bridge') return 'Destroy the bridge to cut fire control and silence all heavy guns.'
   }
   if (c.kind === 'carrier' && p.system === 'hangar')
-    return 'Disable either hangar to break the shield repair link. The crippled carrier also launches fewer sorties.'
+    return 'Disable either bay to end repairs and launches here. The other carrier can still send replacements.'
   if (c.station) {
-    if (p.system === 'defense') return 'Destroy all four of these flak guns to shut down the ion pulse grid.'
+    if (p.system === 'defense' && !p.ventral)
+      return 'Destroy the four upper flak guns to shut down the ion pulse grid.'
     if (p.system === 'core')
       return 'Enter the open trench from either end and fly between the walls to cool and rearm.'
   }
   if (c.kind === 'corvette' && p.system === 'battery' && c.level === 1)
-    return 'When Harbinger leaves, this gun opens fire on Atlas. Prioritize it once the shield is down.'
+    return 'After the jump this gun fires on Atlas every 9–12s. Cross the field to take it out early.'
+  if (p.ventral)
+    return 'This gun covers the underside. Sweep below the keel to open a low approach for your bombers.'
   return tips[p.system]
 }
 
@@ -210,16 +216,21 @@ export class Recon {
     }
     for (const btn of r.querySelectorAll<HTMLButtonElement>('.r-mount button')) btn.disabled = total <= 1
     r.querySelector('.r-mount span')!.textContent = p.name + '  ' + number(i) + ' / ' + number(total)
-    const locked = c.level === 1 && c.kind === 'dreadnought' && p.system !== 'shield'
+    const ambush = c.level === 1 && c.kind === 'dreadnought'
+    const locked = ambush && p.system === 'core'
     const priority = locked
       ? 'Later sector'
       : !c.team
         ? 'Allied'
-        : p.required
-          ? 'Required'
-          : p.system === 'core'
-            ? 'Reactor'
+        : ambush
+          ? p.system === 'shield'
+            ? 'Generator'
             : 'Optional'
+          : p.required
+            ? 'Required'
+            : p.system === 'core'
+              ? 'Reactor'
+              : 'Optional'
     r.querySelector('.r-notes')!.innerHTML =
       `<div class="micro"><b>${priority}</b> &nbsp; / &nbsp; ${hullValue(p.maxHp)} HP ${p.seals ? ' &nbsp; / &nbsp; ' + p.initialSeals + ' seals' : ''}</div><p>${tip(p)}</p>`
     r.querySelector('[data-action="inspect"] span')!.textContent =

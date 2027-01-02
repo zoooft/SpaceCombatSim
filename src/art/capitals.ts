@@ -11,9 +11,9 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three'
-import type { Capital, Hardpoint, HullType } from '../game/capital'
+import { FIELD_RESET, type Capital, type Hardpoint, type HullType } from '../game/capital'
 import { PULSE_LIMIT } from '../game/encounter'
-import { ATLAS_Z, clamp } from '../game/data'
+import { clamp } from '../game/data'
 import { hullPlans } from '../game/hullPlans'
 import { Batch } from './batches'
 import { coils, Rupture } from './destruction'
@@ -28,6 +28,7 @@ const at = new Vector3(),
 const socket = new Matrix4(),
   mat = new Matrix4()
 const temp = new Sphere()
+const invert = new Matrix4().makeRotationZ(Math.PI)
 const color = new Color()
 const sphere = new SphereGeometry(1, 44, 26)
 const lowSphere = new SphereGeometry(1, 24, 14)
@@ -83,6 +84,7 @@ interface Display {
   far: boolean
   skin: ShaderMaterial
   bubble: Mesh<SphereGeometry, ShaderMaterial>
+  pulse?: Mesh<SphereGeometry, ShaderMaterial>
 }
 
 /** Long-lived plated hulls. Two identical fleet carriers share one atlas. */
@@ -129,7 +131,13 @@ export class Formation {
       const racks = {} as Racks
       for (const kind of kinds) {
         const geo = caps.yard.part(kind, team ? 1 : 0, coarse)
-        racks[kind] = new Batch(this.scene, geo, coarse ? caps.paint.cruise : caps.paint.hull, 36, true)
+        racks[kind] = new Batch(
+          this.scene,
+          geo,
+          coarse ? caps.paint.farEquipment : caps.paint.equipment,
+          36,
+          true,
+        )
         this.batches.push(racks[kind])
       }
       this.racks[i] = racks
@@ -144,7 +152,25 @@ export class Formation {
       bubble.scale.copy(c.shieldSize)
       bubble.material.uniforms.tint.value.set(c.team ? 1 : 0.085, c.team ? 0.15 : 0.64, c.team ? 0.21 : 1)
       group.add(...halves, bubble)
-      this.displays.push({ c, group, halves, bubble, detail, coarse, far: false, skin: caps.paint.hull })
+      // Once the station fires up its pulse grid the expanding wave may
+      // coexist with a restored shield. These are independent surfaces.
+      const pulse = c.station ? new Mesh(sphere, barrierShader()) : undefined
+      if (pulse) {
+        pulse.visible = false
+        pulse.renderOrder = 2
+        group.add(pulse)
+      }
+      this.displays.push({
+        c,
+        group,
+        halves,
+        bubble,
+        pulse,
+        detail,
+        coarse,
+        far: false,
+        skin: caps.paint.hull,
+      })
       this.scene.add(group)
     }
     await Promise.all(
@@ -196,12 +222,17 @@ export class Formation {
       group.updateMatrixWorld()
       if (!c.jump && !c.sinking && !d.far) this.runningLights(c, t, lights, lite)
       const flux = bubble.material.uniforms
-      bubble.visible = front || ((c.shield > 0 || c.warded) && !c.sinking && !c.jump)
-      if (front) {
-        bubble.scale.setScalar(radius)
-        flux.time.value = t
-        flux.front.value = clamp((PULSE_LIMIT - radius) * 0.011)
-      } else if (bubble.visible) {
+      if (d.pulse) {
+        d.pulse.visible = front && radius < PULSE_LIMIT
+        if (d.pulse.visible) {
+          d.pulse.geometry = bubble.geometry
+          d.pulse.scale.setScalar(radius)
+          d.pulse.material.uniforms.time.value = t
+          d.pulse.material.uniforms.front.value = clamp((PULSE_LIMIT - radius) * 0.011)
+        }
+      }
+      bubble.visible = (c.shield > 0 || c.warded) && !c.sinking && !c.jump
+      if (bubble.visible) {
         bubble.scale.copy(c.shieldSize)
         flux.front.value = 0
         flux.time.value = t
@@ -225,14 +256,23 @@ export class Formation {
     const uniforms = d.skin.uniforms
     const data = uniforms.damageSites.value as Float32Array
     let offset = 0
+    for (const burn of d.c.burns) {
+      if (!burn.radius) continue
+      burn.at.toArray(data, offset)
+      data[offset + 3] = burn.hot > 0.18 ? 1 / (burn.radius * (1.1 + burn.hot)) : -1 / burn.radius
+      offset += 4
+    }
     for (const p of d.c.points) {
       if (offset === 64) break
-      const scar = p.hp <= 0
-      if (!scar && (p.flash < 0.083 || p.system === 'shield')) continue
+      const flash = p.flash >= 0.083
+      const scar = p.ratio < 0.79 && (!flash || !p.hp)
+      if (!flash && !scar) continue
       data[offset++] = p.local.x
       data[offset++] = p.local.y
       data[offset++] = p.local.z
-      data[offset++] = scar ? -1 / (p.radius * 2.36) : 1 / (p.radius * (1 + p.flash * 1.64))
+      data[offset++] = scar
+        ? -1 / (p.radius * (2.36 - 1.13 * p.ratio))
+        : 1 / (p.radius * (1 + p.flash * 1.64))
     }
     uniforms.marks.value = offset / 4
     uniforms.rupture.value = d.c.sinking
@@ -253,16 +293,16 @@ export class Formation {
     const rear = hullPlans[c.kind] ? x.z > 0 : x.x > 0 || (x.x === 0 && x.z > 0)
     const half = d.halves[rear ? 1 : 0]
     let yaw = p.bearing
-    if (type === 'battery') yaw = Math.atan2(p.p.x, p.p.z - (p.team ? ATLAS_Z : -2700)) - c.yaw
     if (type === 'hangar')
       yaw = c.station ? Math.PI : c.kind === 'corvette' || c.kind === 'dreadnought' ? Math.PI / 2 : 0
     if (type === 'wreck' && p.system === 'engine') socket.makeRotationX(Math.PI * 0.5)
     else socket.makeRotationY(yaw)
+    if (p.ventral) socket.multiply(invert)
     socket.scale(at.setScalar(r)).setPosition(x)
     mat.multiplyMatrices(half.matrixWorld, socket)
-    const tint = 0.725 + 0.275 * p.ratio + p.flash * 0.78
-    color.setRGB(tint, tint, tint)
-    if (p.hacked > 0) color.setRGB(0.51, 1.79, 1.84)
+    const pitch = clamp(p.elevation * (p.ventral ? -1 : 1), -0.27, 1.53)
+    // The per-instance channels are read by the hardware shader.
+    color.setRGB((p.hacked ? -1 : 1) * (1 + p.flash), type === 'wreck' ? 1 : p.ratio, pitch)
     const rack = this.racks[c.team + (low ? 2 : 0)]
     rack[type].push(mat, color)
     if (c.sinking) return
@@ -279,15 +319,22 @@ export class Formation {
     switch (type) {
       case 'shield': {
         center.set(0, 0.54, 0).applyMatrix4(mat)
-        lights.glow(center, r * 2.22, beam, 0.78 + 0.16 * Math.sin(t * 6.5 + p.id))
-        lights.flare(center, r * 3.06, flare, 0.74)
+        const recovering = c.recharge > 0
+        const gain = recovering ? 0.23 + 0.46 * (1 - c.recharge / FIELD_RESET) : 1
+        const energy = recovering ? 0xffab35 : beam
+        lights.glow(center, r * 2.22, energy, gain * (0.78 + 0.16 * Math.sin(t * 6.5 + p.id)))
+        lights.flare(center, r * 3.06, flare, gain * 0.74)
+        if (recovering) {
+          const fill = 1 - (c.recharge % 1)
+          lights.ring(center, r * (1.43 - fill * 0.87), energy, (0.36 + gain) * fill)
+        }
         if (!low)
           for (let j = 0; j < 3; j++) {
             const a = j * 2.09439 + t * 2
             at.set(0.49 * Math.cos(a), 0.517 + 0.17 * Math.sin(3 * a + t), 0.49 * Math.sin(a)).applyMatrix4(
               mat,
             )
-            lights.hot(at, r * 0.168, flare, 0.78)
+            lights.hot(at, r * 0.168, flare, 0.78 * gain)
             if (p.flash > 0.22) lights.ray(at, center, 1.6, flare, p.flash)
           }
         if (c.shieldFlash > 0.02 && p.flash > 0) lights.ring(center, r * (2 - p.flash), flare, p.flash)
@@ -295,16 +342,18 @@ export class Formation {
       }
       case 'engine': {
         const jump = clamp(c.jump * 0.4)
+        const wear = clamp(1.56 - 2.29 * p.ratio)
+        const throttle = 1 - wear * (0.33 + 0.21 * Math.sin(t * 17.6 + p.id) + 0.11 * Math.cos(t * 31.1))
         for (let j = -1; j <= 1; j += 2) {
           at.set(j * 0.68, 0.46, 0.37).applyMatrix4(mat)
-          tip.set(j * 0.68, 0.46, 2.86 + jump * 12).applyMatrix4(mat)
-          lights.glow(at, r * (2.17 + jump), jump > 0.2 ? 0x71aaff : beam, 1.3)
-          lights.hot(at, r * 1.04, flare, 1.37)
-          lights.draw(3, at, tip, r * 0.79, r * 0.23, jump > 0.2 ? 0x8ddaff : beam, 1 + jump)
+          tip.set(j * 0.68, 0.46, 0.44 + 2.42 * throttle + jump * 12).applyMatrix4(mat)
+          lights.glow(at, r * (2.17 + jump), jump > 0.2 ? 0x71aaff : beam, 1.3 * throttle)
+          lights.hot(at, r * 1.04, flare, 1.37 * throttle)
+          lights.draw(3, at, tip, r * 0.79, r * 0.23, jump > 0.2 ? 0x8ddaff : beam, throttle + jump)
           at.set(j * 0.68, -0.46, 0.32).applyMatrix4(mat)
-          tip.set(j * 0.68, -0.46, 1.47 + jump * 9).applyMatrix4(mat)
-          lights.glow(at, r * 1.6, beam, 1)
-          lights.draw(3, at, tip, r * 0.54, r * 0.16, beam, 1.31)
+          tip.set(j * 0.68, -0.46, 0.4 + 1.07 * throttle + jump * 9).applyMatrix4(mat)
+          lights.glow(at, r * 1.6, beam, throttle)
+          lights.draw(3, at, tip, r * 0.54, r * 0.16, beam, 1.31 * throttle)
         }
         break
       }
@@ -315,9 +364,22 @@ export class Formation {
         lights.hot(at, r * 0.81, 0xffefae, 1.4)
         break
       }
+      case 'defense':
+        if (p.charge > 0) {
+          const danger = p.trackingPilot > 0
+          at.set(0, 0.23 + 1.29 * Math.sin(pitch), -0.28 - 1.29 * Math.cos(pitch)).applyMatrix4(mat)
+          tip.set(0, 0.23 + 8.4 * Math.sin(pitch), -0.28 - 8.4 * Math.cos(pitch)).applyMatrix4(mat)
+          lights.glow(at, r * 1.66, beam, p.charge * 1.51)
+          lights.ring(at, r * (1.7 - 1.02 * p.charge), flare, p.charge)
+          if (danger) {
+            lights.ray(at, tip, r * 0.048, 0xff5531, p.charge * 0.86)
+            lights.flare(at, r * 3.52, 0xffb666, p.charge)
+          }
+        }
+        break
       case 'battery':
         if (p.charge > 0) {
-          at.set(0, 0.47, -1.41).applyMatrix4(mat)
+          at.set(0, 0.23 + 1.33 * Math.sin(pitch), -0.28 - 1.33 * Math.cos(pitch)).applyMatrix4(mat)
           lights.glow(at, r * 2.7, beam, 2 * p.charge)
           lights.hot(at, r * 0.96, flare, p.charge)
           lights.ring(at, r * (2 - p.charge * 1.29), flare, p.charge)
@@ -336,13 +398,32 @@ export class Formation {
         lights.glow(at, r * 1.77, beam, 0.41)
         break
     }
+    if (p.alive && p.ratio < 0.78) {
+      const damage = (0.78 - p.ratio) / 0.78
+      const k = t * (2.9 + damage * 4.2) + p.id * 17
+      const hot = (0.6 + Math.cos(k) * 0.25 + Math.sin(k * 3.54) * 0.21) * damage
+      const drive = type === 'engine'
+      at.set(-0.57, drive ? 0.23 : 0.48, drive ? 0.55 : 0.01).applyMatrix4(mat)
+      lights.glow(at, r * (0.96 + hot), 0xff440b, hot * 1.4)
+      lights.hot(at, r * (0.21 + hot * 0.24), 0xffb64e, hot * 1.03)
+      if (!low && damage > 0.33) {
+        tip.set(0.37, drive ? 0.42 : 0.65, drive ? 0.53 : -0.39).applyMatrix4(mat)
+        lights.glow(tip, 1.1 * r, 0xff6b1b, damage * 0.66)
+        if (Math.cos(k * 2.31) > 0.68) {
+          center.lerpVectors(at, tip, 0.55)
+          center.y += r * Math.sin(k * 3.13) * 0.42 * (p.ventral ? -1 : 1)
+          lights.ray(at, center, r * 0.053, 0x80ddff, damage)
+          lights.ray(center, tip, r * 0.052, 0x9ddcff, damage)
+        }
+      }
+    }
     if (p.flash > 0) lights.glow(p.p, r * 2, 0xffb163, p.flash)
     if (p.muzzleFlash > 0 && p.alive) {
       const k = p.muzzleFlash,
         rim = p.system === 'battery' ? 1.25 : 0.8
       for (let j = -1; j <= 1; j += 2) {
-        at.set(j * 0.41, 0.53, -1.63).applyMatrix4(mat)
-        tip.set(j * 0.41, 0.74, -2.21).applyMatrix4(mat)
+        at.set(j * 0.41, 0.23 + 1.33 * Math.sin(pitch), -0.28 - 1.33 * Math.cos(pitch)).applyMatrix4(mat)
+        tip.set(j * 0.41, 0.23 + 2.41 * Math.sin(pitch), -0.28 - 2.41 * Math.cos(pitch)).applyMatrix4(mat)
         lights.hot(at, r * rim, flare, k * 1.6)
         lights.glow(at, r * 2.31 * rim, beam, k * 0.85)
         lights.draw(3, at, tip, r * 0.39, r * 0.12, flare, k)
@@ -406,19 +487,6 @@ export class Formation {
         }
       }
     }
-    if (!c.live('engine') || (c.kind !== 'atlas' && c.kind !== 'corvette')) return
-    const home = c.kind === 'atlas'
-    const light = home ? 0x1ccaff : 0xff2412
-    for (let i = 0; i < 4; i++) {
-      const x = (i % 2 ? 1 : -1) * (home ? 107 : 95)
-      const y = (i < 2 ? 1 : -1) * (home ? 34 : 32) + (home ? 9 : 0)
-      const z = home ? 498 : 303
-      c.toWorld(at.set(x, y, z), at)
-      c.toWorld(tip.set(x, y, z + 68 + Math.sin(t * 8 + i) * 6), tip)
-      l.hot(at, 31, light, 1.43)
-      l.glow(at, 68, light, 0.98)
-      l.draw(3, at, tip, 26, 7, light, 1.36)
-    }
   }
   private warp(c: Capital, group: Group, lights: Lights, lite: boolean) {
     const t = c.jump,
@@ -433,6 +501,7 @@ export class Formation {
     for (const d of this.displays) {
       d.group.removeFromParent()
       d.bubble.material.dispose()
+      d.pulse?.material.dispose()
     }
   }
 }

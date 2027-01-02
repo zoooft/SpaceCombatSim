@@ -21,6 +21,7 @@ import type { Airframe } from './fighters'
 import { Foundry, lit, metal } from './foundry'
 import type { Airframes } from './library'
 import type { Lights } from './light'
+import { Payloads } from './payload'
 import { Cockpit } from './cockpit'
 import { barrierShader } from './materials'
 
@@ -106,6 +107,7 @@ export class Squadrons {
   private list: Batch[] = []
   private wings: Record<ShipClass, Squadron>[] = []
   private drones: Batch
+  private drops: Payloads
   private hero = new Mesh()
   private cockpit: Cockpit
   private flagship = new Mesh(shieldBall, barrierShader())
@@ -118,6 +120,7 @@ export class Squadrons {
     readonly scene: Scene,
   ) {
     this.cockpit = new Cockpit(scene, library.paint)
+    this.drops = new Payloads(scene, library.paint)
     for (let i = 0; i < 2; i++) {
       const fleet = {} as Record<ShipClass, Squadron>
       for (const kind of classes) {
@@ -160,9 +163,10 @@ export class Squadrons {
     lite: boolean,
     height: number,
   ) {
-    this.cockpit.frame(game, cam, chase.nose && !chase.rear)
+    this.cockpit.frame(game, cam, (chase.nose && !chase.rear) || game.gunner.active)
     this.focalLength = height * 0.5 * cam.projectionMatrix.elements[5]
     for (const b of this.list) b.begin()
+    this.drops.begin()
     this.visible = 0
     this.hero.visible = this.flagship.visible = false
     if (game.controlsEnabled) {
@@ -180,9 +184,10 @@ export class Squadrons {
         this.visible++
         this.aircraft(u, temp.center.distanceToSquared(cam.position), l, t, ribbon, alpha, lite)
       }
-      this.bolts(game, f, l, alpha, lite)
+      this.bolts(game, f, l, alpha, lite, cam.position)
     }
     for (const b of this.list) b.end()
+    this.drops.end()
   }
   private pilot(g: Battle, chase: Chase, l: Lights, t: number, lite: boolean) {
     const p = g.player
@@ -354,7 +359,7 @@ export class Squadrons {
       l.hot(at, u.radius * 0.74, color, 0.98)
     }
   }
-  private bolts(b: Battle, f: Frustum, l: Lights, alpha: number, lite: boolean) {
+  private bolts(b: Battle, f: Frustum, l: Lights, alpha: number, lite: boolean, eye: Vector3) {
     for (const m of b.ordnance.active) {
       if (!m.active) continue
       const mode = m.mode
@@ -363,6 +368,10 @@ export class Squadrons {
       temp.radius = laser ? 51 : 84
       if (!f.intersectsSphere(temp)) continue
       const origin = temp.center
+      if (m.ballistic) {
+        this.drops.draw(m, eye, l, origin, alpha, lite)
+        continue
+      }
       const w = m.size
       const color = m.team
         ? laser
@@ -391,6 +400,7 @@ export class Squadrons {
   }
   dispose() {
     for (const batch of this.list) batch.dispose()
+    this.drops.dispose()
     this.cockpit.dispose()
     this.flagship.material.dispose()
     this.hero.removeFromParent()

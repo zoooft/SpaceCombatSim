@@ -11,7 +11,7 @@ import { Mixer } from '../sound/mixer'
 import type { Callout } from '../sound/radio'
 import { Profile, type Settings } from '../game/profile'
 import { Battle } from '../game/battle'
-import type { Effect, Signals, SoundCue } from '../game/actors'
+import type { Effect, Signals, SoundCue, HitLayer } from '../game/actors'
 import { type ShipClass, type Side, type Level, STEP, clamp } from '../game/data'
 import { PilotInput, type InputHost } from '../input'
 import { HUD } from '../ui/hud'
@@ -163,7 +163,7 @@ export class Game implements Signals, InputHost {
   }
   call(key: Callout) {
     if (this.firstCall && key === launchCall[this.level]) return
-    this.audio.call(key)
+    return this.audio.call(key)
   }
   cue(name: SoundCue, p?: Vector3) {
     if (this.firstCall) return
@@ -180,9 +180,9 @@ export class Game implements Signals, InputHost {
     if (this.effects) this.effects.shake = Math.max(this.effects.shake, intensity * 0.94)
     if (this.battle) this.hud.hurt(intensity, from, shield, this.battle.player.p)
   }
-  confirm(amount: number, kill: boolean, system: boolean) {
-    this.hud.confirm(kill, amount, system)
-    this.cue(kill && !system ? 'ace' : 'hit')
+  confirm(amount: number, kill: boolean, layer: HitLayer) {
+    this.hud.confirm(kill, amount, layer)
+    this.cue(kill && layer === 'craft' ? 'ace' : 'hit')
   }
   action(code: string) {
     if (code === 'KeyV' && this.view) {
@@ -493,7 +493,7 @@ export class Game implements Signals, InputHost {
           const panel = this.menu.element.firstElementChild
           panel?.classList.toggle('reading', this.input.tactical)
           if (panel && this.activeTime >= this.refreshTouch) {
-            updateTouch(panel, this.view.battle.player)
+            updateTouch(panel, this.view.battle.player, this.view.battle.gunner.active)
             this.refreshTouch = this.activeTime + 0.09
           }
         }

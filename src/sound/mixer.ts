@@ -2,12 +2,13 @@ import { asset } from '../assets'
 import { Vector3 } from 'three'
 import { clamp } from '../game/data'
 import type { SoundCue } from '../game/actors'
+import type { Hardpoint } from '../game/capital'
 import type { Battle } from '../game/battle'
 import type { Settings } from '../game/profile'
-import { radio, wing, type Callout } from './radio'
+import { radio, channel, type Callout } from './radio'
 import { nacelle, tones } from './synthesis'
 
-type Library = 'armory' | 'detonations' | 'control' | 'wing' | 'impact'
+type Library = 'comms' | 'assault' | 'armory' | 'detonations' | 'control' | 'wing' | 'impact'
 type Track = 'overture' | 'sortie' | 'siege' | 'return'
 type Soundbank = ReturnType<typeof tones>
 type Voice = keyof Soundbank
@@ -16,6 +17,8 @@ const path = (name: string) => asset('audio/' + name + '.mp3')
 const center = new Vector3()
 
 const urgent = new Set<Callout>([
+  'lance',
+  'silenced',
   'jump',
   'corvette',
   'victory',
@@ -30,9 +33,16 @@ const urgent = new Set<Callout>([
   'talon',
   'elites',
   'pierce',
+  'lastWing',
+  'atlasBay',
+  'permanent',
+  'withdraw',
   'seals',
 ])
 const interrupt = new Set<Callout>([
+  'silenced',
+  'withdraw',
+  'lastWing',
   'jump',
   'corvette',
   'victory',
@@ -44,6 +54,15 @@ const interrupt = new Set<Callout>([
   'core',
 ])
 const idle = new Set<Callout>([
+  'reduced',
+  'coasting',
+  'heading',
+  'behind',
+  'tracking',
+  'inside',
+  'copilot',
+  'restored',
+  'airControl',
   'rival',
   'ace',
   'bombers',
@@ -86,6 +105,7 @@ export class Mixer {
   private track: Track = 'overture'
   private variation = 0
   private playing?: Playback
+  private readonly charges = new Map<Hardpoint, Playback>()
   private radio?: Playback
   private current = ''
   private version = 0
@@ -102,7 +122,9 @@ export class Mixer {
   private intercom = 0
   private elapsed = 0
   get speaker() {
-    return this.lastLine && this.lastLine in wing ? 'ROOK   /   WING LEAD' : 'ATLAS   /   FLIGHT CONTROL'
+    return this.lastLine && channel(this.lastLine) !== 'control'
+      ? 'ROOK   /   WING LEAD'
+      : 'ATLAS   /   FLIGHT CONTROL'
   }
   caption = ''
   seconds = 0
@@ -156,17 +178,12 @@ export class Mixer {
     }
   }
   private async loadSamples() {
-    const names: Library[] = ['armory', 'detonations', 'control', 'wing', 'impact']
+    const names: Library[] = ['armory', 'detonations', 'control', 'wing', 'impact', 'comms', 'assault']
     try {
       await Promise.all(
         names.map(async (key) => {
           this.clips[key] = await this.decode(key)
-          if (
-            this.seconds > 0.5 &&
-            this.lastLine &&
-            key === (this.lastLine in wing ? 'wing' : 'control') &&
-            !this.radio
-          )
+          if (this.seconds > 0.5 && this.lastLine && key === channel(this.lastLine) && !this.radio)
             this.transmit(this.lastLine)
         }),
       )
@@ -265,10 +282,10 @@ export class Mixer {
     }
   }
   call(key: Callout) {
-    if (this.intercom > 0 && idle.has(key)) return
+    if (this.intercom > 0 && idle.has(key)) return false
     if (this.seconds > 0) {
-      if (!urgent.has(key)) return
-      if (this.lastLine && urgent.has(this.lastLine) && !interrupt.has(key)) return
+      if (!urgent.has(key)) return false
+      if (this.lastLine && urgent.has(this.lastLine) && !interrupt.has(key)) return false
       // The last drive can open the core on the very same hit. Preserve
       // the engine report and the tail of a mission briefing, then check
       // that the reactor still exists before issuing an attack order.
@@ -284,10 +301,11 @@ export class Mixer {
     this.seconds = length
     this.intercom = length + 3.5
     this.elapsed = 0
-    if (this.ctx && this.clips[key in wing ? 'wing' : 'control']) this.transmit(key)
+    if (this.ctx && this.clips[channel(key)]) this.transmit(key)
+    return true
   }
   private transmit(key: Callout) {
-    const spoken = this.clips[key in wing ? 'wing' : 'control']!
+    const spoken = this.clips[channel(key)]!
     const [start, length] = radio[key]
     if (this.elapsed < 0.15) this.tone('open', 0.86)
     this.radio = this.play(spoken, 0.96, 0, 1, start + this.elapsed, length - this.elapsed, this.voice)
@@ -303,7 +321,28 @@ export class Mixer {
   }
   tick(b: Battle | undefined, dt: number) {
     if (this.paused || this.hidden) return
+    if (this.charges.size) {
+      for (const [gun, sound] of this.charges) {
+        if (!b?.live || gun.charge === 0 || !gun.alive || gun.hacked > 0 || !b.caps.includes(gun.cap)) {
+          this.fade(sound, 0.06)
+          this.charges.delete(gun)
+        }
+      }
+    }
     this.intercom -= dt
+    if (
+      this.seconds > 0 &&
+      b &&
+      ((this.lastLine === 'beam' && !b.fleet.warning) ||
+        (this.lastLine === 'lance' && !b.encounter.charging) ||
+        (this.lastLine === 'behind' && !b.flight.aceBehind()) ||
+        (this.lastLine === 'heading' && !b.gunner.active) ||
+        (this.lastLine === 'sister' && !b.roster.hasBay(1)) ||
+        (this.lastLine === 'copilot' && !b.gunner.active) ||
+        (this.lastLine === 'inside' && !b.flight.field) ||
+        (this.lastLine === 'tracking' && !b.controlsEnabled))
+    )
+      this.clearRadio()
     if (this.seconds > 0) {
       this.elapsed += dt
       this.seconds -= dt
@@ -386,35 +425,48 @@ export class Mixer {
       center.subVectors(at, p.p)
       const distance = center.length()
       const range =
-        key === 'detonate' || key === 'beam' || key === 'rupture' || key === 'seal'
+        key === 'collapse' ||
+        key === 'charging' ||
+        key === 'detonate' ||
+        key === 'beam' ||
+        key === 'rupture' ||
+        key === 'seal'
           ? 1790
           : key === 'explosion'
             ? 516
             : 225
       if (distance > range * 3.46) return
-      pan = (0.85 * center.dot(p.right)) / Math.max(1, distance)
+      pan = (0.85 * center.dot(b.flight.sightRight)) / Math.max(1, distance)
       volume = clamp((1 - distance / (range * 3.46)) / (1 + (distance / range) * 0.73), 0, 1)
     }
     const gap =
-      key === 'hit'
-        ? 0.047
-        : key === 'shield' || key === 'hurt'
-          ? 0.097
-          : key === 'warning'
-            ? 0.072
-            : key === 'acquired'
-              ? 0.29
-              : key === 'lock'
-                ? 0.123
-                : key === 'plink'
-                  ? 0.164
-                  : at
-                    ? 0.066
-                    : 0.026
+      key === 'membrane'
+        ? 1.17
+        : key === 'charging'
+          ? 1.44
+          : key === 'station'
+            ? 0.43
+            : key === 'collapse'
+              ? 0.8
+              : key === 'hit'
+                ? 0.047
+                : key === 'shield' || key === 'hurt'
+                  ? 0.097
+                  : key === 'warning'
+                    ? 0.072
+                    : key === 'acquired'
+                      ? 0.29
+                      : key === 'lock'
+                        ? 0.123
+                        : key === 'plink'
+                          ? 0.164
+                          : at
+                            ? 0.066
+                            : 0.026
     if (!this.permit(at ? 'world' + key : key, gap)) return
     const shift = 0.967 + Math.random() * 0.067
     const sample = (
-      name: 'armory' | 'detonations' | 'impact',
+      name: 'armory' | 'detonations' | 'impact' | 'assault',
       offset: number,
       length: number,
       gain: number,
@@ -483,7 +535,39 @@ export class Mixer {
       case 'warp':
         sample('detonations', 6.83, 3.64, 1, 0.88)
         break
+      case 'station':
+        sample('assault', 0, 1.72, 0.49, 1.36)
+        break
+      case 'drop':
+        sample('assault', 2.37, 1.86, 0.68, 1.05)
+        tone('echo', 0.3, 0.72)
+        break
+      case 'membrane':
+        sample('assault', 4.86, 2.85, 0.54, 1.27)
+        break
+      case 'collapse':
+        sample('assault', 15.9, 2.7, 1.06, 0.96)
+        break
+      case 'charging':
+        if (at && b && this.clips.assault) {
+          for (const cap of b.caps)
+            for (const part of cap.points) {
+              if (part.p === at && part.charge > 0 && part.timer > 0.5) {
+                const buildup = this.play(
+                  this.clips.assault,
+                  0.54 * volume,
+                  pan,
+                  2.82 / part.timer,
+                  8.5,
+                  2.82,
+                )
+                this.charges.set(part, buildup)
+              }
+            }
+        }
+        break
       case 'beam':
+        sample('assault', 11.71, 3.75, 1.08, 0.97)
         tone('beam', 1)
         sample('armory', 2, 0.614, 0.33, 0.54)
         break

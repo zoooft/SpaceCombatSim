@@ -1,3 +1,4 @@
+import { BOMB_RANGE } from './bombs'
 import type { Projectile, Weapon } from './actors'
 import type { Capital, Hardpoint, HullType } from './capital'
 import { clamp, type ShipClass, ships } from './data'
@@ -19,7 +20,13 @@ export function penetration(frame: ShipClass, hull: HullType, point: Hardpoint |
   if (point?.system === 'defense' && point.vulnerable)
     armor = Math.max(armor, frame === 'interceptor' ? 0.42 : 0.87)
   if (point?.system === 'hangar' && point.vulnerable && frame === 'strike') armor = Math.max(armor, 0.68)
-  if (mode === 'torpedo') return armor * 1.6
+  if (frame === 'gunship') {
+    // Paired rapid rails shred craft, but splash harmlessly on armor. The
+    // separately loaded shaped-charge rockets are the siege weapon.
+    if (mode === 'barrage') return hull === 'dreadnought' ? 1.08 : hull === 'corvette' ? 1.28 : 1.17
+    if (mode === 'laser' || mode === 'turret') return armor * 0.19
+  }
+  if (mode === 'bomb') return armor * 1.6
   if (mode === 'cluster') return armor * 1.15
   if (mode === 'missile') return armor * 1.18
   if (mode === 'ion') return armor * 0.36
@@ -37,7 +44,7 @@ export function gunLife(kind: ShipClass) {
 }
 
 export function lockRange(kind: ShipClass) {
-  return kind === 'bomber' ? 2120 : kind === 'interceptor' ? 1280 : 1650
+  return kind === 'bomber' ? BOMB_RANGE : kind === 'interceptor' ? 1280 : 1650
 }
 
 /** Damage at the impact site. Keep the launch type even if the shooter was
@@ -55,10 +62,22 @@ export function capitalHit(q: Projectile, cap: Capital, point: Hardpoint | null)
   return amount
 }
 
+/** Field disruption and armor penetration are deliberately different. The
+ * interceptor can help open a window without drilling through the keel. */
+export function fieldHit(q: Projectile) {
+  if (q.mode === 'flak') return q.damage * 0.12
+  if (q.mode === 'ion') return q.damage * 1.78
+  if (q.mode === 'barrage') return q.damage * 0.88
+  if (q.mode === 'bomb') return q.damage * 0.94
+  if (q.mode === 'cluster') return q.damage * 0.54
+  if (q.mode === 'missile') return q.damage * 0.84
+  return q.damage * (q.launcher === 'interceptor' ? 0.19 : q.launcher === 'gunship' ? 0.22 : 0.49)
+}
+
 export function craftHit(q: Projectile) {
   // An anti-ship shaped charge spends its heavy penetrator on the far
   // side of a fighter. Fragments still hurt, including on a direct hit.
-  if (q.mode === 'torpedo') return q.damage * 0.29
+  if (q.mode === 'bomb') return q.damage * 0.29
   if (q.mode === 'cluster') return q.damage * 0.34
   if (q.mode === 'lance') return q.damage * 0.21
   return q.damage

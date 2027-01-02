@@ -46,6 +46,7 @@ export class Scope {
   private fade!: CanvasGradient
   protected damage!: CanvasGradient
   protected shieldDamage!: CanvasGradient
+  protected fieldSweep!: CanvasGradient
   constructor(
     readonly canvas: HTMLCanvasElement,
     private readonly software = false,
@@ -102,6 +103,7 @@ export class Scope {
     }
     this.damage = vignette('#d32519')
     this.shieldDamage = vignette('#007bbf')
+    this.fieldSweep = vignette('#3de6ff')
   }
   begin(projection: Matrix4, lens: number, touch: boolean) {
     this.clip.copy(projection)

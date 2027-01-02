@@ -40,14 +40,20 @@ test('Siege cascades between nearby systems, ruptures the hull, splits ordnance 
   const first = c.find('shield')!,
     other = c.points.find((h) => h.system === 'shield' && h !== first)!
   b.damageCapital(c, first, first.hp + 110, p, 'laser', first.p)
-  assert.equal(other.maxHp - other.hp, 330)
-  assert.ok(Math.abs(c.maxHull - c.hull - c.maxHull * 0.08 - 110) < 0.01)
+  const arcs = c.points.filter((h) => h.maxHp - h.hp === 330)
+  assert.equal(arcs.length, 2)
+  assert.ok(arcs.every((t) => t.p.distanceTo(first.p) < 1770))
+  assert.ok(
+    Math.abs(c.maxHull - c.hull - c.maxHull * 0.08 - 110 - first.maxHp * 0.24 - 2 * 330 * 0.74) < 0.01,
+  )
+  p.p.copy(other.p).add(new Vector3(0, 316, 139))
+  p.aimAt(other.p.x, other.p.y, other.p.z)
   b.flight.target(other)
   p.lock = 1
   b.combat.secondary(p)
-  const torpedoes = b.ordnance.active.filter((q) => q.mode === 'torpedo')
-  assert.equal(torpedoes.length, 3)
-  assert.ok(torpedoes.every((q) => q.guided && q.tracking && q.target === other))
+  const bombs = b.ordnance.active.filter((q) => q.mode === 'bomb')
+  assert.equal(bombs.length, 3)
+  assert.ok(bombs.every((q) => q.guided && q.tracking && q.target === other))
   for (let i = 0; i < 7; i++) b.combat.cannon(p)
   assert.equal(b.ordnance.active.filter((q) => q.mode === 'lance').length, 0)
   b.combat.cannon(p)
@@ -153,7 +159,7 @@ test('a heavy secondary can capture a damaged battery and redirect its fire, eve
   const battery = c.find('battery')!,
     engine = c.find('engine')!
   b.damageCapital(c, battery, battery.hp * 0.31, p, 'laser', battery.p)
-  b.damageCapital(c, battery, battery.maxHp, p, 'torpedo', battery.p)
+  b.damageCapital(c, battery, battery.maxHp, p, 'bomb', battery.p)
   assert.equal(battery.hacked, 12)
   assert.equal(battery.hp, 1)
   const ownGuns = b.recorder.siege[0]

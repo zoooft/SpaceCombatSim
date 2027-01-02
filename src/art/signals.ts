@@ -47,13 +47,13 @@ export function signals(g: Battle, l: Lights, t: number, lite: boolean) {
   if (g.level === 3) {
     const c = g.caps[1]
     if (c.coreOpen) guide(c, l, t, lite)
-    else if (!c.shield && e.pulseTime < 5.7) {
+    else if (e.pulseGrid && e.pulseTime < 5.7) {
       const level = clamp(1 - e.pulseTime / 5.7)
       const core = c.find('core')!
       p.copy(core.p)
       p.y += 64
       for (const turret of c.points) {
-        if (!turret.alive || turret.system !== 'defense') continue
+        if (!turret.alive || turret.system !== 'defense' || turret.ventral) continue
         q.copy(turret.p)
         q.y += 21
         l.ray(q, p, 4 + level * 4.3, 0xdf60ff, 0.25 + level * 0.56)

@@ -9,7 +9,7 @@ import {
   type AttackSource,
   type Weapon,
 } from './actors'
-import { Capital, Hardpoint, sector, type System } from './capital'
+import { Capital, FIELD_RESET, Hardpoint, sector, type System } from './capital'
 import { clamp, distinctions, type Level, type ShipClass, random, SHIELD_DELAY, STEP } from './data'
 import {
   type Settings,
@@ -29,6 +29,8 @@ import { Collisions } from './collisions'
 import { AirCover } from './airCover'
 import { Combat } from './combat'
 import { Director } from './director'
+import { Gunner } from './gunner'
+import { Fleet } from './fleet'
 import { Encounter, SIEGE } from './encounter'
 import { type Callout } from '../sound/radio'
 
@@ -82,6 +84,8 @@ export class Battle {
   wave = 0
   waveTimer = 28
   warned = false
+  withdrawn = false
+  siegeAtRisk = false
   primary = ''
   detail = ''
   clearedSystems = 0
@@ -90,7 +94,8 @@ export class Battle {
   launched = 0
   destroyed = false
   highAlert = 0
-  private beamWarned = -40
+  readonly fleet = new Fleet(this)
+  readonly gunner = new Gunner(this)
   private outcomeCommitted = false
   private currentObjective: Hardpoint | null = null
 
@@ -144,6 +149,16 @@ export class Battle {
   }
   get objective() {
     return this.currentObjective
+  }
+  /** In the ambush, hitting the field is itself a win condition. When
+   * little charge remains or the exposed faces are all stripped, point
+   * pilots at that route instead of repeatedly prompting a sealed run. */
+  get finishField() {
+    const c = this.caps[1]
+    if (this.level !== 1 || !c.active || !c.shield || this.phase !== 'combat') return false
+    if (c.shield < c.maxShield * 0.145) return true
+    for (const p of c.points) if (p.system === 'shield' && p.alive && !p.sealed) return false
+    return true
   }
   get enemy() {
     if (this.level === 1 && !this.caps[1].active) return this.caps[2]
@@ -232,6 +247,7 @@ export class Battle {
       this.encounter.tick(dt)
     }
     this.combat.tick(dt)
+    if (this.level === 4 && this.phase === 'combat') this.checkSiege()
     if (!this.bonus) this.checkDistinction()
     if (this.tickCount % 13 === 0) this.refreshObjective()
     this.inputs.consume()
@@ -252,12 +268,14 @@ export class Battle {
   dock() {
     if (!this.controlsEnabled || !this.roster.dock()) return false
     this.destroyed = false
+    this.gunner.reset()
     this.inputs.clear()
     this.events.cue('repair')
     this.ai.detachPlayer()
     return true
   }
   private directWaves(dt: number) {
+    if (!this.roster.hasBay(1)) return
     this.waveTimer -= dt
     if (this.waveTimer > 0) return
     this.wave++
@@ -279,125 +297,11 @@ export class Battle {
         if (c.sinking > 0) this.breakup(c, dt)
         continue
       }
-      c.shieldFlash = Math.max(0, c.shieldFlash - 2.7 * dt)
-      c.flash = Math.max(0, c.flash - 4.5 * dt)
-      if (c.coreOpen) c.gate = clamp(c.gate + dt * 0.52)
-      if (c.mobile) {
-        c.yaw += c.turnRate * dt
-        c.v.set(0, 0, 0)
-        if (!c.station && c.team) {
-          const a = this.time * 0.026 + c.index * 2.8
-          c.v.set(Math.sin(a) * 1.3, Math.cos(a * 0.84) * 0.48, Math.sin(a * 0.69) * 0.81)
-          if (c.kind === 'corvette' && !c.warded) {
-            // Corvette attack run. A live drive closes on Atlas and then
-            // strafes across its bow. Taking out the engine fixes the shot.
-            const x = c.p.x - this.atlas.p.x,
-              z = c.p.z - this.atlas.p.z
-            const distance = Math.max(1, Math.hypot(x, z))
-            const dive = clamp((distance - 1730) / 620)
-            const rate = this.level === 1 ? 21 : 12
-            c.v.x += (rate * (-x * dive + z * (1 - dive))) / distance
-            c.v.z += (rate * (-z * dive - x * (1 - dive))) / distance
-          }
-          c.p.addScaledVector(c.v, dt)
-        }
-        c.recompute()
-      } else if (c.kind !== 'atlas') {
-        // A destroyed drive also eliminates every hardpoint's angular lead.
-        if (c.v.lengthSq() > 0) {
-          c.v.set(0, 0, 0)
-          c.recompute()
-        }
-        this.bleed(c, (c.coreOpen ? 23 : 9) * dt)
-        if (!c.active) continue
-      }
-      for (let i = 0; i < c.points.length; i++) {
-        const p = c.points[i]
-        p.flash = Math.max(0, p.flash - dt * 4)
-        p.breachFlash = Math.max(0, p.breachFlash - dt)
-        p.muzzleFlash = Math.max(0, p.muzzleFlash - 4.45 * dt)
-        if (p.hp <= 0) continue
-        if (p.hacked > 0 && p.hacked <= dt) p.timer = p.system === 'battery' ? 6.8 : 1.4
-        p.hacked = Math.max(0, p.hacked - dt)
-        if (p.system !== 'battery' && p.system !== 'defense') continue
-        p.timer -= dt
-        if (p.system === 'defense') this.ai.defense(p)
-        else this.broadside(p)
-      }
+      this.fleet.update(c, dt)
+      if (this.phase !== 'combat') return
     }
   }
-  private broadside(p: Hardpoint) {
-    const cap = p.cap
-    const target = cap.team ? this.atlas : this.enemy
-    if (!target.active || cap.warded) return
-    if (p.hacked > 0) {
-      if (p.timer > 0) return
-      p.timer = 3.72
-      const victim = cap.find('engine') ?? cap.find('defense') ?? cap.find('bridge')
-      this.events.fx('beam', p.p, 6.3, 0, victim?.p ?? cap.p)
-      this.events.cue('beam', p.p)
-      if (victim) this.damageCapital(cap, victim, 192, p, 'turret', victim.p)
-      this.bleed(cap, 83)
-      return
-    }
-    const bridge = cap.kind !== 'corvette' && !cap.station
-    if (bridge && !cap.live('bridge')) {
-      p.charge = 0
-      return
-    }
-    if (p.timer > 3.6) {
-      p.charge = 0
-      return
-    }
-    p.charge = clamp(1 - p.timer / 3.6)
-    if (
-      cap.team &&
-      p.timer > 0 &&
-      this.time - this.beamWarned > 32 &&
-      cap.kind === 'dreadnought' &&
-      !this.encounter.charging
-    ) {
-      this.beamWarned = this.time
-      this.events.call('beam')
-    }
-    if (p.timer > 0) return
-    p.charge = 0
-    // Sable's single siege battery has to sustain pressure after Harbinger
-    // jumps. Its faster broadside ends as soon as the player takes it out.
-    const siege = this.level === 1 && cap.kind === 'corvette'
-    p.timer = siege
-      ? SIEGE.min + this.rng() * (SIEGE.max - SIEGE.min)
-      : cap.team
-        ? 17.7 - this.level * 0.73 + this.rng() * 6
-        : 10 + this.rng() * 8
-    const victim = target
-    const t =
-      (!cap.team && victim.points.find((q) => q.seals > 0 && q.vulnerable)) ||
-      victim.find('shield') ||
-      victim.find('battery') ||
-      victim.find('engine') ||
-      victim.find('bridge') ||
-      (!victim.coreOpen && (victim.find('hangar') || victim.find('defense'))) ||
-      victim.find('core')
-    const pos = t ? t.p : victim.p
-    p.muzzleFlash = 1
-    this.events.fx('beam', p.p, cap.kind === 'dreadnought' ? 13 : 8, p.team, pos)
-    this.events.cue('beam', p.p)
-    const dmg = !cap.team
-      ? 295
-      : siege
-        ? SIEGE.damage
-        : cap.kind === 'dreadnought'
-          ? this.level === 4
-            ? 284
-            : 342
-          : cap.station
-            ? 295
-            : this.level === 4
-              ? 135
-              : 168
-    this.damageCapital(victim, t, dmg, p, 'turret', pos)
-  }
+
   /** The selected target and the mission marker are independent. */
   pickObjective(origin: Vector3, cap = this.enemy, skip: Hardpoint | null = null): Hardpoint | null {
     // The bridge is a strategic target during the final lance charge.
@@ -410,10 +314,12 @@ export class Battle {
       chosen: Hardpoint | null = null
     for (const p of cap.points) {
       if (!p.vulnerable || p === skip) continue
+      if (this.level === 1 && cap === this.caps[1] && p.system !== 'shield') continue
       if (!p.required && p.system !== 'core') continue
       const delta = p.p.distanceToSquared(origin)
       const score =
         (delta + (p.sealed ? 100_000_000 : 0)) *
+        (p.system === 'shield' ? (cap.shield ? 0.19 : 0.41) : 1) *
         (p.hacked > 0 ? 5 : p.system === 'core' ? 0.06 : p.system === 'battery' ? 0.81 : 1)
       if (score < best) {
         best = score
@@ -433,27 +339,33 @@ export class Battle {
       tip = 'Jump drive spooling'
     } else if (this.level === 1 && cap.kind === 'dreadnought') {
       objective = 'Break the dreadnought shield'
-      tip = cap.live('shield') + ' generators  ·  Escort bombers to breach seals'
+      tip = this.finishField
+        ? cap.inside(this.player.p)
+          ? 'Climb out and fire back into the field'
+          : 'Finish the shield from outside'
+        : cap.inside(this.player.p)
+          ? 'Inside field  ·  Hit the generators'
+          : 'Drain the field or fly inside to hit generators'
     } else if (this.level === 1) {
       objective = 'Destroy the blockade corvette'
       tip =
-        cap.shield > 0
-          ? 'Collapse the shield'
+        cap.live('shield') > 0
+          ? 'Fly inside the shield to hit the generator'
           : !cap.coreOpen
             ? cap.live('battery')
               ? cap.live('engine')
-                ? 'Destroy the battery and drive'
+                ? 'Destroy the battery and engines'
                 : 'Silence the battery'
-              : 'Stop the corvette’s drive'
+              : 'Disable the remaining engines'
             : 'Destroy the exposed reactor'
     } else if (this.level === 2) {
       const n = Number(!this.caps[1].active) + Number(!this.caps[2].active)
       objective = 'Sink the twin carriers  ·  ' + n + ' / 2'
       tip =
-        cap.shield > 0
+        cap.live('shield') > 0
           ? this.encounter.linked
-            ? 'Hit generators before the next repair pulse'
-            : 'Overload the generators'
+            ? 'Hit bays to stop repairs and launches'
+            : 'Destroy generators under the field'
           : !cap.coreOpen
             ? cap.live('hangar')
               ? cap.live('bridge')
@@ -463,33 +375,33 @@ export class Battle {
             : 'Destroy the exposed reactor'
     } else if (this.level === 3) {
       objective =
-        cap.shield > 0
+        cap.live('shield') > 0
           ? 'Destroy the shield pylons'
           : !cap.coreOpen
             ? 'Clear the defense rings'
             : 'Strike the trench reactor'
       tip =
-        cap.shield > 0
-          ? cap.live('shield') + ' shield pylons online'
+        cap.live('shield') > 0
+          ? cap.live('shield') + ' of 4 pylons online'
           : !cap.coreOpen
-            ? cap.live('defense') +
+            ? cap.grid +
               ' flak  ·  ' +
               cap.live('battery') +
               ' batteries  ·  ' +
-              (cap.live('defense') ? 'Evade pulses' : 'Grid offline')
+              (cap.grid ? 'Evade pulses' : 'Grid offline')
             : this.encounter.trenchRun
               ? 'Weapons ready  ·  Hit the reactor'
               : 'Fly through the lit trench to rearm'
     } else {
       objective =
-        cap.shield > 0
-          ? 'Break the flagship shield'
+        cap.live('shield') > 0
+          ? 'Disable the shield generators'
           : !cap.coreOpen
             ? 'Cripple the dreadnought'
             : 'Destroy the flagship core'
       tip =
-        cap.shield > 0
-          ? cap.live('shield') + ' generators  ·  Escort bombers to breach seals'
+        cap.live('shield') > 0
+          ? cap.live('shield') + ' of 3 emitters  ·  Escort bombers to breach seals'
           : !cap.coreOpen
             ? this.encounter.charging
               ? 'Hit the bridge to stop the lance'
@@ -497,12 +409,21 @@ export class Battle {
                 ' batteries   ·   ' +
                 cap.live('engine') +
                 ' engines   ·   ' +
-                cap.live('defense') +
+                cap.grid +
                 ' defenses'
             : cap.find('core')?.seals
               ? 'Cover bombers to breach the core'
               : 'No retreat. Finish the Harbinger.'
     }
+    if (cap.recharge > 0 && cap.live('shield')) tip = 'Field down  ·  Destroy generators before reset'
+    if (
+      this.phase === 'combat' &&
+      this.siegeAtRisk &&
+      this.level === 4 &&
+      cap === this.caps[1] &&
+      cap.points.some((part) => part.alive && part.seals > 0)
+    )
+      tip = 'Final bombers  ·  Keep them alive to break seals'
     if (this.primary !== objective || this.detail !== tip) {
       this.primary = objective
       this.detail = tip
@@ -554,6 +475,10 @@ export class Battle {
     if (damage > 0.00001) u.hp = Math.max(0, u.hp - damage)
     u.flash = 1
     if (u.player) {
+      if (!physical && source?.type === 'craft' && source.team !== u.team) {
+        source.threatGen = u.gen
+        source.lastThreat = this.time
+      }
       this.recorder.hit(mode, totalBefore - u.hp - u.shield, shield && u.shield === 0)
       this.events.hurt(clamp(incoming / Math.max(85, u.maxShield * 0.67) + 0.1), from, shield)
       if (shield && !u.shield && !physical) this.events.notice('Shields down  ·  Break away', 'danger')
@@ -568,7 +493,7 @@ export class Battle {
       }
     } else {
       this.events.fx(shield ? 'shield' : 'spark', from, u.radius * 0.88, u.team)
-      if (byPlayer) this.events.confirm(incoming, u.hp <= 0, false)
+      if (byPlayer) this.events.confirm(incoming, u.hp <= 0, 'craft')
     }
     if (u.hp > 0) return
     const credit = byPlayer || this.time - u.lastPlayerHit < 3
@@ -593,6 +518,7 @@ export class Battle {
       this.lastBlast.copy(u.p)
       this.record.deaths++
       this.destroyed = true
+      this.gunner.reset()
       this.inputs.clear()
       this.ai.detachPlayer()
     }
@@ -600,6 +526,66 @@ export class Battle {
     if (this.player.target === u) this.flight.lostContact()
   }
 
+  private scaleSiege(source: AttackSource, damage: number) {
+    if (source?.type !== 'craft' || source.player) return damage
+    if (source.team) return damage * (this.level === 4 ? 0.3 : this.level === 1 ? 0.46 : 0.405)
+    // Formation flights get their largest window while a pilot actively
+    // clears the enemy screen. With every defender gone there are many
+    // more pilots available to attack, even between directed salvos.
+    if (this.level === 1) return damage * (this.cover.dominance ? 0.37 : this.cover.coverRun ? 0.59 : 0.39)
+    return damage * (this.cover.coverRun ? 0.65 : 0.52)
+  }
+
+  /** The shield and the hardpoints have separate hit ledgers. This path is
+   * reached only when a swept shot actually enters a live ellipsoid. A
+   * killing hit is consumed at the boundary, including its area damage. */
+  damageShield(c: Capital, damage: number, source: AttackSource, mode: Weapon, at: Vector3) {
+    if (this.phase !== 'combat' || !c.active || c.warded || c.shield <= 0) return
+    const dealt = Math.min(c.shield, this.scaleSiege(source, damage))
+    c.shield -= dealt
+    c.shieldFlash = 1
+    c.toLocal(at, c.impact).divide(c.shieldSize).normalize()
+    this.events.fx('shield', at, Math.min(63, 8 + damage * 0.086), c.team)
+    if (c.team) this.recorder.energy[source?.type === 'craft' ? (source.player ? 0 : 1) : 2] += dealt
+    if (source?.type === 'craft' && source.player) {
+      this.events.confirm(dealt, false, 'shield')
+      if (
+        (mode === 'bomb' || mode === 'cluster') &&
+        !(this.level === 1 && c === this.caps[1]) &&
+        this.time - this.flight.lastArmorHint > 6
+      ) {
+        this.flight.lastArmorHint = this.time
+        this.events.notice('Field absorbed bomb  ·  Fly inside to hit modules')
+      }
+    }
+    if (!c.shield) this.shieldDown(c)
+  }
+
+  private shieldDown(c: Capital) {
+    c.shield = 0
+    c.shieldFlash = 0
+    this.events.fx('shock', c.p, c.bound, c.team)
+    if (this.level === 1 && c === this.caps[1]) {
+      this.phase = 'warp'
+      this.elapsed = 0
+      this.focus.copy(c.p)
+      this.events.call('jump')
+      this.events.cue('warp')
+      this.refreshObjective()
+      this.inputs.clear()
+      return
+    }
+    c.recharge = c.capacity > 0 ? FIELD_RESET : 0
+    this.events.cue('collapse', c.p)
+    if (c.team) this.events.call(c.recharge ? 'reset' : 'permanent')
+    this.events.notice(
+      c.name + (c.recharge ? ' field down  ·  Reboot in 30s' : ' field disabled permanently'),
+      c.team ? 'reward' : 'danger',
+    )
+    this.refreshObjective()
+  }
+
+  /** Damage at a physical contact already inside the field. */
   damageCapital(
     c: Capital,
     point: Hardpoint | null,
@@ -616,51 +602,38 @@ export class Battle {
       (source?.type === 'craft' && source.player) ||
       (source?.type === 'system' && source.cap === c && source.hacked > 0)
     if (point && point.cap !== c) point = null
-    const hitShield = c.shield > 0
-    // Strike wings can dismantle the fleet without the pilot, but doing
-    // so takes several coordinated passes. AI collateral hits use the same scale.
-    if (source?.type === 'craft' && !player) damage *= source.team ? (this.level === 4 ? 0.29 : 0.43) : 0.48
-    let bonus = 1
-    if (hitShield) {
-      if (!point || point.hp <= 0 || point.system !== 'shield') {
-        let distance = Infinity
-        point = null
-        for (let i = 0; i < c.points.length; i++) {
-          const p = c.points[i]
-          if (p.system !== 'shield' || p.hp <= 0) continue
-          const d = p.p.distanceToSquared(at)
-          if (d < distance) {
-            distance = d
-            point = p
-          }
-        }
-        // Stray fire grazes the envelope. A direct hit on a designated
-        // generator or on its collar carries much more energy.
-        bonus = 0.095
-      }
-      if (mode === 'ion') bonus *= 1.25
-      c.shieldFlash = 1
-      c.toLocal(at, c.impact).divide(c.shieldSize).normalize()
-    }
+    damage = this.scaleSiege(source, damage)
     if (!point?.vulnerable) {
-      const chip = damage * (mode === 'torpedo' ? 0.64 : 0.24)
+      const chip = damage * (mode === 'bomb' ? 0.64 : 0.24)
+      const before = c.hull
       this.bleed(c, chip)
-      if (player) this.events.confirm(chip, false, true)
-      if (player && this.time - this.flight.lastArmorHint > 5 && point?.system === 'core') {
+      const dealt = before - c.hull
+      if (dealt > 0) {
+        if (c.team) this.recorder.plating[source?.type === 'craft' ? (source.player ? 0 : 1) : 2] += dealt
+        if (player) this.events.confirm(dealt, !c.active, 'hull')
+        if (player || dealt >= 9) c.scar(at, dealt)
+      }
+      if (player || dealt >= 9) this.events.fx('spark', at, clamp(2 + Math.sqrt(dealt) * 0.71, 2, 23), c.team)
+      if (player && this.time - this.flight.lastArmorHint > 5 && (point?.system === 'core' || !dealt)) {
         this.flight.lastArmorHint = this.time
-        this.events.notice('Reactor armored  ·  H targets defenses')
+        this.events.notice(
+          c.coreOpen
+            ? 'Finish the exposed core'
+            : this.finishField
+              ? 'Hull breached  ·  Drain the field outside'
+              : 'Reactor armored  ·  Target the defenses',
+        )
       }
       return
     }
-    damage *= bonus
-    // Atlas and actual allied bomber torpedoes remove the final layers of
+    // Atlas and allied bombers remove the final layers of
     // a flagship's armor. A player can work on the exposed face in parallel,
     // but no amount of pilot fire, overkill or arcing can break the seals.
     if (point.seals > 0) {
       const siege =
         source?.team === 0 &&
         !player &&
-        (source.type === 'system' ? source.cap === this.atlas : mode === 'torpedo')
+        (source.type === 'system' ? source.cap === this.atlas : mode === 'bomb')
       if (siege) {
         point.seals--
         this.recorder.seals++
@@ -673,9 +646,15 @@ export class Battle {
           if (point.hp > damage) this.events.call(point.system === 'core' ? 'pierce' : 'opened')
         }
       }
+      if (player && point.sealed) this.cover.requestRun(point)
       if (player && point.sealed && this.time - this.flight.lastArmorHint > 5) {
         this.flight.lastArmorHint = this.time
-        this.events.notice('Seal intact  ·  Protect allied bombers', 'danger')
+        this.events.notice(
+          this.finishField
+            ? 'Seal intact  ·  Fire from outside the shield'
+            : 'Seal intact  ·  Escort allied bombers',
+          'danger',
+        )
       }
       damage = Math.min(damage, Math.max(0, point.hp - point.protectedHP))
       if (damage <= 0) return
@@ -689,6 +668,7 @@ export class Battle {
         point.timer = 0.36
         point.charge = 0
         this.events.notice('False orders  ·  Turret captured', 'reward')
+        this.events.call('captured')
         this.events.fx('fleet', point.p, 110, 0)
       }
       // Keep the captured gun intact through the triggering salvo. Primary
@@ -698,22 +678,35 @@ export class Battle {
     const dealt = Math.min(damage, point.hp)
     if (c.team) this.recorder.damage(source, dealt)
     point.hp -= dealt
+    if (player && point.sealed) this.cover.requestRun(point)
     point.flash = 1
     c.flash = 0.42
-    if (hitShield) c.shield = Math.max(0, c.shield - dealt)
-    if (player) this.events.confirm(dealt, point.hp <= 0, true)
-    this.events.fx(hitShield ? 'shield' : 'spark', at, Math.min(23, damage * 0.075 + 4), c.team)
-    // Generators absorb the shot completely. Structural damage propagates
-    // into the keel once armor has been opened up by the attack.
-    if (!hitShield) this.bleed(c, dealt * (c === this.atlas ? 0.81 : 0.74))
+    if (player) this.events.confirm(dealt, point.hp <= 0, 'system')
+    this.events.fx('spark', at, Math.min(23, damage * 0.075 + 4), c.team)
+    // This hit really landed on the hull. A generator is also a physical
+    // mount, and damage to its housing transfers a little into the deck.
+    this.bleed(c, dealt * (point.system === 'shield' ? 0.24 : c === this.atlas ? 0.81 : 0.74))
     if (point.hp > 0 || !c.active) return
     const credit = player || this.time - point.lastPlayerHit < 4
+    point.destroyedAt = this.time
+    point.charge = point.trackingPilot = point.muzzleFlash = point.burst = point.salvo = 0
     this.clearedSystems++
     this.encounter.destroyed(point)
+    if (!c.team && point.system !== 'shield') {
+      this.events.notice('Atlas  ·  ' + point.name + ' lost', 'danger')
+      this.highAlert = 7
+    }
+    if (point.system === 'hangar') {
+      if (c.team && !this.roster.hasBay(1)) {
+        this.events.notice('Last bay down  ·  Enemy launches stopped', 'reward')
+        this.events.call('cutOff')
+      } else if (!c.team) this.events.call('atlasBay')
+    }
     this.events.fx('system', point.p, point.radius * 1.65, c.team)
     this.events.cue('rupture', point.p)
     if (credit && c.team) {
       this.record.systems++
+      if (player) this.cover.suppress(point)
       this.grant(point.system === 'core' ? 2 : 1, point.name + ' destroyed')
       if (this.has('link')) this.combat.repair(this.player, 500, 32, 38, true)
     }
@@ -723,24 +716,31 @@ export class Battle {
       this.sink(c)
       return
     }
-    if (hitShield && c.live('shield') === 0) {
-      c.shield = 0
-      this.events.fx('shock', c.p, c.bound, c.team)
-      if (this.level === 1 && c === this.caps[1]) {
-        this.phase = 'warp'
-        this.elapsed = 0
-        this.focus.copy(c.p)
-        this.events.call('jump')
-        this.events.cue('warp')
-        this.refreshObjective()
-        this.inputs.clear()
-        return
+    if (point.system === 'shield') {
+      const wasUp = c.shield > 0
+      c.loseEmitter()
+      if (c.team && c.capacity && c.remaining() > 0) this.events.call('reduced')
+      if (!c.capacity) {
+        if (wasUp) this.shieldDown(c)
+        else {
+          if (c.team) this.events.call('permanent')
+          this.events.notice(c.name + ' field disabled permanently', c.team ? 'reward' : 'danger')
+        }
+        if (this.phase !== 'combat') return
       }
-      if (c.team) this.events.call('shield')
-      else this.events.notice('Atlas shields lost', 'danger')
     }
-    if (c.team && point.system === 'defense' && !c.live('defense') && c.remaining() > 0)
-      this.events.call('flak')
+    if (c.team && point.system === 'defense' && c.remaining() > 0) {
+      if (!c.live('defense')) this.events.call('flak')
+      else if (!c.grid && !point.ventral) this.events.call('topside')
+    }
+    if (
+      c.team &&
+      point.system === 'engine' &&
+      !c.live('engine') &&
+      c.remaining() > 0 &&
+      !(c === this.caps[1] && this.level === 4)
+    )
+      this.events.call('coasting')
     if (c === this.caps[1] && this.level === 4 && point.system === 'engine' && !c.live('engine'))
       this.events.call('pinned')
     if (!c.team && c.points.every((pt) => pt.hp <= 0 || pt.system === 'core')) {
@@ -843,6 +843,34 @@ export class Battle {
       if (!this.player.target) this.flight.target(this.currentObjective)
     }
   }
+  /** There are no phantom reserve launches. If the last actual siege ship
+   * and its launch bay have been lost, never strand a pilot at an unbreakable
+   * reactor. A bomb still in flight gets its chance to finish the breach. */
+  private checkSiege() {
+    const flagship = this.caps[1]
+    if (this.roster.hasBay(0) || (this.atlas.live('battery') && this.atlas.live('bridge'))) return
+    let sealed = false
+    for (const p of flagship.points) if (p.alive && p.seals) sealed = true
+    if (!sealed) return
+    if (!this.siegeAtRisk) {
+      this.siegeAtRisk = true
+      this.events.call('lastWing')
+      this.events.notice('Last strike wing  ·  Keep our bombers alive', 'danger')
+    }
+    for (const u of this.roster.teams[0]) if (u.alive && !u.player && u.kind === 'bomber') return
+    for (const q of this.ordnance.active) if (!q.team && !q.player && q.mode === 'bomb') return
+    this.withdrawn = true
+    this.events.call('withdraw')
+    this.phase = 'finale'
+    this.elapsed = 0
+    this.finale = this.atlas
+    this.focus.copy(this.atlas.p)
+    this.primary = 'Strike wing lost'
+    this.detail = 'Armor intact  ·  Fall back'
+    this.inputs.clear()
+    this.recorder.sample(this, true)
+    this.commitOutcome()
+  }
   private checkDistinction() {
     const done =
       this.level === 1
@@ -907,7 +935,7 @@ export class Battle {
   }
   private finishScene(dt: number) {
     for (const c of this.caps) if (c.sinking > 0) this.breakup(c, dt)
-    if (this.elapsed >= 2.94 && this.elapsed - dt < 2.94)
+    if (!this.withdrawn && this.elapsed >= 2.94 && this.elapsed - dt < 2.94)
       this.events.call(this.won ? (this.level === 4 ? 'victory' : 'clear') : 'lost')
     if (this.elapsed >= END_TIME) this.phase = this.won ? 'won' : 'lost'
   }
