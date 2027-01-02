@@ -8,7 +8,7 @@ Riftwing is an original Three.js arcade flight game. Its ships, hull layouts, st
 
 ## Launch
 
-**[Download Riftwing.html](https://github.com/zoooft/SpaceCombatSim/raw/refs/heads/work/release/Riftwing.html)** (34.23 MiB). Save the file and open it in a WebGL 2 browser. The game includes its own music, textures and fonts and works offline.
+**[Download Riftwing.html](https://github.com/zoooft/SpaceCombatSim/raw/refs/heads/work/release/Riftwing.html)** (about 36 MiB). Save the file and open it in a WebGL 2 browser. The game includes its own music, textures and fonts and works offline.
 
 ### Run from source
 
@@ -29,20 +29,22 @@ npm run dev
 
 ![Compare the four ships against Harbinger’s armor in the sortie briefing](docs/screens/briefing.webp)
 
-Press **I** in the Hangar to compare armor penetration, turn speed and weapon range against each capital ship. Press **V** there for a rotatable 3D view of the fleet. Switch frames for free when you dock.
+Use **Q / E** in the Hangar to inspect your weapons up close. Press **I** to compare armor penetration, turn speed and weapon range. From the briefing press **V** for a rotatable 3D view of the fleet, including the belly guns. Press **Enter** on a mount and rotate the model to see which turrets can reach you there. Use **F** to mark the approach for your next launch. Switch frames for free when you dock.
 
-- **Interceptor**. Hunt Talon aces with **X**. Each kill can call a fleet salvo against armor that your own repeaters barely dent.
+- **Interceptor**. Hunt Talon aces with **X**. One ace or two regular kills earn an allied salvo against armor that your own repeaters barely dent.
 - **Strike Fighter**. Protect Atlas from bombers, then hunt the corvette or pick off flak guns.
-- **Torpedo Bomber**. Lock heavy torpedoes from 2.12 km. Bank out early to avoid striking the hull.
-- **Assault Gunship**. Available from Mission 2. Trade speed and rolls for armor, strafing, a defensive brace and repair pulses. A loss puts this three-slot ship in drydock for 55 seconds.
+- **Siege Bomber**. Drop bombs from the belly rack along the amber arc. Hold a mount in sight within 1.06 km for a 1.52-second lock to guide the glide. Clear tracking flak before your run.
+- **Assault Gunship**. Available from Mission 2. Use the cannons against fighters and siege rockets against hardpoints. Brace, strafe and repair your wing. Take either turret with **Z** or **2 / 3** and direct your copilot with **N** or the tactical map. A loss puts this three-slot ship in drydock for 55 seconds.
 
 ## First sortie
 
 ![Bastion flanked by both carriers in the ring plane](docs/screens/carriers.webp)
 
-Start with the Strike Fighter. **Hold Shift without firing** to cruise toward the selected generator. Use your guided missiles when the lock ring fills. Bring the guns in below 1.55 km and aim directly at the generator. Glancing hits on the shield bubble do little. Follow the blue **Flank** cue if the ship blocks your shot.
+Start with the Strike Fighter. **Hold Shift without firing** to cruise toward the selected generator. Leave fuel for a boosted turn if a missile closes. Braking tightens your turn and preserves forward drift.
 
-**Gold seals require the fleet.** Keep allied bombers and Atlas batteries alive. They break the seals on Harbinger’s generators and reactor. Three ordinary fighter kills or one Talon kill earn a salvo. Select a vulnerable mount to direct the strike.
+**Shoot the shield or fly through it.** Hits from outside drain field energy. From inside, your fire damages plating and exposed systems directly. Strike missiles lock within 1.65 km and guns reach 1.55 km. A surviving generator reboots a depleted field after 30 seconds at its remaining capacity. Harbinger jumps on the first collapse in Mission 1. No enemy reinforcements arrive after that.
+
+**Gold seals require the fleet.** Keep allied bombers and Atlas batteries alive. They break seals on Harbinger’s generators and reactor. Follow the mint **Cover** mark to defend the strike lead. Keep killing enemy craft to earn salvos or select a vulnerable mount to direct the next strike.
 
 | Action | Keyboard and mouse |
 | --- | --- |
@@ -52,18 +54,21 @@ Start with the Strike Fighter. **Hold Shift without firing** to cruise toward th
 | Evasive roll and flares or Gunship brace | E when a missile closes |
 | Fire primary and secondary | Left / right mouse button or J / K |
 | Cycle reticle, threat, priority or capital targets | Q or middle click, T, X, H |
+| Return to the mission objective | Y |
+| Gunship stations | Z toggles pilot and turret. 1 / 2 / 3 select pilot, bow, aft. V swaps turrets. |
+| In a turret | N orders an approach. W / S change orbit radius. Hold Space to zoom. |
 | Class ability and Gunship overcharge | F, R |
 | Order four wingmates | C cycles Focus Fire, Guard Atlas and Free Hunt |
 | Look around | V switches chase and cockpit views, hold B for rear view |
 | Toggle auto-level | L |
-| Tactical map | Hold Tab. Left click to target, right click to direct your wing. Pick Atlas to defend it. |
+| Tactical map | Hold Tab. Left click to target, right click to direct your wing. Pick Atlas to defend it. A gunner can click empty space to set an orbit. |
 | Briefing, fleet recon and flight recorder | I in the Hangar, V in the briefing, I in the debrief |
 | Repair, rearm or change ship | Fly through the blue Atlas bay or hold G for 1.8 seconds |
 | Pause, mute, frame meter, fullscreen | Esc or P, M, F8, F11 |
 
 **Atlas can be destroyed.** The battle continues during a live redeployment. Pause if you need time to read the controls or study a build. If the browser prevents pointer lock, the mouse becomes an on-screen flight stick. Move toward the center to fly straight.
 
-Print the [two-sided flight reference](docs/Riftwing-flight-reference.pdf) for keyboard, controller and touch controls, aiming and ship abilities. Read the [pilot's guide](docs/pilots-guide.md) for mission tactics, talent builds and support saves.
+Print the [four-page flight reference](docs/Riftwing-flight-reference.pdf) for controls, ship selection, shield entry, bombing and Gunship station orders. Read the [pilot's guide](docs/pilots-guide.md) for mission tactics, talent builds and support saves.
 
 ## Packaging
 
@@ -87,11 +92,15 @@ Normal progress saves in the browser's local storage. Moving between origins, ch
 ```sh
 npm test
 npm run test:attrition
+ENFORCE=1 npm run test:air-war
+ENFORCE=1 npm run test:gunnery
 ENFORCE=1 npm run test:balance
 TALENT_PATHS=1 npm run test:balance
 npm run test:portable -- --assets-only
 npx playwright install chromium
 npm run test:browser
+npm run test:assault
+npm run test:planning
 npm run test:input
 npm run test:flightdeck
 npm run test:campaign

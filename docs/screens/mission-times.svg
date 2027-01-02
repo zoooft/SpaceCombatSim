@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 704" width="1200" height="704" role="img" aria-labelledby="charttitle chartdesc">
 <title id="charttitle">Time to clear each mission, by starting ship and talent training</title>
-<desc id="chartdesc">Ninety successful simulated flights. Forty of forty-five untrained flights and thirty-five fully trained replays fall within the five to ten minute target range. The fastest finishes are Bomber replays of Blockade Ambush.</desc>
+<desc id="chartdesc">Of 45 simulated flights in each group, 42 without talents and 21 with one complete talent branch took five to ten minutes.</desc>
 <rect x="0" y="0" width="1200" height="704" fill="#060e1c"/>
 <g font-family="Arial, Liberation Sans, sans-serif">
 <rect x="32" y="25" width="5" height="31" fill="#ff9a58"/>
@@ -15,157 +15,161 @@
 <g transform="translate(1011 42)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
 <text x="1027" y="48" fill="#eef5ff" font-size="17" font-weight="600" text-anchor="start" letter-spacing="0">Gunship</text>
 <rect x="32" y="119" width="1136" height="125" fill="#091527"/>
-<rect x="461.25" y="119" width="478.125" height="125" fill="#0c2431"/>
+<rect x="499.5" y="119" width="382.5" height="125" fill="#0c2431"/>
 <rect x="32" y="119" width="1136" height="1" fill="#28384c"/>
 <rect x="175" y="181" width="993" height="1" fill="#203148"/>
 <rect x="32" y="244" width="1136" height="125" fill="#0d192b"/>
-<rect x="461.25" y="244" width="478.125" height="125" fill="#0e2b35"/>
+<rect x="499.5" y="244" width="382.5" height="125" fill="#0e2b35"/>
 <rect x="32" y="244" width="1136" height="1" fill="#28384c"/>
 <rect x="175" y="306" width="993" height="1" fill="#203148"/>
 <rect x="32" y="369" width="1136" height="125" fill="#091527"/>
-<rect x="461.25" y="369" width="478.125" height="125" fill="#0c2431"/>
+<rect x="499.5" y="369" width="382.5" height="125" fill="#0c2431"/>
 <rect x="32" y="369" width="1136" height="1" fill="#28384c"/>
 <rect x="175" y="431" width="993" height="1" fill="#203148"/>
 <rect x="32" y="494" width="1136" height="125" fill="#0d192b"/>
-<rect x="461.25" y="494" width="478.125" height="125" fill="#0e2b35"/>
+<rect x="499.5" y="494" width="382.5" height="125" fill="#0e2b35"/>
 <rect x="32" y="494" width="1136" height="1" fill="#28384c"/>
 <rect x="175" y="556" width="993" height="1" fill="#203148"/>
 <text x="33" y="101" fill="#b6c9de" font-size="13" font-weight="700" text-anchor="start" letter-spacing="1.6">SECTOR</text>
 <text x="183" y="101" fill="#b6c9de" font-size="13" font-weight="700" text-anchor="start" letter-spacing="1.6">BUILD</text>
 <text x="1123" y="101" fill="#b6c9de" font-size="13" font-weight="700" text-anchor="middle" letter-spacing="1.2">IN RANGE</text>
 <rect x="270" y="119" width="1" height="500" fill="#2b4051"/>
-<text x="270" y="101" fill="#b6c9de" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">3:00</text>
-<rect x="365.63" y="119" width="1" height="500" fill="#2b4051"/>
-<text x="365.63" y="101" fill="#b6c9de" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">4:00</text>
-<rect x="461.25" y="119" width="1" height="500" fill="#50bcac"/>
-<text x="461.25" y="101" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">5:00</text>
-<rect x="556.88" y="119" width="1" height="500" fill="#2b4051"/>
-<text x="556.88" y="101" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">6:00</text>
+<text x="270" y="101" fill="#b6c9de" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">2:00</text>
+<rect x="346.5" y="119" width="1" height="500" fill="#2b4051"/>
+<text x="346.5" y="101" fill="#b6c9de" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">3:00</text>
+<rect x="423" y="119" width="1" height="500" fill="#2b4051"/>
+<text x="423" y="101" fill="#b6c9de" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">4:00</text>
+<rect x="499.5" y="119" width="1" height="500" fill="#50bcac"/>
+<text x="499.5" y="101" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">5:00</text>
+<rect x="576" y="119" width="1" height="500" fill="#2b4051"/>
+<text x="576" y="101" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">6:00</text>
 <rect x="652.5" y="119" width="1" height="500" fill="#2b4051"/>
 <text x="652.5" y="101" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">7:00</text>
-<rect x="748.13" y="119" width="1" height="500" fill="#2b4051"/>
-<text x="748.13" y="101" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">8:00</text>
-<rect x="843.75" y="119" width="1" height="500" fill="#2b4051"/>
-<text x="843.75" y="101" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">9:00</text>
-<rect x="939.38" y="119" width="1" height="500" fill="#50bcac"/>
-<text x="939.38" y="101" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">10:00</text>
+<rect x="729" y="119" width="1" height="500" fill="#2b4051"/>
+<text x="729" y="101" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">8:00</text>
+<rect x="805.5" y="119" width="1" height="500" fill="#2b4051"/>
+<text x="805.5" y="101" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">9:00</text>
+<rect x="882" y="119" width="1" height="500" fill="#50bcac"/>
+<text x="882" y="101" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">10:00</text>
+<rect x="958.5" y="119" width="1" height="500" fill="#2b4051"/>
+<text x="958.5" y="101" fill="#b6c9de" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">11:00</text>
 <rect x="1035" y="119" width="1" height="500" fill="#2b4051"/>
-<text x="1035" y="101" fill="#b6c9de" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">11:00</text>
+<text x="1035" y="101" fill="#b6c9de" font-size="16" font-weight="700" text-anchor="middle" letter-spacing="0">12:00</text>
 <rect x="32" y="619" width="1136" height="1" fill="#28384c"/>
 <text x="43" y="168" fill="#ff9a58" font-size="14" font-weight="700" text-anchor="start" letter-spacing="1.1">01</text>
 <text x="43" y="196" fill="#eef5ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">Blockade</text>
 <text x="184" y="155" fill="#b6c9de" font-size="16" font-weight="600" text-anchor="start" letter-spacing="0">Base</text>
-<text x="1123" y="156" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">5 / 9</text>
-<g transform="translate(393.52 150)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 49807 · 4:18</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(443.4 150)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 18173 · 4:49</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(447.07 138)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 999 · 4:51</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(453.76 162)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 999 · 4:55</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(483.72 150)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 49807 · 5:14</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(487.07 138)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 49807 · 5:16</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(492.81 162)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 18173 · 5:20</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(504.76 150)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 999 · 5:27</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(563.25 150)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 18173 · 6:04</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<text x="1123" y="156" fill="#75e5cf" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">9 / 9</text>
+<g transform="translate(514.67 150)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 49807 · 5:12</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(516.2 138)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 999 · 5:13</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(521.05 162)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 18173 · 5:17</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(540.81 150)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 999 · 5:32</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(547.69 138)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 49807 · 5:38</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(550.24 162)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 18173 · 5:40</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(605.07 150)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 18173 · 6:23</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(625.98 150)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 999 · 6:39</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(783.32 150)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 49807 · 8:43</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
 <text x="184" y="217" fill="#b6c9de" font-size="16" font-weight="600" text-anchor="start" letter-spacing="0">Full</text>
-<text x="1123" y="218" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">4 / 9</text>
-<g transform="translate(333.75 212)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Siege · 3:40</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(348.73 212)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Ace pilot · 3:49</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(350.17 200)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Fleet command · 3:50</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(441.81 212)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Siege · 4:48</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(446.11 200)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Ace pilot · 4:51</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(474.8 212)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Fleet command · 5:09</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(476.71 200)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Siege · 5:10</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(491.53 212)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Ace pilot · 5:19</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(492.33 200)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Fleet command · 5:20</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<text x="1123" y="218" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">2 / 9</text>
+<g transform="translate(436.51 212)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Fleet command · 4:11</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(453.22 212)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Siege · 4:24</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(453.34 200)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Ace pilot · 4:24</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(473.49 212)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Siege · 4:40</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(473.62 200)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Ace pilot · 4:40</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(488.79 212)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Ace pilot · 4:52</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(495.29 200)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Fleet command · 4:57</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(502.69 212)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Siege · 5:03</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(558.4 212)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Fleet command · 5:46</title><path d="M0 -7 6 5 -6 5Z"/></g>
 <text x="43" y="293" fill="#ff9a58" font-size="14" font-weight="700" text-anchor="start" letter-spacing="1.1">02</text>
 <text x="43" y="321" fill="#eef5ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">Carriers</text>
 <text x="184" y="280" fill="#b6c9de" font-size="16" font-weight="600" text-anchor="start" letter-spacing="0">Base</text>
 <text x="1123" y="281" fill="#75e5cf" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">12 / 12</text>
-<g transform="translate(581.26 275)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 49807 · 6:15</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(594.97 275)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 999 · 6:24</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(622.22 275)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 18173 · 6:41</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(631.46 263)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 18173 · 6:47</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(660.95 275)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 49807 · 7:05</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(735.06 275)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 999 · 7:52</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(832.43 275)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 49807 · 8:53</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(845.82 275)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 18173 · 9:01</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(900.97 275)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 49807 · 9:36</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(918.82 275)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 999 · 9:47</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(918.98 263)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 18173 · 9:47</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(924.39 287)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 999 · 9:51</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(508.42 275)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 49807 · 5:07</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(569.5 275)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 999 · 5:55</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(577.91 263)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 999 · 6:02</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(580.59 287)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 999 · 6:04</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(595.76 275)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 18173 · 6:16</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(608.77 275)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 18173 · 6:26</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(646.76 275)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 49807 · 6:56</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(689.86 275)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 49807 · 7:29</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(699.67 263)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 999 · 7:37</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(741.37 275)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 18173 · 8:10</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(815.19 275)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 18173 · 9:08</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(847.06 275)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 49807 · 9:33</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
 <text x="184" y="342" fill="#b6c9de" font-size="16" font-weight="600" text-anchor="start" letter-spacing="0">Full</text>
-<text x="1123" y="343" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">10 / 12</text>
-<g transform="translate(433.36 337)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Fleet command · 4:43</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(453.44 337)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Siege · 4:55</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(484.68 337)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Ace pilot · 5:15</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(533.29 337)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Fleet command · 5:45</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(538.39 325)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Siege · 5:48</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(562.29 337)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Ace pilot · 6:03</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(661.27 337)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Fleet command · 7:06</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(722.63 337)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Siege · 7:44</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(727.41 325)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Ace pilot · 7:47</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(770.12 337)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Fleet command · 8:14</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(796.1 337)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Siege · 8:30</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(913.72 337)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Ace pilot · 9:44</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<text x="1123" y="343" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">6 / 12</text>
+<g transform="translate(397.63 337)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Fleet command · 3:40</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(400.43 325)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Siege · 3:42</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(420.07 337)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Ace pilot · 3:58</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(438.81 337)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Ace pilot · 4:12</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(452.96 337)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Siege · 4:24</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(469.16 337)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Fleet command · 4:36</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(508.42 337)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Fleet command · 5:07</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(584.67 337)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Ace pilot · 6:07</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(603.16 337)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Fleet command · 6:21</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(613.23 325)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Siege · 6:29</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(649.06 337)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Ace pilot · 6:57</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(661.42 337)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Siege · 7:07</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
 <text x="43" y="418" fill="#ff9a58" font-size="14" font-weight="700" text-anchor="start" letter-spacing="1.1">03</text>
 <text x="43" y="446" fill="#eef5ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">Citadel</text>
 <text x="184" y="405" fill="#b6c9de" font-size="16" font-weight="600" text-anchor="start" letter-spacing="0">Base</text>
-<text x="1123" y="406" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">11 / 12</text>
-<g transform="translate(593.37 400)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 49807 · 6:23</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(611.86 400)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 49807 · 6:35</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(653.78 400)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 18173 · 7:01</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(700.95 400)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 18173 · 7:30</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(780.64 400)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 999 · 8:20</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(852.04 400)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 49807 · 9:05</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(877.38 400)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 999 · 9:21</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(878.49 388)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 18173 · 9:22</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(882.96 412)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 18173 · 9:25</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(891.4 400)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 999 · 9:30</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(938.58 400)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 999 · 10:00</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(955.95 400)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 49807 · 10:10</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<text x="1123" y="406" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">10 / 12</text>
+<g transform="translate(470.05 400)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 49807 · 4:37</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(520.67 400)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 18173 · 5:17</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(538.26 400)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 999 · 5:30</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(597.8 400)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 49807 · 6:17</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(605.45 388)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 18173 · 6:23</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(616.03 400)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 999 · 6:31</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(664.61 400)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 999 · 7:10</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(669.08 388)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 49807 · 7:13</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(686.92 400)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 18173 · 7:27</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(775.92 400)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 999 · 8:37</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(827.17 400)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 49807 · 9:17</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(980.68 400)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 18173 · 11:17</title><path d="M0 -7 6 5 -6 5Z"/></g>
 <text x="184" y="467" fill="#b6c9de" font-size="16" font-weight="600" text-anchor="start" letter-spacing="0">Full</text>
-<text x="1123" y="468" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">10 / 12</text>
-<g transform="translate(418.38 462)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Fleet command · 4:33</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(457.27 462)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Siege · 4:58</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(462.84 450)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Siege · 5:01</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(481.33 462)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Ace pilot · 5:13</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(500.62 462)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Fleet command · 5:25</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(528.35 462)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Ace pilot · 5:42</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(668.28 462)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Fleet command · 7:10</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(730.43 462)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Siege · 7:49</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(821.12 462)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Fleet command · 8:46</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(826.7 450)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Ace pilot · 8:49</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(850.76 462)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Ace pilot · 9:04</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(858.73 450)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Siege · 9:09</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<text x="1123" y="468" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">6 / 12</text>
+<g transform="translate(332.6 462)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Fleet command · 2:49</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(355.04 462)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Ace pilot · 3:07</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(397.88 462)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Siege · 3:40</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(426.06 462)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Fleet command · 4:02</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(473.75 462)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Ace pilot · 4:40</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(473.87 450)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Siege · 4:40</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(582.38 462)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Fleet command · 6:05</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(632.87 462)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Ace pilot · 6:45</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(774.39 462)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Ace pilot · 8:36</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(784.33 450)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Fleet command · 8:43</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(801.29 462)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Siege · 8:57</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(803.46 450)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Siege · 8:58</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
 <text x="43" y="543" fill="#ff9a58" font-size="14" font-weight="700" text-anchor="start" letter-spacing="1.1">04</text>
 <text x="43" y="571" fill="#eef5ff" font-size="20" font-weight="700" text-anchor="start" letter-spacing="0">Reckoning</text>
 <text x="184" y="530" fill="#b6c9de" font-size="16" font-weight="600" text-anchor="start" letter-spacing="0">Base</text>
-<text x="1123" y="531" fill="#75e5cf" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">12 / 12</text>
-<g transform="translate(623.65 525)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 49807 · 6:42</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(628.43 513)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 999 · 6:45</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(654.41 525)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 18173 · 7:01</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(699.68 525)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 18173 · 7:30</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(784.62 525)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 49807 · 8:23</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(791.79 513)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 999 · 8:27</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(792.43 537)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 999 · 8:28</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(827.81 525)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 999 · 8:50</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(831.32 513)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 18173 · 8:52</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(839.77 525)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 49807 · 8:58</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(899.85 525)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 49807 · 9:35</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(920.57 525)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 18173 · 9:48</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<text x="1123" y="531" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">11 / 12</text>
+<g transform="translate(516.84 525)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 18173 · 5:14</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(523.98 513)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 18173 · 5:19</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(538.9 525)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 18173 · 5:31</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(610.81 525)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 49807 · 6:27</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(674.56 525)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 49807 · 7:17</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(684.25 513)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 49807 · 7:25</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(689.09 525)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 999 · 7:29</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(718.42 525)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Seed 18173 · 7:52</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(724.41 513)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Seed 999 · 7:56</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(795.68 525)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Seed 999 · 8:52</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(796.7 513)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 999 · 8:53</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(934.66 525)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Seed 49807 · 10:41</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
 <text x="184" y="592" fill="#b6c9de" font-size="16" font-weight="600" text-anchor="start" letter-spacing="0">Full</text>
-<text x="1123" y="593" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">11 / 12</text>
-<g transform="translate(415.99 587)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Fleet command · 4:32</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(495.83 587)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Fleet command · 5:22</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(500.14 575)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Ace pilot · 5:24</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(588.11 587)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Ace pilot · 6:20</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(592.73 575)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Siege · 6:23</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
-<g transform="translate(660.95 587)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Siege · 7:05</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(675.77 587)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Siege · 7:15</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(698.56 587)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Fleet command · 7:29</title><path d="M0 -7 6 5 -6 5Z"/></g>
-<g transform="translate(716.57 587)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Siege · 7:40</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
-<g transform="translate(735.85 587)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Fleet command · 7:52</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(787.97 587)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Ace pilot · 8:25</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
-<g transform="translate(793.23 575)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Ace pilot · 8:28</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<text x="1123" y="593" fill="#eef5ff" font-size="17" font-weight="700" text-anchor="middle" letter-spacing="0">7 / 12</text>
+<g transform="translate(405.66 587)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Ace pilot · 3:46</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(461.63 587)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Siege · 4:30</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(470.05 575)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Fleet command · 4:37</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(491.08 587)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Fleet command · 4:53</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(493.25 575)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Fleet command · 4:55</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(504.09 587)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Fleet command · 5:04</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(505.75 575)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Ace pilot · 5:05</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(515.95 587)" stroke="#04111b" stroke-width=".8" fill="#77e8b1"><title>Gunship · Ace pilot · 5:13</title><circle r="5.5"/><circle r="2.4" fill="#071321" stroke="none"/></g>
+<g transform="translate(525.25 575)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Ace pilot · 5:20</title><path d="M0 -7 6 5 -6 5Z"/></g>
+<g transform="translate(539.28 587)" stroke="#04111b" stroke-width=".8" fill="#fbf7e8"><title>Bomber · Siege · 5:31</title><rect x="-4.8" y="-4.8" width="9.6" height="9.6"/></g>
+<g transform="translate(579.95 587)" stroke="#04111b" stroke-width=".8" fill="#62e4ff"><title>Interceptor · Siege · 6:03</title><path d="M0 -6.4 5.7 0 0 6.4 -5.7 0Z"/></g>
+<g transform="translate(680.68 587)" stroke="#04111b" stroke-width=".8" fill="#ff934c"><title>Strike Fighter · Siege · 7:22</title><path d="M0 -7 6 5 -6 5Z"/></g>
 <rect x="33" y="643" width="13" height="13" fill="#286354"/>
 <text x="56" y="656" fill="#75e5cf" font-size="16" font-weight="700" text-anchor="start" letter-spacing="0">Target range   5:00 – 10:00</text>
 <text x="340" y="656" fill="#eef5ff" font-size="16" font-weight="700" text-anchor="start" letter-spacing="0">Base</text>
