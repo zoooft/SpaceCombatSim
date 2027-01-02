@@ -31,6 +31,54 @@ test('all four ships retain positive forward thrust with zero throttle, full bra
   assert.ok(ships.interceptor.speed > ships.strike.speed && ships.strike.speed > ships.bomber.speed)
 })
 
+test('tapping boost cannot bypass recovery, and cruise saves fuel until weapons engage', () => {
+  for (const kind of classes) {
+    const b = new Battle(3, kind),
+      p = b.player
+    p.p.set(0, 4200, 0)
+    p.aimAt(0, 4200, -100)
+    p.v.copy(p.dir).multiplyScalar(p.spec.speed)
+    p.throttle = 1
+    const fly = (ticks: number) => {
+      for (let i = 0; i < ticks; i++) {
+        b.time += STEP
+        b.tickCount++
+        b.flight.tick(STEP)
+      }
+    }
+    // Holding a trigger prevents cruise even in open space.
+    b.inputs.fire = b.inputs.boost = true
+    fly(240)
+    assert.ok(p.boosting && p.boost > 0 && p.boost < 0.02)
+    assert.ok(Math.abs(p.v.length() - p.spec.boost) < 0.1)
+    fly(4)
+    assert.ok(!p.boosting && b.flight.recovering && p.boost === 0)
+
+    // Tapping boost does not bypass depletion or indefinitely postpone recovery.
+    for (let i = 0; i < 175; i++) {
+      b.inputs.boost = i % 2 === 0
+      fly(1)
+      assert.ok(!p.boosting && b.flight.recovering)
+    }
+    b.inputs.boost = true
+    fly(12)
+    assert.ok(p.boosting && !b.flight.recovering)
+    assert.ok(p.boost > 0.22 && p.boost < 0.27)
+
+    // A long crossing is cheaper, but firing brings combat fuel use back.
+    p.boost = 1
+    b.inputs.fire = false
+    fly(300)
+    assert.ok(p.boosting && p.boost > 0.6 && p.cruise === 1)
+    assert.ok(p.v.length() > 1.25 * p.spec.boost)
+    b.inputs.secondary = true
+    const reserve = p.boost
+    fly(60)
+    assert.ok(p.cruise < 0.01 && reserve - p.boost > 0.2)
+    assert.ok(Math.abs(p.v.length() - p.spec.boost) < 1)
+  }
+})
+
 test('a timed hard turn can defeat a live missile without a roll, and boost widens that window', () => {
   function chase(level: 1 | 2 | 3 | 4, when: number, turn: boolean, afterburn: boolean) {
     const b = new Battle(level, 'strike'),
