@@ -112,13 +112,17 @@ Unguided rockets and missiles leave along the firing line. Bombs follow the drop
 | Osprey · Siege Bomber | 94 / 191 | 195 / 330 | Four glide bombs, a rear turret and a separate **F** cluster spread. Slow turns make a cleared attack lane valuable. |
 | Bastion · Assault Gunship | 74 / 152 | 720 / 1,160 | Aim the lances at fighters and the siege rockets at armor. Two manned or automatic turrets, missile screening and two fleet powers. Unlocked at the start of Twin Carriers. |
 
-The listed boost speeds apply during combat. A full tank lasts about four seconds in a dogfight. Use short bursts to close, cross a missile track or extend after a pass. In open space, cruise can add up to 29% more speed and greatly reduce fuel use. Release both triggers, hold **Shift** and fly clear of nearby fighters and capital hulls. After taking a hit, allow five seconds before cruise can engage.
+**Keep a little boost in reserve.** A full tank lasts about four seconds in a dogfight. Run it dry and the engine needs 27% charge before you can boost again, about three seconds without upgrades. If a missile closes from behind, turn across its path. A short burst of **Shift** during the turn can save a late dodge. Flying straight under boost still leaves you exposed.
+
+**Use Space to turn inside a target.** At full throttle, the Strike Fighter takes about 1.3 seconds to turn 90°. Hold the brake and it turns in 0.8 seconds. Even with the throttle closed and the brake held, it still moves forward at about 24 m/s. Leave room to clear the deck.
+
+The listed boost speeds apply during combat. In open space, cruise can add up to 29% more speed and greatly reduce fuel use. Release both triggers, hold **Shift** and fly clear of nearby fighters and capital hulls. After taking a hit, allow five seconds before cruise can engage.
 
 **Bastion cannot roll.** Use **A / D** to strafe and hold the nose on target. **E** scatters chaff and reduces weapon damage by 72% for 2.6 seconds. The brace slows you and needs 12 seconds to recharge. Keep some distance from the deck.
 
 Each side has 20 combat slots. Bastion and its rival each use three, with one heavy allowed per team. A side fielding a heavy flies 18 ships. The other 17 craft use one slot each. A destroyed heavy starts a 55-second rebuild. Standard craft fill the released slots, so you can keep fighting in another airframe. A normal player respawn takes four seconds.
 
-Fly through the blue cross on Atlas or hold **G** to return voluntarily. Docking a surviving Gunship preserves its availability. Select a class and launch with full stores. The Hangar and the live Talents screen leave the battle running. Use the pause menu to stop time.
+Fly through the blue cross on Atlas or hold **G** to return voluntarily. If Atlas loses its bay, allied AI launches stop. Emergency pickup still lets you recall with **G** and redeploy. Docking a surviving Gunship preserves its availability. Select a class and launch with full stores. The Hangar and the live Talents screen leave the battle running. Use the pause menu to stop time.
 
 ### Aim a glide bomb
 
