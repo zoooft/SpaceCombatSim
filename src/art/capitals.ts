@@ -19,6 +19,7 @@ import { Batch } from './batches'
 import { coils, Rupture } from './destruction'
 import { coating } from './library'
 import { barrierShader, type PaintShop } from './materials'
+import { twinBank, jetOffset } from './hardware'
 import { Shipyard, type Part } from './shipyard'
 import type { Lights } from './light'
 
@@ -32,7 +33,18 @@ const invert = new Matrix4().makeRotationZ(Math.PI)
 const color = new Color()
 const sphere = new SphereGeometry(1, 44, 26)
 const lowSphere = new SphereGeometry(1, 24, 14)
-const kinds: Part[] = ['shield', 'engine', 'core', 'armor', 'bridge', 'battery', 'defense', 'hangar', 'wreck']
+const kinds: Part[] = [
+  'shield',
+  'engine',
+  'pairedDrive',
+  'core',
+  'armor',
+  'bridge',
+  'battery',
+  'defense',
+  'hangar',
+  'wreck',
+]
 type Racks = Record<Part, Batch>
 // Position on the outer rail, lamp radius, and blink phase. Local positions
 // mirror onto the second side without allocating per-frame scene objects.
@@ -231,12 +243,12 @@ export class Formation {
           d.pulse.material.uniforms.front.value = clamp((PULSE_LIMIT - radius) * 0.011)
         }
       }
-      bubble.visible = (c.shield > 0 || c.warded) && !c.sinking && !c.jump
+      bubble.visible = c.shield > 0 && !c.sinking && !c.jump
       if (bubble.visible) {
         bubble.scale.copy(c.shieldSize)
         flux.front.value = 0
         flux.time.value = t
-        flux.strength.value = (c.warded ? 0.53 : 0.75 + (0.25 * c.shield) / c.maxShield) * (lite ? 0.64 : 1)
+        flux.strength.value = (0.75 + (0.25 * c.shield) / c.maxShield) * (lite ? 0.64 : 1)
         flux.pulse.value = c.shieldFlash
         flux.impact.value.copy(c.impact)
       }
@@ -285,7 +297,14 @@ export class Formation {
   private part(p: Hardpoint, d: Display, t: number, lights: Lights, low: boolean) {
     const c = p.cap,
       x = p.local
-    const type: Part = p.hp <= 0 ? 'wreck' : p.system === 'core' && !c.coreOpen ? 'armor' : p.system
+    const type: Part =
+      p.hp <= 0
+        ? 'wreck'
+        : p.system === 'core' && !c.coreOpen
+          ? 'armor'
+          : twinBank(p)
+            ? 'pairedDrive'
+            : p.system
     const r = p.radius
     const friendly = !p.team || p.hacked > 0
     const beam = friendly ? 0x00cdff : 0xff311c
@@ -301,8 +320,11 @@ export class Formation {
     socket.scale(at.setScalar(r)).setPosition(x)
     mat.multiplyMatrices(half.matrixWorld, socket)
     const pitch = clamp(p.elevation * (p.ventral ? -1 : 1), -0.27, 1.53)
-    // The per-instance channels are read by the hardware shader.
-    color.setRGB((p.hacked ? -1 : 1) * (1 + p.flash), type === 'wreck' ? 1 : p.ratio, pitch)
+    // The barrel slides back in its cradle along the current bore, then
+    // returns to battery over 225 ms. The socket shader decodes both
+    // incoming hits and recoil independently, even on a hijacked gun.
+    const recoil = Math.round(p.muzzleFlash * 127)
+    color.setRGB((p.hacked ? -1 : 1) * (1 + p.flash + 2 * recoil), type === 'wreck' ? 1 : p.ratio, pitch)
     const rack = this.racks[c.team + (low ? 2 : 0)]
     rack[type].push(mat, color)
     if (c.sinking) return
@@ -340,18 +362,27 @@ export class Formation {
         if (c.shieldFlash > 0.02 && p.flash > 0) lights.ring(center, r * (2 - p.flash), flare, p.flash)
         break
       }
+      case 'pairedDrive':
       case 'engine': {
         const jump = clamp(c.jump * 0.4)
         const wear = clamp(1.56 - 2.29 * p.ratio)
         const throttle = 1 - wear * (0.33 + 0.21 * Math.sin(t * 17.6 + p.id) + 0.11 * Math.cos(t * 31.1))
         for (let j = -1; j <= 1; j += 2) {
-          at.set(j * 0.68, 0.46, 0.37).applyMatrix4(mat)
-          tip.set(j * 0.68, 0.46, 0.44 + 2.42 * throttle + jump * 12).applyMatrix4(mat)
+          if (type === 'pairedDrive') {
+            at.set(0, j * jetOffset, 0.257).applyMatrix4(mat)
+            tip.set(0, j * jetOffset, 0.44 + 1.72 * throttle).applyMatrix4(mat)
+            lights.glow(at, r * 1.74, beam, 1.22 * throttle)
+            lights.hot(at, r * 0.89, flare, 1.21 * throttle)
+            lights.draw(3, at, tip, r * 0.67, r * 0.14, beam, throttle)
+            continue
+          }
+          at.set(j * 0.65, 0.52, 0.37).applyMatrix4(mat)
+          tip.set(j * 0.65, 0.52, 0.44 + 2.42 * throttle + jump * 12).applyMatrix4(mat)
           lights.glow(at, r * (2.17 + jump), jump > 0.2 ? 0x71aaff : beam, 1.3 * throttle)
           lights.hot(at, r * 1.04, flare, 1.37 * throttle)
           lights.draw(3, at, tip, r * 0.79, r * 0.23, jump > 0.2 ? 0x8ddaff : beam, throttle + jump)
-          at.set(j * 0.68, -0.46, 0.32).applyMatrix4(mat)
-          tip.set(j * 0.68, -0.46, 0.4 + 1.07 * throttle + jump * 9).applyMatrix4(mat)
+          at.set(j * 0.65, -0.46, 0.32).applyMatrix4(mat)
+          tip.set(j * 0.65, -0.46, 0.4 + 1.07 * throttle + jump * 9).applyMatrix4(mat)
           lights.glow(at, r * 1.6, beam, throttle)
           lights.draw(3, at, tip, r * 0.54, r * 0.16, beam, 1.31 * throttle)
         }
@@ -379,10 +410,19 @@ export class Formation {
         break
       case 'battery':
         if (p.charge > 0) {
-          at.set(0, 0.23 + 1.33 * Math.sin(pitch), -0.28 - 1.33 * Math.cos(pitch)).applyMatrix4(mat)
-          lights.glow(at, r * 2.7, beam, 2 * p.charge)
-          lights.hot(at, r * 0.96, flare, p.charge)
+          const rise = Math.sin(pitch),
+            run = Math.cos(pitch)
+          const coil = 1.69 + 0.24 * p.charge
+          at.set(0, 0.23 + coil * rise, -0.28 - coil * run).applyMatrix4(mat)
+          lights.glow(at, r * 2.24, beam, 1.32 * p.charge)
+          lights.hot(at, r * 0.59, flare, p.charge)
           lights.ring(at, r * (2 - p.charge * 1.29), flare, p.charge)
+          if (!low)
+            for (let j = -1; j <= 1; j += 2) {
+              tip.set(j * 0.4, 0.23 + 1.35 * rise, -0.28 - 1.35 * run).applyMatrix4(mat)
+              lights.hot(tip, r * 0.28, flare, p.charge * 0.94)
+              lights.ray(tip, at, r * 0.078, flare, p.charge * (0.85 + 0.15 * Math.sin(t * 32 + j)))
+            }
         }
         break
       case 'wreck': {
@@ -402,7 +442,7 @@ export class Formation {
       const damage = (0.78 - p.ratio) / 0.78
       const k = t * (2.9 + damage * 4.2) + p.id * 17
       const hot = (0.6 + Math.cos(k) * 0.25 + Math.sin(k * 3.54) * 0.21) * damage
-      const drive = type === 'engine'
+      const drive = p.system === 'engine'
       at.set(-0.57, drive ? 0.23 : 0.48, drive ? 0.55 : 0.01).applyMatrix4(mat)
       lights.glow(at, r * (0.96 + hot), 0xff440b, hot * 1.4)
       lights.hot(at, r * (0.21 + hot * 0.24), 0xffb64e, hot * 1.03)
@@ -420,10 +460,14 @@ export class Formation {
     if (p.flash > 0) lights.glow(p.p, r * 2, 0xffb163, p.flash)
     if (p.muzzleFlash > 0 && p.alive) {
       const k = p.muzzleFlash,
-        rim = p.system === 'battery' ? 1.25 : 0.8
+        rim = p.system === 'battery' ? 1.25 : 0.8,
+        span = low ? 0.41 : p.system === 'battery' ? 0.4 : 0.45,
+        length = 1.36 - recoil * 0.0014,
+        rise = Math.sin(pitch),
+        run = Math.cos(pitch)
       for (let j = -1; j <= 1; j += 2) {
-        at.set(j * 0.41, 0.23 + 1.33 * Math.sin(pitch), -0.28 - 1.33 * Math.cos(pitch)).applyMatrix4(mat)
-        tip.set(j * 0.41, 0.23 + 2.41 * Math.sin(pitch), -0.28 - 2.41 * Math.cos(pitch)).applyMatrix4(mat)
+        at.set(j * span, 0.23 + length * rise, -0.28 - length * run).applyMatrix4(mat)
+        tip.set(j * span, 0.23 + 2.41 * rise, -0.28 - 2.41 * run).applyMatrix4(mat)
         lights.hot(at, r * rim, flare, k * 1.6)
         lights.glow(at, r * 2.31 * rim, beam, k * 0.85)
         lights.draw(3, at, tip, r * 0.39, r * 0.12, flare, k)

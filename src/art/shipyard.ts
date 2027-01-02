@@ -3,6 +3,7 @@ import { Foundry, glass, lit, metal, trim, windowLight, machinery, plasma } from
 import type { Capital, System } from '../game/capital'
 import { hullPlans } from '../game/hullPlans'
 import { Skin, bay } from './skin'
+import { pairedDrive, gunMechanism, gunCrown } from './hardware'
 import { atlas } from './atlas'
 import { citadel } from './citadel'
 import { warship } from './warships'
@@ -28,7 +29,7 @@ function forge(cap: Capital, low = false) {
   return atlas(cap, low)
 }
 
-export type Part = System | 'wreck' | 'armor'
+export type Part = System | 'wreck' | 'armor' | 'pairedDrive'
 
 /** A pair of interleaved barrels rotates about two coaxial trunnions.
  * Tag just their vertices, so the pedestal yaws with the mount while only
@@ -194,10 +195,13 @@ function insert(type: Part, team: Side) {
       )
       f.deck(0, 0.59, 0.2, 0.44, 0.091, 0.55, dark, dark, 0)
       f.deck(0, 0.64, 0.2, 0.29, 0.028, 0.41, bank, base, 0)
+      gunCrown(f, heavy, team)
       f.mirror(() => {
         const x = heavy ? 0.4 : 0.45
         barrels.push(f.vertices)
         f.place([x, 0.23, -0.28], [heavy ? 0.18 : 0.28, 0, 0], () => {
+          gunMechanism(f, heavy, team)
+          if (heavy) return
           f.lathe(
             0,
             0,
@@ -233,20 +237,6 @@ function insert(type: Part, team: Side) {
             dark,
             8,
           )
-          if (heavy) {
-            f.lathe(
-              0,
-              0.24,
-              [
-                [-1.07, 0.073],
-                [-0.89, 0.092],
-                [-0.36, 0.091],
-                [0, 0.121],
-              ],
-              [energy, base, chrome],
-              7,
-            )
-          }
         })
         barrels.push(f.vertices)
         f.deck(0.67, 0.255, 0.21, 0.23, 0.64, 0.69, bars, base, 0.08)
@@ -352,6 +342,9 @@ function insert(type: Part, team: Side) {
       })
       break
     }
+    case 'pairedDrive':
+      pairedDrive(f, team, false)
+      break
     case 'engine': {
       for (const s of [-1, 1]) {
         for (let i = 0; i < 2; i++) {
@@ -644,7 +637,20 @@ function distantInsert(type: Part, team: Side) {
             [energy, chrome],
             5,
           )
-          if (heavy) f.pipe([0, 0.22, -1.09], [0, 0.22, 0], 0.085, base, 4)
+          if (heavy) {
+            f.loft(
+              [
+                [-1.25, 0, 0, 0.368, 0.34],
+                [0, 0, 0, 0.423, 0.507],
+              ],
+              main,
+              base,
+              dark,
+              0.31,
+              bars,
+            )
+            f.pipe([0, 0.22, -1.09], [0, 0.22, 0], 0.085, base, 4)
+          }
         })
         barrels.push(f.vertices)
       })
@@ -664,6 +670,9 @@ function distantInsert(type: Part, team: Side) {
       )
       f.deck(0, 0.23, -0.49, 1.84, 0.12, 0.47, bank, bank, 0)
       f.mirror(() => f.pipe([0.42, 0.5, 0.11], [0.42, 1.3, 0.11], 0.05, main, 4))
+      break
+    case 'pairedDrive':
+      pairedDrive(f, team, true)
       break
     case 'engine':
       f.mirror(() => {

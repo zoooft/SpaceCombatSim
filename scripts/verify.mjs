@@ -151,7 +151,7 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
       assert.equal(level, 1)
       const [, flagship, corvette] = (await snap()).battle.capitals
       assert.equal(flagship.shield, 0)
-      assert.ok(corvette.warded && corvette.active)
+      assert.ok(corvette.holding && corvette.active)
       if (event.elapsed > 2 && event.elapsed < 3) name = 'jump-charge'
       if (event.elapsed > 3.8) {
         assert.ok(event.jumped && !event.active && !flagship.visible)
@@ -163,7 +163,7 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
       if (event.handoff) {
         const { encounter, capitals } = (await snap()).battle
         assert.equal(level, 1)
-        assert.ok(capitals[1].jumped && !capitals[2].warded)
+        assert.ok(capitals[1].jumped && !capitals[2].holding)
         assert.ok(encounter.siegeTime > 10 && encounter.siegeTime <= 10.5)
         name = 'siege-clock'
       }
@@ -241,6 +241,16 @@ async function mission({ page, frame, press, wait, snap, button, checkCockpit },
     range.dispatchEvent(new Event('input', { bubbles: true }))
   })
   await frame('recorder-' + level)
+  const tally = end.telemetry.weapons.reduce((sum, n) => sum + n, 0)
+  assert.ok(Math.abs(tally - end.telemetry.systems[0]) < 1, 'Weapon ledger totals match hardpoint hits')
+  assert.ok(end.telemetry.guided <= end.telemetry.releases)
+  const savedTime = await instant.textContent()
+  await press('chart', 'weapons')
+  assert.ok(await page.locator('[data-chart="weapons"]').isVisible())
+  assert.equal(await instant.textContent(), savedTime)
+  await frame('weapons-' + level)
+  await page.keyboard.press('KeyQ')
+  assert.ok(await page.locator('[data-chart="fleet"]').isVisible())
   if (level === 1) {
     const size = page.viewportSize()
     await page.setViewportSize({ width: 390, height: 844 })

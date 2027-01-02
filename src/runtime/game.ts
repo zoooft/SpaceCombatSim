@@ -9,6 +9,7 @@ import { releaseBindings } from '../art/recovery'
 import { Hangar } from '../art/hangar'
 import { Mixer } from '../sound/mixer'
 import type { Callout } from '../sound/radio'
+import { LaunchTarget } from '../game/planning'
 import { Profile, type Settings } from '../game/profile'
 import { Battle } from '../game/battle'
 import type { Effect, Signals, SoundCue, HitLayer } from '../game/actors'
@@ -27,6 +28,7 @@ const launchCall: Record<Level, Callout> = { 1: 'blockade', 2: 'carriers', 3: 'c
  * In particular, a carrier visit is a menu change, never a new Battle. */
 export class Game implements Signals, InputHost {
   readonly profile = new Profile()
+  readonly designation = new LaunchTarget()
   readonly settings: Settings = this.profile.settings
   readonly device: Screen
   readonly paint = new PaintShop()
@@ -70,7 +72,10 @@ export class Game implements Signals, InputHost {
   view?: BattleView
   constructor(canvas: HTMLCanvasElement, gauges: HTMLCanvasElement, deck: HTMLElement) {
     this.device = new Screen(canvas, this.settings)
-    if (this.device.software) this.paint.useSoftware()
+    if (this.device.software) {
+      this.paint.useSoftware()
+      this.gallery.sky.software = true
+    }
     this.manual = new URLSearchParams(location.search).get('test') === '1'
     this.hud = new HUD(gauges, this.device.software)
     this.input = new PilotInput(canvas, this.settings, this)
@@ -173,8 +178,8 @@ export class Game implements Signals, InputHost {
   fx(type: Effect, p: Vector3, r: number, s: Side, target?: Vector3) {
     this.effects?.add(type, p, r, s, target, this.battle?.player.p)
   }
-  notice(text: string, tone?: 'danger' | 'normal' | 'reward') {
-    this.hud.notice(text, tone)
+  notice(text: string, tone?: 'danger' | 'normal' | 'reward', valid?: () => boolean) {
+    this.hud.notice(text, tone, valid)
   }
   hurt(intensity: number, from: Vector3, shield: boolean) {
     if (this.effects) this.effects.shake = Math.max(this.effects.shake, intensity * 0.94)
@@ -220,6 +225,7 @@ export class Game implements Signals, InputHost {
     this.view?.dispose()
     this.view = undefined
     this.battle = undefined
+    this.designation.clear()
     this.firstCall = false
     this.hud.reset()
     this.preparing = undefined
@@ -300,6 +306,7 @@ export class Game implements Signals, InputHost {
       p.ship = kind
       this.persist()
       const b = (this.battle = new Battle(this.level, kind, p, this.settings, this))
+      this.designation.apply(b)
       this.effects = new Effects()
       const v = (this.view = new BattleView(b, this.frames, this.yard, this.gallery.sky, this.effects))
       this.device.mode(true)
@@ -353,6 +360,7 @@ export class Game implements Signals, InputHost {
         return
       }
       this.hud.reset()
+      this.designation.apply(current)
       this.view!.enter()
       this.device.mode(true)
     }
@@ -450,7 +458,7 @@ export class Game implements Signals, InputHost {
       this.refresh = b.time + 0.24
     }
     if (this.page === 'hangar' && b.time >= this.refresh) {
-      deploymentTick(this.kind, b)
+      deploymentTick(this.kind, b, this.designation)
       this.refresh = b.time + 0.103
     }
   }
@@ -503,9 +511,13 @@ export class Game implements Signals, InputHost {
       const h = this.hold,
         i = this.input
       h.dragging = i.orbitDrag
-      if (i.orbitX || i.orbitY) h.drag(i.orbitX, i.orbitY)
+      if (i.orbitX || i.orbitY) {
+        if (this.menu.fitting) this.menu.equipment(0)
+        h.drag(i.orbitX, i.orbitY)
+      }
       i.orbitX = i.orbitY = 0
-      h.frame(this.clock, dt, d.ratio, d.height)
+      h.frame(this.clock, dt, d.ratio, d.height, this.menu.fitting, this.settings.reducedMotion)
+      if (this.menu.fitting) this.menu.pointAt(h.inspection.pin.x, h.inspection.pin.y)
       d.renderer.render(h.scene, h.camera)
     } else {
       const hero = this.gallery
@@ -563,8 +575,12 @@ export class Game implements Signals, InputHost {
       (!this.manual && !overlay && this.page !== 'flight' && now - this.appFrame >= idle)
     ))
       return
+    // The deck animates on actual presentation time. On a slow device
+    // many animation callbacks can pass between two menu draws.
+    const visualDelta =
+      this.page === 'hangar' ? clamp((now - this.appFrame) / 1000, 0, 0.3) : Math.min(0.09, elapsed)
     this.appFrame = now
-    this.draw(Math.min(0.09, elapsed), advance ? this.accum / STEP : 1)
+    this.draw(visualDelta, advance ? this.accum / STEP : 1)
     if (advance && this.page === 'flight' && delta > 0 && b.controlsEnabled) {
       const r = this.device.renderer.info.render
       const slots = b.roster.slots(0, false) + b.roster.slots(1, false)

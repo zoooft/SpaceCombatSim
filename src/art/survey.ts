@@ -11,6 +11,7 @@ import {
 } from 'three'
 import type { Capital, Hardpoint } from '../game/capital'
 import { clamp } from '../game/data'
+import { twinBank } from './hardware'
 import type { Capitals } from './capitals'
 
 const screen = new Vector2(),
@@ -30,6 +31,7 @@ export class Survey {
   private readonly scene = new Scene()
   private readonly cam = new OrthographicCamera(-1, 1, 1, -1, 1, 35000)
   private readonly axes: Vector3[] = []
+  readonly outward = new Vector3()
   private skin?: ShaderMaterial
   private yaw = 0
   private pitch = 0
@@ -77,7 +79,7 @@ export class Survey {
       }
     }
     for (const p of ship.points) {
-      const m = new Mesh(yard.yard.part(p.system, p.team), yard.paint.hull)
+      const m = new Mesh(yard.yard.part(twinBank(p) ? 'pairedDrive' : p.system, p.team), yard.paint.hull)
       m.position.copy(p.local)
       m.scale.setScalar(p.radius)
       if (p.system === 'hangar')
@@ -151,13 +153,16 @@ export class Survey {
     }
     return point
   }
+  bearing() {
+    const a = this.yaw,
+      e = this.pitch
+    return this.outward.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e))
+  }
   render(renderer: WebGLRenderer, bounds: DOMRect) {
     const cam = this.cam,
       { width: w, height: h } = bounds
     if (w <= 0 || h <= 0) return
-    const a = this.yaw,
-      e = this.pitch
-    cam.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(13500)
+    cam.position.copy(this.bearing()).multiplyScalar(13500)
     cam.lookAt(0, 0, 0)
     cam.updateMatrixWorld()
     const inverse = cam.matrixWorldInverse

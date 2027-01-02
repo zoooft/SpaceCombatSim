@@ -145,7 +145,8 @@ export class Pilot {
       (b.atlas.shield < b.atlas.maxShield * (b.level === 2 ? 0.39 : 0.22) || b.atlas.live('shield') < 2)
     )
       i.order = true
-    const blocked = !visible(p.p, t, b.caps)
+    const shell = p.target === t && f.fieldAttack
+    const blocked = !shell && !visible(p.p, t, b.caps)
     const flank = p.target === t && f.approach.active
     if (flank) this.aim.copy(f.approach.point)
     else if (blocked && (p.target !== t || !f.approach.active)) {
@@ -162,8 +163,11 @@ export class Pilot {
     const dot = this.steer(b, throttle)
     i.boost = dot > 0.89 && this.escape < b.time && (flank ? this.aim.distanceTo(p.p) > 970 : d > 1300)
     if (p.target !== t && dot > 0.997 && b.tickCount % 12 === 0) i.select = 'reticle'
-    i.fire = !turning && !blocked && dot > 0.996 && d < gunRange(p.kind)
-    const release = p.kind !== 'bomber' || (f.bombs.hit.part === t && !f.bombs.hit.field)
+    i.fire = !turning && !blocked && dot > 0.996 && (shell ? f.fieldRange : d) < gunRange(p.kind)
+    const release =
+      p.kind !== 'bomber' ||
+      (f.bombs.hit.part === t && !f.bombs.hit.field) ||
+      (shell && f.bombs.hit.field && f.bombs.hit.cap === t.cap)
     i.secondary = release && !turning && p.target === t && p.lock >= 1 && dot > 0.985 && d < lockRange(p.kind)
     i.action =
       p.kind === 'gunship'

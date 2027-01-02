@@ -78,7 +78,8 @@ export function flightHint(b: Battle, controller: boolean, stick: boolean) {
       : 'Z   Take a turret      A / D   Strafe      E   Brace'
   if (b.ai.flakOnPilot && idx !== 2)
     return (controller ? '←' : 'H') + '   Target the tracking turret to clear this approach'
-  if (b.finishField && t?.type === 'system' && idx !== 2) {
+  if (b.flight.approach.entry && idx !== 2) return 'Follow the blue entry marker for your recon approach'
+  if (b.finishField && t?.type === 'system' && t.cap === b.caps[1] && idx !== 2) {
     if (!b.flight.field) return 'Fire at the outer shell to force the jump'
     if (b.flight.approach.active && b.flight.approach.exiting)
       return 'Follow the blue exit marker, then fire at the shell'
@@ -86,6 +87,8 @@ export function flightHint(b: Battle, controller: boolean, stick: boolean) {
       ? priority + '   Clear a path for the siege wing'
       : 'Fly above the field, turn back and fire into it'
   }
+  if (b.cover.escort && b.cover.pursuer && !b.cover.airborne && b.cover.pursuer !== t && idx !== 2)
+    return priority + '   Intercept the hostile chasing our marked bomber'
   if (t?.type === 'system' && t.sealed)
     return b.cover.request === t && idx !== 1
       ? priority + '   Escort the bombers closing on this seal'

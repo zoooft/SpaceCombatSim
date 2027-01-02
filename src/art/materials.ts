@@ -2,6 +2,7 @@ import {
   CanvasTexture,
   RepeatWrapping,
   LinearMipmapLinearFilter,
+  LinearMipmapNearestFilter,
   ShaderMaterial,
   Vector3,
   DoubleSide,
@@ -99,20 +100,24 @@ function millPanels() {
 
 // Encode the squadron livery in the instanced tint. Talon's two-tone
 // amber over black remains readable even in the 52-face silhouette tier.
-// The three per-instance channels on hardware carry heat, surviving
+// The three instance channels carry heat + breech recoil, surviving
 // integrity and pitch. The sign of the first channel marks hacked guns.
+// Bits above the [1,2] impact range store 7-bit barrel displacement.
 // No additional per-turret draw, CPU geometry update or position upload.
 const sockets = /* glsl */ `
   #ifdef HARDWARE
     attribute vec3 pivot;
     varying vec2 wear;
     void pose(inout vec4 p,inout vec3 n) {
-      wear=vec2(1.-instanceColor.g,abs(instanceColor.r)-1.);
+      float heat=abs(instanceColor.r);
+      float kick=floor((heat-.5)*.5);
+      wear=vec2(1.-instanceColor.g,heat-1.-2.*kick);
       if(pivot.z>0.) {
         float a=instanceColor.b-pivot.z;
         float c=cos(a),s=sin(a);
         mat2 elevation=mat2(c,s,-s,c);
         p.yz=pivot.xy+elevation*(p.yz-pivot.xy);
+        if(kick>0.) p.yz+=vec2(-sin(instanceColor.b),cos(instanceColor.b))*(kick*.0014);
         n.yz=elevation*n.yz;
       }
     }
@@ -139,6 +144,9 @@ const vertexHull = /* glsl */ `
   ${marking}
   ${sockets}
   attribute vec4 paint;
+  #ifdef GLIDERS
+    uniform vec3 rack;
+  #endif
   #ifdef MOUNTS
     uniform vec4 gunPorts[MOUNTS];
     uniform vec2 gunAngles[MOUNTS];
@@ -195,6 +203,13 @@ const vertexHull = /* glsl */ `
     #endif
     vec4 clip=projectionMatrix * viewMatrix * world;
     vDistance=clip.w;
+    #ifdef GLIDERS
+      // All triangles in a spent rail collapse off screen. The last four
+      // strips on the wing show loaded stations and change color on lock.
+      if(float(gl_VertexID)>=rack.y) clip=vec4(2.,2.,2.,1.);
+      else if(float(gl_VertexID)>=rack.x && position.y>0.)
+        vPaint.rgb=mix(vPaint.rgb,rack.z<1.?vec3(1.,.52,.09):vec3(.17,1.,.47),min(rack.z*4.,1.));
+    #endif
     gl_Position=clip;
   }
 `
@@ -476,12 +491,13 @@ const fragmentCruise = /* glsl */ `
   varying vec4 tint;
   varying vec2 plate;
   void main(){
-    vec2 metal=texture2D(plating,plate).rg;
-    float panel=clamp(metal.x*1.86-.33,.27,1.43);
-    vec3 color=tint.rgb*mix(1.,panel,tint.a);
+    vec3 color=tint.rgb;
     if(tint.a>1.5){
       vec4 rack=texture2D(channels,plate);
-      color=tint.rgb*(.1+1.52*rack.r+.51*(rack.b-.5))+vec3(1.,.78,.6)*rack.a;
+      color=color*(.1+1.52*rack.r+.51*(rack.b-.5))+vec3(1.,.78,.6)*rack.a;
+    }else if(tint.a>.5){
+      float panel=texture2D(plating,plate).r;
+      color*=clamp(panel*1.86-.33,.27,1.43);
     }
     gl_FragColor=vec4(color,1.);
   }
@@ -554,8 +570,10 @@ export class PaintShop {
     this.charred.uniforms.power.value = 0.08
   }
   useSoftware() {
-    this.env.plating.value.anisotropy = 1
-    this.env.channels.value.anisotropy = 1
+    for (const texture of [this.env.plating.value, this.env.channels.value]) {
+      texture.anisotropy = 1
+      texture.minFilter = LinearMipmapNearestFilter
+    }
   }
   make(detail: boolean, capital = false) {
     return new ShaderMaterial({
@@ -644,11 +662,17 @@ export function barrierShader() {
         vec2 b=mod(p-s*.5,s)-s*.5;
         vec2 q=abs(dot(a,a)<dot(b,b)?a:b);
         float grid=smoothstep(.447,.49,max(q.x,dot(q,vec2(.5,.866))));
-        float d=length(local-impact);
-        float ripple=exp(-abs(d-(1.-pulse)*1.42)*17.)*pulse;
         float scan=.5+.5*cos(local.y*93.+time*3.);
-        float glow=.017+.20*pow(max(0.,edge),2.5)+.048*grid+.014*scan;
-        gl_FragColor=vec4(tint,strength*glow+.56*ripple+pulse*(.28+.46*grid)*exp(-4.1*d));
+        float rim=max(0.,edge);
+        float glow=strength*(.017+.20*rim*rim*sqrt(rim)+.048*grid+.014*scan);
+        // The vast majority of fragments belong to undisturbed fields.
+        // This uniform branch is coherent across each whole shield draw.
+        if(pulse>0.) {
+          float d=length(local-impact);
+          float ripple=exp(-abs(d-(1.-pulse)*1.42)*17.)*pulse;
+          glow+=.56*ripple+pulse*(.28+.46*grid)*exp(-4.1*d);
+        }
+        gl_FragColor=vec4(tint,glow);
       }`,
   })
 }

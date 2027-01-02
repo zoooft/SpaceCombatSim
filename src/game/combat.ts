@@ -105,7 +105,7 @@ export class Combat {
         }
       }
       for (const cap of g.caps) {
-        if (!cap.team || !cap.active || cap.warded) continue
+        if (!cap.team || !cap.active) continue
         for (const t of cap.points) {
           if (!t.vulnerable) continue
           const dot = dotTarget(eye, axis, t.p)
@@ -247,6 +247,7 @@ export class Combat {
         g.events.notice(t ? 'Cluster away  ·  Guided' : 'Cluster away  ·  Free drop')
       } else {
         u.ammo--
+        g.recorder.release(!!t)
         u.secondaryCd = 1.44
         if (!t && g.time - this.lastLockHint > 6) {
           this.lastLockHint = g.time
@@ -341,7 +342,10 @@ export class Combat {
         g.events.notice('Unguided shot  ·  Hold target in sight')
       }
       g.events.cue(ion ? 'ion' : 'missile')
-      if (!extraVolley) u.ammo--
+      if (!extraVolley) {
+        u.ammo--
+        g.recorder.release(guided)
+      }
       u.secondaryCd = barrage ? 0.71 : 0.76
     } else u.secondaryCd = (u.elite ? 4.2 : 6) + g.rng() * 4
     u.fired = true
@@ -373,7 +377,7 @@ export class Combat {
     if (u.kind === 'gunship') {
       const extra = g.has('link') && u.player
       const radius = u.player ? this.radius : 440
-      const healed = this.repair(u, radius, extra ? 164 : 82, extra ? 148 : 106, true)
+      const healed = this.repair(u, radius, extra ? 164 : 82, extra ? 148 : 106, 'pulse')
       g.events.fx('repair', u.p, radius, u.team)
       if (u.player) {
         g.events.cue('repair')
@@ -403,12 +407,29 @@ export class Combat {
       .applyQuaternion(u.q)
       .add(u.p)
   }
-  repair(u: Craft, radius: number, hull: number, shield: number, affectCarrier: boolean, drone = false) {
+  repair(
+    u: Craft,
+    radius: number,
+    hull: number,
+    shield: number,
+    source: 'pulse' | 'aura' | 'relay' | 'drone',
+  ) {
+    if (!u.alive) return 0
+    const drone = source === 'drone',
+      affectCarrier = source === 'pulse' || source === 'relay'
     const g = this.g
     let restored = 0
     const team = g.roster.teams[u.team]
     for (const ship of team) {
-      if (!ship.alive || ship.p.distanceToSquared(u.p) > radius * radius) continue
+      // Relay Grid repairs nearby allies on a kill. Feeding these repairs
+      // back into the pilot as well would let automatic guns continuously
+      // heal through flak without spending the active repair cooldown.
+      if (
+        !ship.alive ||
+        (ship === u && source === 'relay') ||
+        ship.p.distanceToSquared(u.p) > radius * radius
+      )
+        continue
       const hp = ship.hp,
         sp = ship.shield
       ship.hp = Math.min(ship.maxHp, ship.hp + hull)
@@ -591,7 +612,7 @@ export class Combat {
       if (this.droneShield <= 0) this.droneShield = this.screen(u, 169, true) ? 7.6 : 0.16
       if (this.droneGuns <= 0) this.droneGuns = this.turret(u, 313, false, true) ? 0.4 : 0.16
       if (this.droneClock <= 0) {
-        this.repair(u, 263, 5, 7, false, true)
+        this.repair(u, 263, 5, 7, 'drone')
         this.droneClock = 1.69
       }
     }
@@ -603,7 +624,7 @@ export class Combat {
         if (u.pulseCd <= 0 && u.ttl > 18) this.special(u, true)
       }
       if (u.fieldCd > 0 && u.fieldPulse <= 0) {
-        this.repair(u, u.player ? this.radius : 440, 9, 12, false)
+        this.repair(u, u.player ? this.radius : 440, 9, 12, 'aura')
         u.fieldPulse = 0.91
       }
     } else if (u.kind === 'bomber' && u.turretCd <= 0) {

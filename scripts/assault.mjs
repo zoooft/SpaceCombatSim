@@ -78,7 +78,16 @@ await run(
     assert.equal(forecast.locked, target)
     assert.equal(forecast.impact, target)
     assert.equal(forecast.field, false)
+    const loadedStations = () =>
+      page.evaluate(() => {
+        const frames = game.view.squadrons
+        const rack = frames.hero.material.uniforms.rack?.value
+        return rack ? frames.frames.bomber.geometry.userData.rack.indexOf(rack[1]) : null
+      })
     await frame('bomb-lock')
+    const armed = await loadedStations()
+    const detailed = ['ultra', 'high'].includes(process.env.QUALITY || 'high')
+    if (detailed) assert.equal(armed, ready.player.ammo)
     const fired = await key('KeyK')
     assert.equal(fired.player.ammo, ready.player.ammo - 1)
     const launch = await page.evaluate(() => {
@@ -90,6 +99,7 @@ await run(
     assert.ok(Math.abs(launch.accel[0]) + Math.abs(launch.accel[2]) > 4)
     await step(8)
     await frame('bomb-release')
+    if (detailed) assert.equal(await loadedStations(), fired.player.ammo)
     await step(Math.max(1, Math.round(forecast.eta * 30) - 8))
     await frame('bomb-flight')
     const landed = await page.evaluate(() => {
@@ -136,6 +146,14 @@ await run(
     assert.equal(aft.gunner.zoom, false)
     assert.equal(aft.gunner.mark, mark)
     assert.ok(aft.player.direction.reduce((s, x, i) => s + x * aft.gunner.sight[i], 0) < -0.995)
+    assert.deepEqual(
+      await page.evaluate(() =>
+        game.hud.notices
+          .filter((n) => n.life > 0 && n.msg.includes('Copilot has'))
+          .map((n) => n.msg.split('  ')[0]),
+      ),
+      ['Aft turret'],
+    )
     await frame('station-aft')
     const tracking = await key('KeyT')
     assert.notEqual(tracking.player.guidance.id, mark)
@@ -191,8 +209,17 @@ await run(
       await frame()
       const hover = await page.evaluate(() => {
         const p = game.input.plot
-        return [p.x, p.y, p.hover()?.mark?.id ?? p.hover()?.mark ?? null]
+        return [
+          p.x,
+          p.y,
+          p.hover()?.mark?.id ?? p.hover()?.mark ?? null,
+          p.preview(game.battle)?.point.toArray() ?? null,
+        ]
       })
+      if (kind === 'waypoint') {
+        assert.ok(hover[3])
+        await frame('station-preview')
+      } else assert.equal(hover[3], null)
       assert.equal(hover[2], kind === 'guard' ? 'guard' : point.id, JSON.stringify({ hover, point, mx, my }))
       await page.mouse.down({ button })
       const state = await step()
@@ -203,6 +230,7 @@ await run(
       if (kind === 'waypoint') {
         const [x, , z] = state.gunner.destination
         assert.ok(Math.hypot(x - point.world[0], z - point.world[1]) < 35)
+        state.gunner.destination.forEach((d, i) => assert.ok(Math.abs(d - hover[3][i]) < 0.8))
       }
       await frame('station-' + kind)
       return state
@@ -375,6 +403,58 @@ await run(
       'Turret hits',
       hit.telemetry.incoming[2],
     )
+    // A sealed generator calls in a specific wing. Verify that the radar,
+    // forward view and tactical map retain the mark while targeting a pursuer.
+    const entryNotice = () =>
+      page.evaluate(() => game.hud.notices.some((n) => n.life > 0 && n.msg.includes('Direct hits')))
+    assert.ok(await entryNotice())
+    const track = await page.evaluate(() => {
+      const b = game.battle,
+        c = b.caps[1],
+        p = b.player,
+        t = c.find('shield')
+      const wing = b.roster.teams[0][4],
+        hostile = b.roster.teams[1][2]
+      b.damageCapital(c, t, 1e5, p, 'bomb', t.p)
+      b.flight.target(t)
+      p.p.copy(t.p).addScaledVector(p.right, 915)
+      p.p.y += 750
+      p.aimAt(t.p.x, t.p.y, t.p.z)
+      p.v.copy(p.dir).multiplyScalar(78)
+      p.snapshot()
+      for (const u of b.roster.teams[0]) if (u.kind === 'bomber') u.target = null
+      for (const [u, x, y, z] of [
+        [wing, -247, 48, 625],
+        [hostile, 138, 113, 511],
+      ]) {
+        u.p.copy(p.p).addScaledVector(p.dir, z).addScaledVector(p.right, x).addScaledVector(p.up, y)
+        const mark = u === wing ? t : wing
+        u.aimAt(mark.p.x, mark.p.y, mark.p.z)
+        u.v.copy(u.dir).multiplyScalar(94)
+        u.target = mark
+        if (mark === wing) u.targetGen = wing.gen
+        u.decision = 2
+        u.breakTime = 0
+        u.snapshot()
+      }
+      game.view.chase.reset()
+      return [wing.id, hostile.id]
+    })
+    const escorted = await step(2)
+    assert.deepEqual([escorted.cover.escort, escorted.cover.pursuer], track)
+    assert.equal(escorted.player.inside, null)
+    assert.equal(await entryNotice(), false)
+    await frame('bomber-escort')
+    await page.keyboard.down('Tab')
+    await step()
+    await frame('escort-chart')
+    await page.keyboard.up('Tab')
+    let focus = escorted
+    for (let n = 0; n <= escorted.cover.talon && focus.player.guidance?.id !== track[1]; n++)
+      focus = await key('KeyX')
+    assert.equal(focus.player.guidance.id, track[1])
+    assert.equal(focus.cover.escort, track[0])
+    await frame('escort-pursuer')
     await leave()
 
     // Position a Gunship on a braking approach to a Citadel with one
@@ -417,6 +497,8 @@ await run(
     assert.ok(last.player.forwardSpeed > 0)
     await frame('citadel-restarting')
     const online = await advance('coast', 1)
+    assert.match(last.detail, /Field down/)
+    assert.doesNotMatch(online.detail, /Field down/)
     assert.equal(ring(online).recharge, 0)
     assert.equal(ring(online).shield, ring(online).capacity)
     assert.equal(ring(online).capacity, total * 0.75)

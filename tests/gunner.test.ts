@@ -162,3 +162,43 @@ test('the copilot gets under real fields, with a firing solution on a moving dor
     assert.ok(firing > 10, level + ' / ' + type + ' clear for ' + firing + 's')
   }
 })
+
+test('the chart previews an achievable firing orbit without changing orders and disambiguates every mount', () => {
+  const map = new MapCursor()
+  for (const level of [2, 3, 4] as const) {
+    const b = new Battle(level, 'gunship'),
+      g = b.gunner
+    for (const c of b.caps) {
+      assert.equal(new Set(c.points.map((t) => t.designation)).size, c.points.length)
+      for (const t of c.points) assert.equal(t.designation.toUpperCase(), t.label)
+    }
+    const c = b.enemy
+    b.player.p.y = c.p.y
+    map.begin(1200, 840)
+    map.chart(5, 5, 1190, 830, 600 - c.p.x * 0.018, 420 - c.p.z * 0.018, 0.018)
+    map.move(0.5, 0.5, false)
+    assert.equal(map.preview(b), null)
+    g.station('bow')
+    const oldMark = g.mark,
+      oldPoint = g.destination.clone()
+    const over = map.preview(b)!
+    assert.ok(over && !over.clipped)
+    assert.ok(over.point.y > c.p.y + c.shieldSize.y)
+    assert.equal(g.mark, oldMark)
+    assert.equal(g.commanded, 0)
+    assert.ok(g.destination.equals(oldPoint))
+    assert.ok(map.choose(b, false))
+    assert.ok(g.destination.equals(over.point))
+    assert.equal(g.commanded, 1)
+    const issued = g.destination.clone()
+    map.move(0.98, 0.96, false)
+    const rim = map.preview(b)!
+    assert.ok(rim && rim.clipped && rim.point.length() < PERIMETER - 700)
+    assert.ok(g.destination.equals(issued))
+    assert.ok(map.choose(b, false))
+    assert.ok(g.destination.equals(rim.point))
+    map.pin('guard', map.x, map.y, 25)
+    assert.equal(map.preview(b), null)
+    map.close()
+  }
+})

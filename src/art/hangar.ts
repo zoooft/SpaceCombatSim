@@ -1,6 +1,7 @@
 import {
   CanvasTexture,
   DoubleSide,
+  Euler,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -13,6 +14,7 @@ import {
 import { Foundry, lit, metal, trim, windowLight } from './foundry'
 import { type Airframes, parkTurrets } from './library'
 import type { Space } from './space'
+import { ServiceView, type Fitting } from './service'
 import { Lights } from './light'
 import { clamp, random, smooth, type Level, type ShipClass } from '../game/data'
 
@@ -34,6 +36,8 @@ const rim = new Vector3(0.29, 0.91, 1.51),
   fill = new Vector3(0.52, 0.69, 0.99),
   fog = new Vector3(0.04, 0.07, 0.13)
 const at = new Vector3()
+const benchSun = new Vector3(-0.194, -0.119, 0.975)
+const lamp = new Vector3()
 const scaling: Record<ShipClass, number> = { interceptor: 1.03, strike: 1, bomber: 0.9, gunship: 0.57 }
 
 /** High-contrast industrial ribs, cranes and a real open pressure door frame.
@@ -231,6 +235,9 @@ function pad() {
 }
 
 export class Hangar {
+  readonly inspection = new ServiceView()
+  private lighting = 0
+  private homeAngles = new Euler(0, 0, 0, 'ZXY')
   readonly camera = new PerspectiveCamera(42, 1, 0.22, 990)
   readonly scene = new Scene()
   private turntable = new Group()
@@ -264,6 +271,7 @@ export class Hangar {
     if (n !== this.seq) return
     if (this.ship) this.turntable.remove(this.ship)
     this.kind = kind
+    this.inspection.reset()
     this.ship = ship.clone()
     this.turntable.add(this.ship)
     parkTurrets(this.ship.material)
@@ -296,16 +304,36 @@ export class Hangar {
     else this.camera.clearViewOffset()
     this.camera.updateProjectionMatrix()
   }
-  frame(t: number, dt: number, ratio: number, height: number) {
+  frame(t: number, dt: number, ratio: number, height: number, fitting: Fitting = 0, reduced = false) {
     const cam = this.camera
     const a = cam.aspect
     const portrait = a < 1.09
     const z = portrait ? 33.2 : clamp(46.8 / a, 26.9, 43)
+    const yaw = 2.329 + this.yaw + 0.155 * Math.sin(t * 0.28) - this.lift * 0.29
+    this.inspection.home.setFromEuler(
+      this.homeAngles.set(0.072 + this.pitch * 0.38, yaw, 0.034 * Math.sin(t * 0.37) + this.pitch),
+    )
+    const focus = this.inspection.orient(this.turntable, this.kind, fitting, dt, reduced)
+    const rise = focus * 5.32
+    const underside =
+      this.kind !== 'interceptor' && (fitting === 2 || (fitting === 3 && this.kind !== 'gunship'))
+    this.lighting += ((underside ? 1 : 0) - this.lighting) * (reduced ? 1 : smooth(9.6, dt))
+    this.library.paint.light(
+      lamp.lerpVectors(sun, benchSun, this.lighting),
+      key,
+      rim,
+      fill,
+      fog,
+      1.06 + this.lighting * 0.21,
+    )
     const width = z * 0.7678 * a
-    const aim = 4.17
+    const aim = 4.17 + rise
     this.ship?.scale.setScalar(scaling[this.kind] * (portrait ? 0.93 : 1))
     this.shift = portrait ? 0 : -width * 0.12
-    cam.position.set(this.shift, aim + z * 0.315, z * 0.949)
+    // Let the inspection cradle rise while the camera stays under the
+    // gantry. Keep orbit radius fixed as the elevation changes.
+    const liftAngle = 0.315 - focus * 0.172
+    cam.position.set(this.shift, aim + z * liftAngle, z * Math.sqrt(1 - liftAngle * liftAngle))
     cam.lookAt(this.shift, aim, 0)
     cam.updateMatrixWorld()
     const l = this.lights
@@ -316,15 +344,10 @@ export class Hangar {
       this.yaw += this.fast * dt * 51
       this.fast += -this.fast * smooth(6.41, dt)
     }
-    this.turntable.rotation.set(
-      0.072 + this.pitch * 0.38,
-      2.329 + this.yaw + 0.155 * Math.sin(t * 0.28) - this.lift * 0.29,
-      0.034 * Math.sin(t * 0.37) + this.pitch,
-      'ZXY',
-    )
-    this.turntable.position.set(0, 4.04 + 0.103 * Math.sin(t * 0.98) - this.lift * 1.2, 0)
+    this.turntable.position.set(0, 4.04 + rise + 0.103 * Math.sin(t * 0.98) - this.lift * 1.2, 0)
     this.ring.rotation.z = -this.turntable.rotation.y
     this.turntable.updateMatrixWorld()
+    if (this.ship && fitting) this.inspection.project(this.ship, cam)
     l.begin()
     if (this.ship)
       l.engines(this.library.get(this.kind, 0, 2), this.ship, t, 0.11, false, false, 0, scaling[this.kind])

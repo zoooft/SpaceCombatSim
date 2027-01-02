@@ -7,6 +7,8 @@ import { cool, mint, hot, red, steel, bright, mono, Scope } from './scope'
 
 const incoming = ['Cannon & ion fire', 'Missiles & ordnance', 'Flak & turrets', 'Collisions']
 const sorties = ['Your fire', 'Allied pilots', 'Fleet & captured guns']
+const weapons = ['Main guns', 'Ordnance', 'Auto turrets', 'Lance & arcs']
+const arsenal = [cool, hot, mint, '#e8adff']
 const paint = [hot, red, '#e8adff', steel]
 const ship = [bright, cool, mint]
 
@@ -53,15 +55,32 @@ export function flightReport(profile: Profile, b: Battle) {
      <div class="record-charts">
        <section>${barTitle('Damage taken · full mission')}<ul>${chart(r.hits, incoming, paint)}</ul>
        <p>Missiles &nbsp; / &nbsp; Shaken ${r.shaken} &nbsp; · &nbsp; Flown clear ${r.outflown} &nbsp; · &nbsp; Reflected ${r.reflected}</p></section>
-       <section>${barTitle('Subsystem damage · full mission')}<ul>${chart(r.siege, sorties, ship)}</ul>
-       <p>Other hits &nbsp; / &nbsp; Shields ${hullValue(r.energy[0] + r.energy[1] + r.energy[2])} &nbsp; · &nbsp; Bare hull ${hullValue(r.plating[0] + r.plating[1] + r.plating[2])}</p></section>
+       <section>
+         <div class="record-index">${barTitle('Subsystem damage')}
+           <button class="micro" data-action="chart" data-id="fleet" aria-pressed="true">Fleet</button>
+           <button class="micro" data-action="chart" data-id="weapons" aria-pressed="false">Your weapons</button>
+         </div>
+         <div data-chart="fleet"><ul>${chart(r.siege, sorties, ship)}</ul>
+           <p>Other hits &nbsp; / &nbsp; Shields ${hullValue(r.energy[0] + r.energy[1] + r.energy[2])} &nbsp; · &nbsp; Bare hull ${hullValue(r.plating[0] + r.plating[1] + r.plating[2])}</p>
+         </div>
+         <div data-chart="weapons" hidden><ul>${chart(r.weapons, weapons, arsenal)}</ul>
+           <p>Secondary releases &nbsp; / &nbsp; Locked ${r.guided} &nbsp; · &nbsp; Unguided ${r.releases - r.guided}</p>
+         </div>
+       </section>
      </div>
      <dl class="record-numbers">${totals.map(([caption, value]) => `<div><dt class="micro">${caption}</dt><dd>${value}</dd></div>`).join('')}</dl>
    </div>
    <footer class="actions">
-     <div class="legends micro">${legend('← →', 'Inspect timeline')}</div><span class="spacer"></span>
+     <div class="legends micro">${legend('← →', 'Inspect timeline')}${legend('Q / E', 'Damage view')}</div><span class="spacer"></span>
      ${action('back', 'Flight report', 'back', 'Esc', true)}
    </footer></section>`
+}
+
+export function selectDamageChart(element: HTMLElement, view: string) {
+  for (const button of element.querySelectorAll<HTMLButtonElement>('.record-index button'))
+    button.setAttribute('aria-pressed', String(button.dataset.id === view))
+  for (const chart of element.querySelectorAll<HTMLElement>('[data-chart]'))
+    chart.hidden = chart.dataset.chart !== view
 }
 
 export function trace(b: Battle) {

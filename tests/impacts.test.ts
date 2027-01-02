@@ -76,3 +76,40 @@ test('hit confirms and plating score record the exact physical damage and stop a
   assert.equal(b.recorder.plating[0], paid)
   assert.equal(hits.length, 4)
 })
+
+test('weapon breakdown counts only pilot hardpoint damage, capped at remaining HP, and one release per load', () => {
+  const b = new Battle(2, 'gunship'),
+    p = b.player,
+    c = b.enemy,
+    t = c.find('defense')!,
+    r = b.recorder
+  const stock = p.ammo
+  b.flight.target(null)
+  b.combat.secondary(p)
+  const victim = b.roster.teams[1][2]
+  b.flight.target(victim)
+  p.lock = 1
+  b.combat.secondary(p)
+  b.combat.secondary(p, undefined, true)
+  assert.equal(stock - p.ammo, 2)
+  assert.equal(r.releases, 2)
+  assert.equal(r.guided, 1)
+  b.damageShield(c, 99, p, 'laser', t.p)
+  b.damageCapital(c, null, 120, p, 'barrage', t.p)
+  b.damageCapital(c, t, 50, b.roster.teams[0][4], 'bomb', t.p)
+  assert.equal(r.siege[0], 0)
+  assert.ok(r.siege[1] > 0)
+  const before = t.hp
+  b.damageCapital(c, t, 19, p, 'laser', t.p)
+  b.damageCapital(c, t, 11, p, 'turret', t.p)
+  b.damageCapital(c, t, 24, p, 'lance', t.p)
+  b.damageCapital(c, t, 12, p, 'turret', t.p, 1)
+  b.damageCapital(c, t, 1e5, p, 'barrage', t.p)
+  assert.deepEqual([...r.weapons], [19, before - 66, 11, 36])
+  assert.equal(r.siege[0], before)
+  assert.equal(
+    r.weapons.reduce((total, amount) => total + amount, 0),
+    before,
+  )
+  assert.ok(t.hp === 0 && r.energy[0] && r.plating[0])
+})

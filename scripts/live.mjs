@@ -313,10 +313,7 @@ async function fly(ctx, level) {
       t.forward > 0.972 &&
       !armor &&
       (p.kind === 'bomber' ? dist <= 1060 && ballistic : dist <= 1650)
-    if (ready) {
-      locks++
-      if (p.ammo && !p.secondaryCd) steeringLog.release++
-    }
+    if (ready) locks++
     if (firing) steeringLog.attack++
     await hold('left', firing)
     await hold('right', ready)
@@ -375,6 +372,7 @@ async function fly(ctx, level) {
   assert.equal(result.page, 'outcome')
   assert.equal(result.save.unlocked, Math.min(4, level + 1))
   assert.equal(result.save.cleared, level === 4)
+  steeringLog.release = result.battle.telemetry.releases
   assert.ok(result.battle.telemetry.systems[0] > 0)
   assert.ok(result.battle.telemetry.systems[1] + result.battle.telemetry.systems[2] > 0)
   if (level === 1) {

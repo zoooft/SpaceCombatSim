@@ -39,6 +39,13 @@ export class Recorder {
   readonly energy = new Float32Array(3)
   readonly plating = new Float32Array(3)
   readonly siege = new Float32Array(3)
+  readonly weapons = new Float32Array(4)
+  releases = 0
+  guided = 0
+  release(guided: boolean) {
+    this.releases++
+    if (guided) this.guided++
+  }
   private step = 1
   count = 0
   seals = 0
@@ -98,7 +105,11 @@ export class Recorder {
     const name = sourceName(source, surface)
     this.finisher = causes[mode] + (name ? '  ·  ' + name : '')
   }
-  damage(source: AttackSource, amount: number) {
+  damage(source: AttackSource, amount: number, mode: Weapon, chain: number) {
+    if (source?.type === 'craft' && source.player) {
+      const channel = chain || mode === 'lance' ? 3 : mode === 'turret' ? 2 : mode === 'laser' ? 0 : 1
+      this.weapons[channel] += amount
+    }
     this.siege[source?.type === 'craft' ? (source.player ? 0 : 1) : 2] += amount
   }
 }

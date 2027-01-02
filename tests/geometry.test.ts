@@ -4,9 +4,12 @@ import { readFileSync, statSync } from 'node:fs'
 import { type BufferGeometry, Vector3 } from 'three'
 import { boom, centered, chaseHull, onTail } from '../src/art/chaseHull'
 import { glideAssembly } from '../src/art/payload'
+import { twinBank, jetOffset } from '../src/art/hardware'
+import { CapitalTrace } from '../src/game/trace'
 import { makeCraft } from '../src/art/fighters'
 import { outline } from '../src/art/silhouettes'
 import { Shipyard } from '../src/art/shipyard'
+import { indexHull } from '../src/game/hullIndex'
 import { sector } from '../src/game/capital'
 import { classes, ships } from '../src/game/data'
 
@@ -43,11 +46,35 @@ function checkCoating(id: string, meshes: BufferGeometry[]) {
   assert.ok(statSync('public/textures/' + id + '-ao.webp').size > 1000)
 }
 
-test('the folded wings and fins on a glide bomb fit its swept contact radius', () => {
+test('the deployed wings and fins on a glide bomb fit its swept contact radius', () => {
   const bomb = glideAssembly()
   assert.ok(checkFan(bomb) > 100)
   bomb.computeBoundingSphere()
   assert.ok(bomb.boundingSphere!.radius < 3.5)
+})
+test('each Osprey rail and its wing lamp can be culled together at a complete triangle boundary', () => {
+  const frame = makeCraft('bomber', 0, 2).mesh
+  const edges = frame.userData.rack as Float32Array
+  assert.equal(edges.length, ships.bomber.payload + 1)
+  const index = frame.index!.array,
+    vertices = frame.getAttribute('position')
+  assert.equal(edges[ships.bomber.payload], vertices.count)
+  for (let bay = 0; bay < ships.bomber.payload; bay++) {
+    const first = edges[bay],
+      last = edges[bay + 1]
+    assert.equal(first % 3, 0)
+    assert.ok(last - first > 300)
+    let ventral = false,
+      lamp = false
+    for (let i = first; i < last; i++) {
+      const v = index[i]
+      assert.ok(v >= first && v < last)
+      if (vertices.getY(v) < -1.8) ventral = true
+      if (vertices.getY(v) > 1 && vertices.getZ(v) > 5) lamp = true
+      assert.equal(Math.sign(vertices.getX(v)), bay & 1 ? -1 : 1)
+    }
+    assert.ok(ventral && lamp)
+  }
 })
 test('all faction airframes retain their face normals, coatings and engine sockets', () => {
   for (const kind of classes) {
@@ -77,7 +104,7 @@ test('capital LODs, sockets and hull breakup sections match the authored mesh da
     assert.equal(h.length, 2)
     assert.ok(low.map(checkFan).reduce((x, y) => x + y) < triangles[0] + triangles[1])
     checkCoating(c.kind, h)
-    for (const p of [...c.points.map((p) => p.system), 'wreck', 'armor'] as const) {
+    for (const p of [...c.points.map((p) => p.system), 'pairedDrive', 'wreck', 'armor'] as const) {
       const hi = checkFan(yard.part(p, c.team))
       assert.ok(checkFan(yard.part(p, c.team, true)) < hi)
     }
@@ -147,3 +174,62 @@ for (const narrow of [false, true])
       }
     },
   )
+
+test('each glowing nozzle of a side drive leads to the same live bank at the end of its nacelle', () => {
+  let count = 0
+  for (const c of sector(1)) {
+    for (const p of c.points) {
+      if (!twinBank(p)) continue
+      const side = Math.sign(p.local.x)
+      for (const sign of [-1, 1]) {
+        const e = p.local.clone()
+        e.y += sign * p.radius * jetOffset
+        // Centers machined into the base hull in atlas.ts and warships.ts.
+        assert.equal(e.x, side * (c.team ? 95 : 107))
+        assert.ok(Math.abs(e.y - (c.team ? 32 * sign : 9 + 34 * sign)) < 0.15)
+        const from = c.toWorld(e.clone().add(new Vector3(0, 0, 121)), new Vector3())
+        const delta = c.toWorld(e, new Vector3()).sub(from)
+        assert.ok(c.inside(from))
+        const sweep = new CapitalTrace()
+        assert.ok(sweep.sweep([c], from, delta, 1, c.team ? 0 : 1))
+        assert.equal(sweep.part?.id, p.id)
+        count++
+      }
+    }
+  }
+  assert.equal(count, 8)
+})
+
+test('skip nodes preserve hull order and enclose every inflated corner, including rotated ring blocks', () => {
+  for (const c of [...sector(1), sector(2)[1], sector(3)[1]]) {
+    const spans = indexHull(c.sections)
+    assert.equal(spans[0].skip, spans.length)
+    const order: number[] = []
+    for (const [cursor, span] of spans.entries()) {
+      assert.ok(span.skip > cursor && span.skip <= spans.length)
+      for (let i = span.start; i < span.end; i++) order.push(i)
+      const end = spans[span.skip - 1].end
+      assert.ok(end > span.start && end <= c.sections.length)
+      if (span.end === span.start) assert.equal(spans[cursor + 1].start, span.start)
+      for (let i = span.start; i < end; i++) {
+        const { center: p, half: h, c: cos, s: sin } = c.sections[i]
+        for (const pad of [0, 52]) {
+          for (const side of [-1, 1])
+            for (const fore of [-1, 1]) {
+              const x = side * (h.x + pad),
+                z = fore * (h.z + pad)
+              const X = p.x + x * cos + z * sin,
+                Z = p.z - x * sin + z * cos
+              assert.ok(Math.abs(X - span.x) <= span.hx + pad * Math.SQRT2)
+              assert.ok(Math.abs(Z - span.z) <= span.hz + pad * Math.SQRT2)
+              assert.ok(Math.abs(p.y - span.y) + h.y <= span.hy)
+            }
+        }
+      }
+    }
+    assert.deepEqual(
+      order,
+      c.sections.map((_, i) => i),
+    )
+  }
+})

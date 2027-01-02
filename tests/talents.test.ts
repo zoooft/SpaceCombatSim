@@ -276,3 +276,38 @@ test('a newly unlocked talent also equips itself after a manual choice', () => {
   assert.deepEqual(loadout(p), ['skim', 'swarm', 'breach'])
   assert.equal(available(p), 4)
 })
+
+test('Relay Grid kill pulses heal wingmates but automatic kills cannot make their pilot self-sustaining', () => {
+  const b = build(2, 'gunship', 1),
+    p = b.player,
+    mate = b.roster.teams[0][1],
+    opponent = b.roster.teams[1][6]
+  p.shield = 0
+  p.hp -= 300
+  const integrity = p.hp
+  mate.hp = 11
+  mate.shield = 0
+  mate.p.copy(p.p).addScalar(82)
+  opponent.invuln = 0
+  b.hurtUnit(opponent, 1e5, p, p.p, 'turret')
+  assert.equal(opponent.alive, false)
+  assert.equal(mate.hp, 32)
+  assert.equal(mate.shield, 28)
+  assert.equal(p.hp, integrity)
+  assert.equal(p.shield, 0)
+  assert.equal(b.record.saves, 1)
+  const t = b.enemy.find('defense')!
+  b.damageCapital(b.enemy, t, t.hp + 1, p, 'barrage', t.p)
+  assert.equal(mate.hp, 64)
+  assert.equal(mate.shield, 66)
+  assert.equal(p.hp, integrity)
+  assert.equal(p.shield, 0)
+  b.combat.special(p, false)
+  assert.equal(p.hp, integrity + 164)
+  assert.equal(p.shield, 148)
+  assert.ok(p.fieldCd > 0 && p.specialCd > 0)
+  mate.shield = 0
+  b.roster.lose(p)
+  b.combat.repair(p, 600, 32, 38, 'relay')
+  assert.equal(mate.shield, 0)
+})

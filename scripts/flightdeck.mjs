@@ -36,7 +36,37 @@ await run(
       await press('missions')
       await press('mission', heavy ? 2 : 1)
       await wait('hangar')
-      if ((await snap()).ship !== craft) await press('craft', craft)
+      if (heavy) {
+        for (const kind of ['bomber', 'interceptor', 'gunship']) {
+          await press('craft', kind)
+          await page.waitForFunction((k) => game.hold.kind === k && !!game.hold.ship, kind)
+          for (const slot of [1, 2, 3]) {
+            if (slot === 1) await press('equipment', 1)
+            else await page.keyboard.press('KeyE')
+            await image(kind + '-equipment-' + slot, 0.75)
+            const active = await page.evaluate(() => {
+              const element = document.querySelector('.equipment-pin')
+              const p = element.getBoundingClientRect()
+              const selected = document.querySelector('.weapons button[aria-pressed=true]')
+              return [Number(selected?.dataset.id), p.x / innerWidth, p.y / innerHeight]
+            })
+            assert.equal(active[0], slot)
+            assert.ok(
+              active[1] > 0.1 && active[1] < 0.96 && active[2] > 0.1 && active[2] < 0.81,
+              kind + ' marker clipped',
+            )
+          }
+          await page.keyboard.press('Escape')
+          await wait('hangar')
+          assert.equal(await page.locator('.examining').count(), 0)
+        }
+      } else {
+        if ((await snap()).ship !== craft) await press('craft', craft)
+        await page.keyboard.press('KeyQ')
+        await image(craft + '-equipment-3', 0.75)
+        await press('equipment', 3)
+        assert.equal(await page.locator('.examining').count(), 0)
+      }
       await press('launch')
       await wait('flight')
       await image(craft)

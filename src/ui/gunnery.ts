@@ -1,4 +1,6 @@
+import { Vector3 } from 'three'
 import type { Battle } from '../game/battle'
+import type { SightLayout } from './sightLayout'
 import { BOMB_CONE, BOMB_RANGE } from '../game/bombs'
 import { clamp } from '../game/data'
 import { rangeText } from './telemetry'
@@ -119,8 +121,9 @@ export function bombCue(d: Scope, b: Battle, x: number, y: number, time: number,
 }
 
 const dots = [6, 6]
+const courseVector = new Vector3()
 
-export function turretSight(d: Scope, b: Battle, x: number, y: number, pad: boolean) {
+export function turretSight(d: Scope, b: Battle, x: number, y: number, pad: boolean, layout: SightLayout) {
   const g = b.gunner,
     p = b.player
   const tint = g.bow ? mint : gold
@@ -154,6 +157,17 @@ export function turretSight(d: Scope, b: Battle, x: number, y: number, pad: bool
     const a = x + (j * length) / 4
     d.line(a, top + 1, a, top - (j % 2 === 0 ? 6 : 3), j === 0 ? bright : steel, j === 0 ? 2 : 1.12)
   }
+  // The hull and the navigation mark are separate bearings. The gunner
+  // can track a fighter and still tell which way to turn back to the run.
+  courseVector.subVectors(g.destination, g.eye)
+  const rAngle = Math.atan2(courseVector.dot(g.right), courseVector.dot(g.forward))
+  const tick = x + (length * rAngle) / Math.PI
+  const side = courseVector.dot(g.up) < 0 ? -1 : 1
+  const ty = top - 13
+  for (let sign = -1; sign <= 1; sign += 2) {
+    d.line(tick + sign * 6, ty + side * 3, tick, ty - side * 3, dark, 4)
+    d.line(tick + sign * 6, ty + side * 3, tick, ty - side * 3, mint, 1.9)
+  }
   d.diamond(bx, top, 5.5, dark, 3.3)
   d.diamond(bx, top, 4.2, cool, 1.6, true)
   d.text(name, x - length, top + 16, label, tint, 'left', true, Math.min(length * 1.35, 2 * length - 92))
@@ -168,7 +182,7 @@ export function turretSight(d: Scope, b: Battle, x: number, y: number, pad: bool
     86,
   )
   const div = g.maneuver === 'Divert'
-  const color = div ? hot : cool
+  const color = div ? hot : mint
   const course = g.destinationName.toUpperCase()
   const text = (div ? 'AVOIDING HULL' : g.maneuver.toUpperCase()) + '  /  ' + course
   const at = top + 41
@@ -191,13 +205,15 @@ export function turretSight(d: Scope, b: Battle, x: number, y: number, pad: bool
       true,
     )
   if (
-    g.course === 'waypoint' &&
+    (g.mark !== p.target || !g.mark) &&
     d.project(g.destination) &&
     d.z > 10 &&
-    Math.abs(d.x - x) + Math.abs(d.y - y) > 53
+    Math.abs(d.x - x) + Math.abs(d.y - y) > 62 &&
+    layout.claim(d.x, d.y + 7, 28, 21)
   ) {
-    d.diamond(d.x, d.y, 9, cool, 2)
-    d.dot(d.x, d.y, 2, cool)
-    d.text('HELM', d.x, d.y + 21, xs, cool, 'center', true)
+    d.diamond(d.x, d.y, 9, dark, 4)
+    d.diamond(d.x, d.y, 9, mint, 1.85)
+    d.dot(d.x, d.y, 2, mint)
+    d.text('HELM', d.x, d.y + 21, xs, mint, 'center', true)
   }
 }

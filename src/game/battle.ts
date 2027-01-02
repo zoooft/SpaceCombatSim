@@ -511,7 +511,7 @@ export class Battle {
         this.record.gunships++
         this.grant(2, 'Gunship down')
       }
-      if (this.has('link')) this.combat.repair(this.player, 418, 21, 28, true)
+      if (this.has('link')) this.combat.repair(this.player, 418, 21, 28, 'relay')
     }
     if (u.player) {
       this.recorder.lost(mode, source, surface)
@@ -540,7 +540,7 @@ export class Battle {
    * reached only when a swept shot actually enters a live ellipsoid. A
    * killing hit is consumed at the boundary, including its area damage. */
   damageShield(c: Capital, damage: number, source: AttackSource, mode: Weapon, at: Vector3) {
-    if (this.phase !== 'combat' || !c.active || c.warded || c.shield <= 0) return
+    if (this.phase !== 'combat' || !c.active || c.shield <= 0) return
     const dealt = Math.min(c.shield, this.scaleSiege(source, damage))
     c.shield -= dealt
     c.shieldFlash = 1
@@ -555,7 +555,11 @@ export class Battle {
         this.time - this.flight.lastArmorHint > 6
       ) {
         this.flight.lastArmorHint = this.time
-        this.events.notice('Field absorbed bomb  ·  Fly inside to hit modules')
+        this.events.notice(
+          'Field absorbed bomb  ·  Fly inside to hit modules',
+          'normal',
+          () => c.active && c.shield > 0 && !c.inside(this.flight.sightOrigin),
+        )
       }
     }
     if (!c.shield) this.shieldDown(c)
@@ -581,6 +585,7 @@ export class Battle {
     this.events.notice(
       c.name + (c.recharge ? ' field down  ·  Reboot in 30s' : ' field disabled permanently'),
       c.team ? 'reward' : 'danger',
+      c.recharge ? () => c.active && c.recharge > 0 : undefined,
     )
     this.refreshObjective()
   }
@@ -595,7 +600,7 @@ export class Battle {
     at: Vector3,
     chain = 0,
   ) {
-    if (this.phase !== 'combat' || !c.active || c.warded) return
+    if (this.phase !== 'combat' || !c.active) return
     // Credit the pilot for a captured battery's kill while preserving the
     // actual weapon platform in the flight recorder.
     const player =
@@ -617,11 +622,13 @@ export class Battle {
       if (player && this.time - this.flight.lastArmorHint > 5 && (point?.system === 'core' || !dealt)) {
         this.flight.lastArmorHint = this.time
         this.events.notice(
-          c.coreOpen
-            ? 'Finish the exposed core'
-            : this.finishField
-              ? 'Hull breached  ·  Drain the field outside'
-              : 'Reactor armored  ·  Target the defenses',
+          c.holding && c.remaining() === 0
+            ? 'Core secured  ·  Force Harbinger to jump'
+            : c.coreOpen
+              ? 'Finish the exposed core'
+              : this.finishField
+                ? 'Hull breached  ·  Drain the field outside'
+                : 'Reactor armored  ·  Target the defenses',
         )
       }
       return
@@ -642,7 +649,7 @@ export class Battle {
         this.events.fx('chain', source.p, 3.4, 0, point.p)
         this.events.cue('seal', point.p)
         if (point.seals === 0) {
-          this.events.notice('Fleet breach  ·  ' + point.name + ' open', 'reward')
+          this.events.notice('Fleet breach  ·  ' + point.designation + ' open', 'reward')
           if (point.hp > damage) this.events.call(point.system === 'core' ? 'pierce' : 'opened')
         }
       }
@@ -676,7 +683,7 @@ export class Battle {
       if (point.hacked > 11.5) damage = Math.min(damage, Math.max(0, point.hp - 1))
     }
     const dealt = Math.min(damage, point.hp)
-    if (c.team) this.recorder.damage(source, dealt)
+    if (c.team) this.recorder.damage(source, dealt, mode, chain)
     point.hp -= dealt
     if (player && point.sealed) this.cover.requestRun(point)
     point.flash = 1
@@ -693,7 +700,7 @@ export class Battle {
     this.clearedSystems++
     this.encounter.destroyed(point)
     if (!c.team && point.system !== 'shield') {
-      this.events.notice('Atlas  ·  ' + point.name + ' lost', 'danger')
+      this.events.notice('Atlas  ·  ' + point.designation + ' lost', 'danger')
       this.highAlert = 7
     }
     if (point.system === 'hangar') {
@@ -707,8 +714,8 @@ export class Battle {
     if (credit && c.team) {
       this.record.systems++
       if (player) this.cover.suppress(point)
-      this.grant(point.system === 'core' ? 2 : 1, point.name + ' destroyed')
-      if (this.has('link')) this.combat.repair(this.player, 500, 32, 38, true)
+      this.grant(point.system === 'core' ? 2 : 1, point.designation + ' destroyed')
+      if (this.has('link')) this.combat.repair(this.player, 500, 32, 38, 'relay')
     }
     const selected = this.player.target === point
     if (selected) this.flight.clearLock()
@@ -747,16 +754,10 @@ export class Battle {
       c.coreOpen = true
       this.events.notice('Atlas reactor exposed', 'danger')
     }
-    if (!c.coreOpen && c.team && c.remaining() === 0) {
-      c.coreOpen = true
-      c.shield = 0
-      // An escort can be destroyed before the long attack order has
-      // finished. Use the short first sentence for secondary targets.
-      const secondary =
-        this.level === 2 ? this.caps[1].active && this.caps[2].active : this.level === 4 && c === this.caps[2]
-      this.events.call(c.station ? 'trench' : secondary ? 'exposed' : 'core')
-      const core = c.find('core')
-      if (core) this.events.fx('shock', core.p, core.radius * 3.4, 1)
+    if (c.team && !c.coreOpen && c.remaining() === 0) {
+      if (!c.holding) this.expose(c)
+      else if (point.required)
+        this.events.notice('Sable disabled  ·  Force Harbinger to jump', 'reward', () => c.holding)
     }
     if (c.team && credit && this.has('breach')) this.bleed(c, damage - dealt + c.maxHull * 0.08)
     if (c.team && credit && chain < 2 && this.has('cascade') && c.active) {
@@ -790,13 +791,27 @@ export class Battle {
       this.flight.target(next ?? this.currentObjective)
     }
   }
+  private expose(c: Capital, afterJump = false) {
+    c.coreOpen = true
+    c.shield = 0
+    // The jump already has a spoken order. Use a visual confirmation
+    // there. Other secondary hulls get a shorter callout.
+    if (afterJump) this.events.notice('Sable reactor exposed', 'reward')
+    else {
+      const secondary =
+        this.level === 2 ? this.caps[1].active && this.caps[2].active : this.level === 4 && c === this.caps[2]
+      this.events.call(c.station ? 'trench' : secondary ? 'exposed' : 'core')
+    }
+    const core = c.find('core')
+    if (core) this.events.fx('shock', core.p, core.radius * 3.4, 1)
+  }
   private arc(from: Hardpoint, to: Hardpoint, depth: number) {
     if (!to.vulnerable || this.phase !== 'combat') return
     this.events.fx('chain', from.p, 4.6, 0, to.p)
     this.damageCapital(from.cap, to, depth ? 165 : 330, this.player, 'turret', to.p, depth + 1)
   }
   bleed(c: Capital, dmg: number) {
-    if (!c.active || c.warded || this.phase !== 'combat') return
+    if (!c.active || this.phase !== 'combat') return
     const mandatory = (this.level === 1 && c === this.caps[1]) || (c === this.caps[1] && this.level >= 3)
     const minimum = c.team && (mandatory || !c.coreOpen) ? c.maxHull * 0.055 : 0
     c.hull = Math.max(minimum, c.hull - dmg)
@@ -959,9 +974,13 @@ export class Battle {
       this.events.call('corvette')
     }
     if (this.elapsed >= JUMP_TIME) {
-      this.caps[2].warded = false
-      // No free shot from a timer that elapsed while Sable was warded.
-      const battery = this.caps[2].find('battery')
+      const picket = this.caps[2]
+      picket.holding = false
+      // Respect damage from early strafing. The reactor is the only
+      // interlock. It can open on the very first frame after the jump.
+      if (!picket.remaining()) this.expose(picket, true)
+      // No free shot from an elapsed timer while holding formation.
+      const battery = picket.find('battery')
       if (battery) battery.timer = SIEGE.initial
       this.phase = 'combat'
       this.elapsed = 0

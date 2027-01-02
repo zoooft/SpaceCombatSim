@@ -2,6 +2,8 @@ import type { BufferGeometry } from 'three'
 import { bomberMount, gunshipMounts, type ShipClass, type Side } from '../game/data'
 import { Foundry, glass, lit, metal, trim } from './foundry'
 import type { Point } from './foundry'
+import { keel } from './keel'
+import { glider } from './glider'
 import { weaponSpine } from './directorate'
 import { nozzle, meridian, kestrel, sight, osprey, bastion } from './rigging'
 
@@ -1503,13 +1505,14 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
           stripe,
         )
       })
-      // The two forward ordnance drums each carry four recessed torpedo ports.
+      // Narrow ejection rails leave the folded glide planes visible.
       f.loft(
         [
-          [-5.13, 5.46, -1.02, 2.48, 2.28],
-          [-4.02, 5.45, -1.04, 2.97, 2.74],
-          [1.01, 5.31, -1.03, 3.19, 2.91],
-          [4.97, 5.43, -1.06, 2.63, 2.17],
+          [-5.16, 5.46, -0.61, 2.48, 1.38],
+          [-4.02, 5.45, -0.62, 2.97, 1.83],
+          [-2.43, 5.41, -0.563, 3.231, 1.669],
+          [1.01, 5.37, -0.45, 3.183, 1.787],
+          [4.97, 5.43, -0.85, 2.63, 1.774],
         ],
         ash,
         hull,
@@ -1519,8 +1522,8 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
       )
       f.loft(
         [
-          [-3.95, 5.46, -1.03, 3, 2.78],
-          [-3.06, 5.45, -1.04, 3.07, 2.85],
+          [-3.953, 5.45, -0.618, 3.061, 1.891],
+          [-3.059, 5.427, -0.602, 3.182, 1.804],
         ],
         red,
         stripe,
@@ -1528,47 +1531,22 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
       )
       f.loft(
         [
-          [-5.36, 5.46, -1.02, 2.37, 2.16],
-          [-5.1, 5.46, -1.02, 2.51, 2.33],
+          [-5.414, 5.46, -0.635, 2.321, 1.299],
+          [-5.137, 5.46, -0.61, 2.514, 1.464],
         ],
         black,
+        graphite,
         black,
       )
-      for (let j = 0; j < 4; j++) {
-        const x = 5.46 + (j % 2 ? 0.55 : -0.55),
-          y = -1.02 + ((j / 2) | 0 ? 0.51 : -0.51)
-        f.lathe(
-          x,
-          y,
-          [
-            [-5.61, 0.46],
-            [-5.34, 0.5],
-          ],
-          [titanium, graphite],
-          8,
-        )
-        f.lathe(
-          x,
-          y,
-          [
-            [-5.65, 0.36],
-            [-5.6, 0.41],
-          ],
-          black,
-          8,
-        )
-        if (mid)
-          f.lathe(
-            x,
-            y,
-            [
-              [-5.68, 0.23],
-              [-5.65, 0.32],
-            ],
-            j === 1 ? signal : copper,
-            8,
-          )
+      f.deck(5.403, -1.313, -0.274, 2.639, 0.394, 4.513, under, black, 0.06)
+      for (let j = 0; j < 2; j++) {
+        const x = 4.69 + 1.43 * j
+        f.deck(x, -1.568, -0.634, 0.607, 0.319, 4.519, graphite, titanium)
+        f.deck(x, -1.683, 0.933, 0.807, 0.387, 0.863, black, hull, 0.15)
+        f.deck(x, -1.662, -1.872, 0.671, 0.459, 0.677, black, hull)
       }
+      f.deck(5.4, -1.732, -0.37, 0.168, 0.551, 4.227, ash, graphite)
+      f.deck(5.4, -1.776, -2.353, 0.266, 0.537, 0.508, graphite, red)
       if (mid) {
         f.lathe(
           3.53,
@@ -1603,9 +1581,9 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
           0.09,
         )
         pennant(6.55, 1.64, 3.39, 0.94, snow)
-        f.deck(1.43, -2.13, 0.23, 0.7, 0.45, 6.27, hull, graphite)
+        if (!high) f.deck(1.43, -2.13, 0.23, 0.7, 0.45, 6.27, hull, graphite)
         for (let i = 0; i < 4; i++) {
-          f.deck(0.67, -2.31, -3.17 + 1.51 * i, 1.15, 0.38, 1.39, ash, hull, 0.08)
+          if (!high) f.deck(0.67, -2.31, -3.17 + 1.51 * i, 1.15, 0.38, 1.39, ash, hull, 0.08)
           f.deck(6.27, 1.66, 1.89 + 0.21 * i, 0.52, 0.08, 0.105, i === 3 ? red : black, graphite, 0.12)
         }
         if (high) {
@@ -2531,7 +2509,39 @@ export function makeCraft(kind: ShipClass, side: Side, lod: Fidelity = 2): Airfr
   else if (kind === 'interceptor') interceptor()
   else if (kind === 'bomber') bomber()
   else gunship()
+  if (high && !side) keel(f, kind)
+  // Keep each folded glider and its matching wing lamp in a contiguous
+  // interval at the end of the stream. Release alternates port/starboard.
+  const rack = []
+  if (mid && !side && kind === 'bomber') {
+    for (let bay = 0; bay < 4; bay++) {
+      rack.push(f.vertices)
+      const sign = bay & 1 ? -1 : 1
+      const outside = bay > 1
+      const x = outside ? 6.12 : 4.69
+      f.place([sign * x, -2.34, outside ? -1.831 : -1.467], [0, 0, 0], () => {
+        if (high) glider(f, true)
+        else
+          f.lathe(
+            0,
+            0,
+            [
+              [-2.182, 0.177],
+              [-1.728, 0.54],
+              [-1.489, 0.602],
+              [0.59, 0.602],
+              [1.717, 0.376],
+            ],
+            [graphite, amber, pearl, titanium, ice],
+            6,
+          )
+      })
+      f.deck(sign * (outside ? 7.223 : 6.427), 1.202, 6.055, 0.539, 0.143, 0.122, ice, ice, 0)
+    }
+    rack.push(f.vertices)
+  }
   const mesh = f.compile()
+  if (rack.length) mesh.userData.rack = new Float32Array(rack)
   if (turretRanges.length) mesh.userData.mounts = new Float32Array(turretRanges)
   return { mesh, jets, guns }
 }

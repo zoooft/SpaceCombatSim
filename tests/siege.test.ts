@@ -142,6 +142,7 @@ test('an Ambush attack can follow a clear field exit from either face without lo
     assert.ok(g.finishField && c.inside(p.p))
     assert.ok(run.active && run.exiting)
     assert.equal(g.flight.fieldRange, Infinity)
+    assert.equal(g.flight.fieldAttack, false)
     assert.ok(!c.inside(run.point))
     assert.equal(c.cast(p.p, run.point.clone().sub(p.p), p.radius), 2)
     assert.ok((run.point.y - c.p.y) * sign > 0)
@@ -150,5 +151,48 @@ test('an Ambush attack can follow a clear field exit from either face without lo
     assert.ok(!run.active && !run.exiting)
     assert.equal(p.target, marker)
     assert.ok(g.flight.fieldRange > 0 && g.flight.fieldRange < p.p.distanceTo(marker.p))
+    assert.equal(g.flight.fieldAttack, true)
+    g.damageShield(c, c.shield, p, 'laser', marker.p)
+    assert.equal(g.flight.fieldAttack, false)
   }
+})
+
+test('a live escort track follows the nearest assigned bomber and correctly prioritizes its pursuer', () => {
+  const b = new Battle(4, 'strike')
+  const point = b.enemy.find('shield')!
+  b.damageCapital(b.enemy, point, 1e5, b.player, 'missile', point.p)
+  const wing = b.roster.teams[0],
+    lead = wing[4],
+    reserve = wing[15]
+  const hostile = b.roster.teams[1],
+    escort = hostile[2],
+    talon = hostile[7]
+  for (const unit of b.units) unit.target = null
+  b.flight.target(point)
+  const marked = () => b.cover.escort
+  const pursuer = () => b.cover.pursuer
+  assert.equal(marked(), null)
+  lead.p.copy(point.p).addScalar(435)
+  reserve.p.copy(point.p).addScalar(913)
+  lead.target = reserve.target = point
+  assert.equal(marked()?.id, lead.id)
+  escort.p.copy(lead.p)
+  escort.p.x += 1301
+  escort.target = lead
+  escort.targetGen = lead.gen
+  assert.equal(pursuer(), null)
+  escort.p.x -= 100
+  assert.equal(pursuer()?.id, escort.id)
+  talon.elite = talon.ace = true
+  b.flight.select('priority')
+  assert.ok(b.player.target === talon)
+  b.flight.select('priority')
+  assert.ok(b.player.target === escort)
+  assert.equal(marked()?.id, lead.id)
+  escort.targetGen--
+  assert.equal(pursuer(), null)
+  lead.target = null
+  assert.equal(marked()?.id, reserve.id)
+  b.roster.lose(reserve)
+  assert.ok(!b.cover.escort)
 })

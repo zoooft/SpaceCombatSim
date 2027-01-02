@@ -4,8 +4,8 @@ import { icon } from './icons'
 const key = (code: string, label: string, symbol = '', cls = '') =>
   `<button aria-label="${label}" class="${cls}" data-hold="${code}">${symbol ? icon(symbol) : ''}<span>${label}</span></button>`
 
-const actionName = { interceptor: 'Surge', strike: 'Salvo', bomber: 'Cluster', gunship: 'Repair' }
-const ordnance = { interceptor: 'Ion', strike: 'Missile', bomber: 'Bomb', gunship: 'Rocket' }
+export const actionName = { interceptor: 'Surge', strike: 'Salvo', bomber: 'Cluster', gunship: 'Repair' }
+export const ordnance = { interceptor: 'Ion', strike: 'Missile', bomber: 'Bomb', gunship: 'Rocket' }
 
 export function touchPanel(kind: ShipClass) {
   return `<section class="touch-deck" aria-label="Touch controls">

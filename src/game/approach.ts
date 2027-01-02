@@ -25,7 +25,7 @@ const leg = new Vector3(),
   offset = new Vector3(),
   candidate = new Vector3()
 
-export function clearRun(p: Craft, destination: Vector3, caps: Capital[], margin = 0) {
+export function clearRun(p: Pick<Craft, 'p' | 'radius'>, destination: Vector3, caps: Capital[], margin = 0) {
   leg.subVectors(destination, p.p)
   const pad = p.radius + margin
   for (const cap of caps) {
@@ -54,8 +54,19 @@ export class Approach {
   private recheck = 0
   active = false
   exiting = false
+  entry = false
+  private entryLocal = new Vector3()
+  private planned: Hardpoint | null = null
+  private standOff = 0
+  plan(t: Hardpoint, entry: Vector3, standOff: number) {
+    this.reset()
+    this.planned = t
+    this.standOff = standOff
+    t.cap.toLocal(entry, this.entryLocal)
+  }
   reset() {
-    this.active = this.exiting = false
+    this.planned = null
+    this.active = this.entry = this.exiting = false
     this.wait = this.recheck = 0
   }
   /** The Ambush can end on field damage alone. Sample clear outbound
@@ -102,9 +113,27 @@ export class Approach {
     this.active = Number.isFinite(best)
   }
   update(p: Craft, t: Hardpoint, caps: Capital[], blocked: boolean, dt: number) {
-    if (this.exiting) this.reset()
+    if (this.exiting || (this.planned && this.planned !== t)) this.reset()
+    if (this.planned) {
+      // A marked lane rotates with the target. Give way to normal flank
+      // guidance if a different hull gets between us and the entry point.
+      t.cap.toWorld(this.entryLocal, candidate)
+      const arrived = candidate.distanceToSquared(p.p) < 215 ** 2
+      const close = p.p.distanceToSquared(t.p) < (this.standOff + 65) ** 2
+      if (arrived || (close && visible(p.p, t, caps))) this.reset()
+      else if (
+        candidate.lengthSq() < (PERIMETER - 120) ** 2 &&
+        clearRun(p, candidate, caps, 5) &&
+        visible(candidate, t, caps)
+      ) {
+        this.entry = this.active = true
+        this.point.copy(candidate)
+        return
+      } else if (this.entry) this.entry = this.active = false
+    }
     if (!blocked) {
-      this.reset()
+      this.active = false
+      this.wait = this.recheck = 0
       return
     }
     if (this.active) {

@@ -66,7 +66,7 @@ export function capitalStatus(d: Scope, b: Battle, c: Capital, x: number, y: num
   d.line(x + art + 2, y + 8, x + art + 2, y + h - 8, '#6286a845')
   mapHull(d, c, x + art * 0.5 + 3, y + 0.49 * h, art - 9, h - 12, b.player.target?.id ?? -1, true)
   const shot = c.broadside
-  const charging = shot <= CHARGE && !c.warded && c.active
+  const charging = shot <= CHARGE && !c.holding && c.active
   if (charging) d.rect(x + art + 2, y, w * 0.62 * clamp(1 - shot / CHARGE), 2.4, color)
   const header = y + (compact ? 11 : 13)
   d.text(
@@ -80,11 +80,11 @@ export function capitalStatus(d: Scope, b: Battle, c: Capital, x: number, y: num
     span * (charging ? 0.46 : 0.61),
   )
   d.text(
-    c.warded ? 'WARDED' : charging ? 'FIRE ' + Math.max(0, shot).toFixed(1) + 's' : percent(c.integrity),
+    charging ? 'FIRE ' + Math.max(0, shot).toFixed(1) + 's' : percent(c.integrity),
     bar + span,
     header,
     compact ? xs : sm,
-    c.warded ? steel : charging ? color : tint,
+    charging ? color : tint,
     'right',
   )
   const baseY = y + (compact ? 27 : 32)
@@ -156,12 +156,12 @@ function column(
   d.slant(x, y, w, h, fill, 15, !!c.team)
   d.line(x + (c.team ? 15 : 0), y, x + w - (c.team ? 0 : 15), y, base, 2.26)
   d.text(c.name.toUpperCase(), left, y + 23, compact ? small : big, base)
-  d.text(c.warded ? 'WARDED' : scaleLabel(c), right, y + 23, tag, steel, 'right')
+  d.text(c.holding ? 'PICKET' : scaleLabel(c), right, y + 23, tag, steel, 'right')
   d.text(c.label.toUpperCase(), left, y + 47, sm, steel, 'left', false, w * 0.578)
   d.text(rangeText(c.p.distanceTo(b.player.p)), right, y + 47, tag, base, 'right')
   mapHull(d, c, x + w * 0.5, y + 65 + size * 0.5, w - 2 * inset, size, b.player.target?.id ?? -1, false, plot)
   if (!c.team) plot.pin('guard', x + w * 0.5, y + 32.5 + size * 0.5, w * 0.5, 32.5 + size * 0.5, true)
-  else if (!c.warded) {
+  else {
     const first = b.pickObjective(b.player.p, c)
     if (first) plot.pin(first, x + w * 0.5, y + 31, w * 0.5, 31, true)
   }
@@ -199,7 +199,7 @@ function column(
       seals += p.seals
     }
     if (!total) continue
-    if (c.team && !c.warded && active) {
+    if (c.team && active) {
       // Clicking a multi-mount row again walks the surviving emplacements.
       let first = null,
         after = null,
@@ -217,7 +217,7 @@ function column(
       active &&
       required &&
       c.team &&
-      !c.warded &&
+      !c.holding &&
       (b.level !== 1 || c.kind !== 'dreadnought' || system === 'shield')
     )
       d.rect(x + 5, row - 4.5, 3, 9, hot)
@@ -245,9 +245,9 @@ function column(
     let status = active ? active + ' / ' + total : 'OFFLINE'
     if (system === 'engine') status = active ? active + '/' + total + '  ' + percent(c.thrust) : 'DRIFT'
     if (system === 'hangar' && !active) status = 'NO LAUNCH'
-    if (active && c.warded) status = 'WARDED'
+    if (active && c.holding && system === 'core') status = 'JUMP LOCK'
     else if (active && system === 'core') status = c.coreOpen ? 'EXPOSED' : 'ARMORED'
-    if (active && seals && c.team && !c.warded && (system === 'shield' || c.coreOpen))
+    if (active && seals && c.team && !c.holding && (system === 'shield' || c.coreOpen))
       status = seals + (seals === 1 ? ' SEAL' : ' SEALS')
     d.text(
       status,
@@ -263,9 +263,9 @@ function column(
   }
   if (y + h - row > 11) {
     const t = c.broadside
-    const hazard = c.active && !c.warded && t < 4
-    const text = c.warded
-      ? 'HOLDING POSITION'
+    const hazard = c.active && !c.holding && t < 4
+    const text = c.holding
+      ? 'CORE SEALED UNTIL JUMP'
       : !Number.isFinite(t)
         ? 'BATTERIES SILENT'
         : hazard
@@ -383,8 +383,7 @@ export function tactical(d: Scope, b: Battle, plot: MapCursor, pad = false) {
       if (other.active) {
         capitalStatus(d, b, other, second, footer - 62, columnWidth)
         const first = b.pickObjective(b.player.p, other)
-        if (first && !other.warded)
-          plot.pin(first, second + columnWidth * 0.5, footer - 31, columnWidth * 0.5, 31, true)
+        if (first) plot.pin(first, second + columnWidth * 0.5, footer - 31, columnWidth * 0.5, 31, true)
       } else {
         d.text(other.name.toUpperCase(), second + 14, base + 86, small, steel)
         d.text(other.jumped ? 'JUMPED' : 'DESTROYED', right - 13, base + 86, sm, steel, 'right')
@@ -458,6 +457,7 @@ export function tactical(d: Scope, b: Battle, plot: MapCursor, pad = false) {
   drawContact(d, b, plot, mapX, top, mapWidth, mapHeight, pad)
 }
 
+const routeDots = [4, 5]
 const pointer = new Path2D('M0 0L15 11L8 12L5 19Z')
 function drawContact(
   d: Scope,
@@ -474,7 +474,15 @@ function drawContact(
     t = picked ?? contact?.mark
   const c = d.c
   const touch = d.touch
-  const hint = touch ? 'TAP A CONTACT OR SYSTEM' : pad ? 'L STICK   MOVE CURSOR' : 'SELECT CONTACT OR SYSTEM'
+  const hint = b.gunner.active
+    ? touch
+      ? 'TAP A CONTACT OR EMPTY SPACE'
+      : 'SELECT CONTACT OR SET ORBIT'
+    : touch
+      ? 'TAP A CONTACT OR SYSTEM'
+      : pad
+        ? 'L STICK   MOVE CURSOR'
+        : 'SELECT CONTACT OR SYSTEM'
   const width = w - (w > 433 ? 229 : 22)
   const baseline = y + (w > 433 ? 16 : 38)
   if (t) {
@@ -501,7 +509,7 @@ function drawContact(
           : 'GUARD ATLAS'
         : (selected ? (picked && b.ai.order === 'focus' ? 'WING  /  ' : '◆ ') : '') +
           (t.type === 'system'
-            ? t.cap.name + ' / ' + t.name
+            ? t.cap.name + ' / ' + t.designation
             : t.elite
               ? talonName(t)
               : t.spec.name
@@ -524,8 +532,62 @@ function drawContact(
     d.line(mid - size * 0.5, yy - 5, mid + size * 0.5 - 9, yy - 5, color, 1.42)
     d.text(title, mid, yy + 9, small, color, 'center', false, size - 20)
     d.text(details, mid, yy + 30, sm, bright, 'center', false, size - 22)
-  } else if (w >= 402 || h > 267) {
-    d.text(hint, x + w * 0.5, baseline, xs, steel, 'center', true, width)
+  } else {
+    const g = b.gunner,
+      course = !touch && g.active && plot.preview(b)
+    if (course) {
+      const { x: gx, y: gy, fromX, fromY, radius, point } = course
+      const near = g.course === 'waypoint' && point.distanceToSquared(g.destination) < 40 ** 2
+      const hue = course.clipped ? hot : near ? cool : mint
+      if (!near) {
+        c.save()
+        c.beginPath()
+        c.rect(x + 1, y + 1, w - 2, h - 2)
+        c.clip()
+        c.globalAlpha = 0.82
+        c.setLineDash(routeDots)
+        d.line(fromX, fromY, gx, gy, hue, 1.32)
+        d.arc(gx, gy, Math.max(12, radius), hue, 1.65)
+        c.restore()
+        d.diamond(gx, gy, 6, hue, 1.4)
+      }
+      const right = gx < x + w * 0.5
+      const tw = Math.min(206, w * 0.45),
+        bx = clamp(gx + (right ? 23 : -23 - tw), x + 5, x + w - tw - 5)
+      const by = clamp(gy - 42, y + 39, y + h - 78)
+      d.slant(bx, by, tw, 48, '#04101ef5', 8)
+      d.line(bx, by, bx + tw - 8, by, hue, 1.4)
+      d.text(
+        near ? 'ORBIT SET' : (pad ? 'RT' : 'LMB') + (course.clipped ? '  /  LIMIT' : '  /  SET ORBIT'),
+        bx + 10,
+        by + 14,
+        sm,
+        hue,
+        'left',
+        false,
+        tw * 0.58,
+      )
+      d.text(
+        rangeText(b.player.p.distanceTo(point)),
+        bx + tw - 10,
+        by + 14,
+        sm,
+        bright,
+        'right',
+        false,
+        tw * 0.32,
+      )
+      d.text(
+        'ALT ' + Math.round(point.y) + ' M    R ' + Math.round(g.orbit) + ' M',
+        bx + 10,
+        by + 34,
+        xs,
+        steel,
+        'left',
+        false,
+        tw - 20,
+      )
+    } else if (w >= 402 || h > 267) d.text(hint, x + w * 0.5, baseline, xs, steel, 'center', true, width)
   }
   if (!plot.visible || touch) return
   c.save()

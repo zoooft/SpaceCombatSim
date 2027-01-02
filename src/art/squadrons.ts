@@ -207,6 +207,11 @@ export class Squadrons {
         const paint = hero.material as ShaderMaterial
         paint.uniforms.power.value = active ? 1.9 : p.boosting ? 1.5 : 1.08
         paint.uniforms.damage.value = p.flash * 0.49
+        if (paint.uniforms.rack) {
+          const rack = paint.uniforms.rack.value as Float32Array
+          rack[1] = frame.mesh.userData.rack[p.ammo]
+          rack[2] = p.lock
+        }
         if (paint.uniforms.gunAngles && this.rotateBattery(g, paint.uniforms.gunAngles.value))
           hero.geometry = frame.mesh
       }

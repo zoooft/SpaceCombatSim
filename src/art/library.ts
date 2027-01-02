@@ -53,6 +53,11 @@ export class Airframes {
   private async load(kind: ShipClass) {
     const { mesh } = this.get(kind, 0, 2)
     const surface = await coating(this.paint, kind, [mesh])
+    const rack = mesh.userData.rack as Float32Array | undefined
+    if (rack) {
+      surface.defines.GLIDERS = 1
+      surface.uniforms.rack = { value: new Float32Array([rack[0], rack[rack.length - 1], 0]) }
+    }
     const ranges = mesh.userData.mounts as Float32Array | undefined
     if (ranges) {
       surface.defines.MOUNTS = ranges.length / 4
@@ -65,6 +70,11 @@ export class Airframes {
 }
 
 export function parkTurrets(surface: Material | Material[]) {
+  const rack = (surface as ShaderMaterial).uniforms.rack?.value as Float32Array | undefined
+  if (rack) {
+    rack[1] = 1e6
+    rack[2] = 0
+  }
   const angles = (surface as ShaderMaterial).uniforms.gunAngles?.value as Float32Array | undefined
   if (!angles) return
   for (let i = 0; i < angles.length; i += 2) {

@@ -1095,3 +1095,127 @@
     gap: 5.84vw;
   }
 }
+
+/* The equipment row doubles as a visual inspection index. */
+.weapons button {
+  text-align: left;
+  justify-content: flex-start;
+  gap: inherit;
+  width: 100%;
+  min-height: 2.34em;
+  padding: 0.26em 0;
+  margin: -0.26em 0;
+}
+.weapons button::after {
+  content: '';
+  position: absolute;
+  bottom: -0.09em;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: currentColor;
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 0.18s;
+}
+.weapons button:is(:hover, :focus-visible) {
+  color: var(--cyan);
+}
+.weapons button[aria-pressed='true'],
+.weapons button[aria-pressed='true'] :is(.ico, .micro) {
+  color: var(--hot);
+}
+.weapons button:is(:hover, :focus-visible, [aria-pressed='true'])::after {
+  transform: scaleX(1);
+}
+.loadout-title span {
+  color: var(--pale);
+  font-size: 0.94em;
+}
+.equipment-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 0;
+  width: 0;
+  display: none;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px #000e);
+}
+.examining .equipment-pin {
+  display: block;
+}
+.equipment-pin::before,
+.equipment-pin::after {
+  content: '';
+  position: absolute;
+  --r: clamp(10px, 2.06vh, 30px);
+  top: calc(0px - var(--r));
+  left: calc(0px - var(--r));
+  width: calc(var(--r) * 2);
+  height: calc(var(--r) * 2);
+  border-radius: 50%;
+  border: 2px solid #ffac51;
+  box-shadow:
+    0 0 9px #ff631413,
+    inset 0 0 10px #ff6c4932;
+}
+.equipment-pin::after {
+  border: 3px solid #fff9e1;
+  transform: scale(1.35);
+  clip-path: polygon(
+    0 44%,
+    44% 44%,
+    44% 0,
+    56% 0,
+    56% 44%,
+    100% 44%,
+    100% 56%,
+    56% 56%,
+    56% 100%,
+    44% 100%,
+    44% 56%,
+    0 56%
+  );
+}
+.examining .callsign .micro {
+  color: #ffd090;
+}
+.examining .callsign h2 {
+  font-size: clamp(21px, 3.52 * var(--u), 57px);
+}
+.examining .callsign .description {
+  font-size: clamp(11px, 1.61 * var(--u), 24px);
+  color: #f5faff;
+}
+@media (max-aspect-ratio: 109/100) {
+  .examining #specs,
+  .examining .callsign h2,
+  .loadout-title span {
+    display: none;
+  }
+  .examining #nameplate {
+    width: auto;
+    right: var(--pad);
+  }
+  .examining .callsign .description {
+    display: block;
+    margin-top: 0.3em;
+    font-size: clamp(10px, min(2.98vw, 1.56vh), 17px);
+    line-height: 1.28;
+    max-width: none;
+  }
+}
+@media (max-height: 660px) and (min-aspect-ratio: 109/100) {
+  .examining .callsign h2 {
+    font-size: min(4.11vh, 2.41vw);
+  }
+  .examining .callsign .description {
+    font-size: min(2.34vh, 1.6vw);
+  }
+}
+@media (pointer: coarse) {
+  .loadout-title span {
+    display: none;
+  }
+}

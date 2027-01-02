@@ -1014,40 +1014,64 @@ export function osprey(f: Foundry, high: boolean) {
     hazard(top(f, 0.0, 2.824, 2.149, 1.243, 0.158), 8)
   }
   f.mirror(() => {
-    // Armored quadrants around each launcher. Cylindrical rounds nest
-    // inside petalled shrouds with alternating hot and cold retaining pins.
-    for (let j = 0; j < 4; j++) {
-      const a = 5.46 + (j % 2 ? 0.55 : -0.55),
-        b = -1.02 + (j < 2 ? -0.51 : 0.51)
-      f.lathe(
-        a,
-        b,
+    // Recessed cooler with an orange crash bar and single optical slit.
+    f.loft(
+      [
+        [-5.563, 5.46, -0.955, 1.632, 0.228],
+        [-5.357, 5.46, -0.931, 1.985, 0.326],
+      ],
+      steel,
+      navy,
+      iron,
+      0.23,
+      orange,
+    )
+    f.deck(5.46, -1.106, -5.489, 1.337, 0.158, 0.253, orange, rust, 0.08)
+    f.deck(5.46, -0.918, -5.578, 0.792, 0.105, 0.095, amber, amber)
+    for (let i = 0; i < 5; i++) {
+      f.place([4.691 + i * 0.382, -0.421, -5.433], [0, -0.321, 0], () => {
+        f.deck(0, 0, 0, 0.103, 0.503, 0.221, steel, iron, 0)
+      })
+    }
+    for (let i = -1; i <= 1; i += 2) {
+      f.loft(
         [
-          [-5.856, 0.156],
-          [-5.738, 0.281],
-          [-5.655, 0.301],
+          [-5.554, 5.46 + 0.986 * i, -0.581, 0.162, 0.509],
+          [-5.331, 5.46 + 1.049 * i, -0.592, 0.249, 0.856],
+          [-5.028, 5.46 + 1.126 * i, -0.549, 0.284, 1.001],
         ],
-        [j === 1 ? orange : iron, orange, steel],
-        8,
+        ceramic,
+        orange,
+        rust,
       )
-      if (high) {
-        f.lathe(
-          a,
-          b,
-          [
-            [-5.875, 0.079],
-            [-5.846, 0.124],
-          ],
-          j < 2 ? amber : red,
-          8,
-        )
-        for (let i = 0; i < 4; i++) {
-          f.place([a, b, -5.35], [0, 0, Math.PI * 0.5 * i], () => {
-            f.deck(0, 0.438, -0.197, 0.253, 0.104, 0.285, steel, navy, 0)
-            f.deck(0, 0.436, -0.361, 0.128, 0.066, 0.053, i % 2 ? yellow : rust, black, 0)
-          })
+      if (high) f.deck(5.46 + 0.982 * i, -0.581, -5.556, 0.101, 0.28, 0.032, white, navy, 0)
+    }
+    if (high) {
+      // Telescoping release pistons and braided umbilicals.
+      for (let i = 0; i < 2; i++) {
+        const x = 4.69 + 1.43 * i
+        for (const z of [-1.815, 0.806]) {
+          f.pipe([x, -1.678, z], [x, -1.946, z], 0.216, steel)
+          f.deck(x, -1.841, z, 0.914, 0.23, 0.254, iron, ceramic, 0)
+          f.deck(x, -1.929, z, 0.327, 0.195, 0.182, orange, orange, 0)
+          f.pipe([x + 0.376, -1.704, z], [x + 0.427, -1.992, z + 0.286], 0.071, copper)
         }
       }
+      f.loft(
+        [
+          [-3.018, 6.928, -0.679, 0.285, 0.554],
+          [-1.624, 7.137, -0.562, 0.481, 0.847],
+          [1.864, 7.021, -0.622, 0.529, 0.972],
+          [2.482, 6.892, -0.716, 0.317, 0.618],
+        ],
+        steel,
+        iron,
+        black,
+      )
+      for (let i = 0; i < 5; i++)
+        f.deck(7.297, -0.558, -0.827 + i * 0.504, 0.128, 0.558, 0.26, ceramic, i === 0 ? orange : steel, 0)
+      f.pipe([6.512, -1.189, 0.197], [6.534, -1.503, 4.468], 0.097, copper)
+      f.pipe([6.748, -1.116, -2.341], [6.646, -1.23, 3.118], 0.083, steel)
     }
     f.loft(
       [

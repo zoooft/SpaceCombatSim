@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import type { Target } from './actors'
-import type { Capital } from './capital'
+import type { Capital, Hardpoint } from './capital'
 import { clamp } from './data'
 
 /** The smallest nonnegative t solving |(target-origin)+v*t| = speed*t.
@@ -44,7 +44,8 @@ export function sphereCast(p: Vector3, delta: Vector3, center: Vector3, r: numbe
   return t <= 1 ? t : 2
 }
 const line = new Vector3()
-export function visible(p: Vector3, target: Target, caps: Capital[]) {
+type Contact = Pick<Target, 'p' | 'radius'>
+export function visible(p: Vector3, target: Contact, caps: Capital[]) {
   line.subVectors(target.p, p)
   const reach = 1 - target.radius / Math.max(0.001, line.length())
   for (const cap of caps) {
@@ -53,6 +54,19 @@ export function visible(p: Vector3, target: Target, caps: Capital[]) {
     if (cap.cast(p, line) < reach) return false
   }
   return true
+}
+
+// Flight control and the recon projection use the same mount limits.
+export function flakRange(cap: Capital) {
+  return cap.station ? 1210 : cap.kind === 'dreadnought' ? 1420 : cap.kind === 'corvette' ? 980 : 1120
+}
+const muzzle = new Vector3()
+export function flakLine(p: Hardpoint, contact: Contact, caps: Capital[]) {
+  const side = p.ventral ? -1 : 1
+  if ((contact.p.y - p.p.y) * side < -p.radius * 1.25) return false
+  muzzle.copy(p.p)
+  muzzle.y += side * 0.45 * p.radius
+  return visible(muzzle, contact, caps)
 }
 
 const turnAxis = new Vector3()

@@ -1,4 +1,6 @@
 import type { Game } from '../runtime/game'
+import { AttackLane } from '../game/planning'
+import { approachDisplay } from './approachDisplay'
 import { Survey } from '../art/survey'
 import { sector, type Hardpoint, type System } from '../game/capital'
 import { hullLengths } from '../game/hullPlans'
@@ -45,6 +47,8 @@ function tip(p: Hardpoint) {
       return 'The last three seals protect 51% of this reactor. Cover allied bombers until they breach it.'
     if (p.system === 'bridge') return 'Destroy the bridge to cut fire control and silence all heavy guns.'
   }
+  if (c.holding && p.system === 'core')
+    return 'Hit Sable before the jump to soften its defenses. Once Harbinger leaves, clearing its marked systems opens the core.'
   if (c.kind === 'carrier' && p.system === 'hangar')
     return 'Disable either bay to end repairs and launches here. The other carrier can still send replacements.'
   if (c.station) {
@@ -64,6 +68,10 @@ function tip(p: Hardpoint) {
  * instance has already jumped or split. No live actor or material is cloned. */
 export class Recon {
   private fleet
+  readonly lane = new AttackLane()
+  private overlay = false
+  private selectedHP = -1
+  private pick?: HTMLButtonElement
   readonly model: Survey
   private types: System[]
   private layer!: HTMLCanvasElement
@@ -77,6 +85,8 @@ export class Recon {
     const c = this.fleet[index]
     this.types = order.filter((s) => c.live(s))
     this.model = new Survey(c, g.yard, this.wake)
+    const planned = c.points.find((q) => g.designation.marked(q))
+    if (planned) this.model.point = planned
   }
   get total() {
     return this.fleet.length
@@ -92,7 +102,7 @@ export class Recon {
     const rows = this.types
       .map(
         (s) =>
-          `<button data-action="mount" data-id="${s}">${icon(badges[order.indexOf(s)])}<span>${c.find(s)!.name}</span><i class="spacer"></i><b>×${c.live(s)}</b></button>`,
+          `<button data-action="mount" data-id="${s}">${icon(badges[order.indexOf(s)])}<span>${s === 'engine' ? 'Engine banks' : c.find(s)!.name}</span><i class="spacer"></i><b>×${c.live(s)}</b></button>`,
       )
       .join('')
     const live = this.g.battle ? '<span class="battle-live micro"><i></i>Live battle</span>' : ''
@@ -123,6 +133,7 @@ export class Recon {
       <footer class="actions">
        <div class="legends micro">${legend('← →', 'Ship')}${legend('↑ ↓', 'System')}${legend('Q E', 'Mount')}</div>
        <span class="spacer"></span>
+       ${c.team ? action('designate', 'Mark target', 'compass', this.g.input.guide === 'controller' ? 'X' : 'F') : ''}
        ${action('inspect', 'Inspect mount', 'target', 'Enter')}
        ${action('back', 'Briefing', 'back', 'Esc', true)}
       </footer>
@@ -130,6 +141,7 @@ export class Recon {
   }
   bind(root: HTMLElement) {
     this.root = root
+    this.pick = root.querySelector<HTMLButtonElement>('[data-action="designate"]') ?? undefined
     this.layer = root.querySelector<HTMLCanvasElement>('.glass')!
     const a = this.layer
     let mx = 0,
@@ -184,6 +196,11 @@ export class Recon {
   }
   act(name: string, id = '') {
     const m = this.model
+    if (name === 'designate') {
+      const live = this.livePoint
+      if (m.zoom > 1.05) this.lane.probe(live, m.bearing(), this.g.kind, this.g.battle?.caps ?? this.fleet)
+      this.g.designation.toggle(live, m.zoom > 1.05 && this.lane.state === 'clear' ? m.outward : undefined)
+    }
     if (name === 'mount') {
       if (m.point.system === id) this.cycle(1)
       else m.point = m.ship.find(id as System)!
@@ -204,11 +221,42 @@ export class Recon {
       list = m.ship.points.filter((p) => p.system === m.point.system)
     m.point = list[(list.indexOf(m.point) + dir + list.length) % list.length]
   }
+  private get livePoint() {
+    const p = this.model.point
+    return this.g.battle?.caps[this.index]?.points.find((q) => q.id === p.id) ?? p
+  }
+  private paintLabel(live: Hardpoint) {
+    const r = this.root,
+      p = this.model.point
+    const visible = !!p.team && this.model.zoom > 1.05
+    this.overlay = visible
+    this.selectedHP = live.alive ? Math.ceil(live.hp) : -1
+    r.querySelector('.scanner')!.classList.toggle('lane', visible)
+    if (!this.pick) return
+    const marked = this.g.designation.marked(live)
+    const available = live.vulnerable
+    this.pick.disabled = !available && !marked
+    this.pick.setAttribute('aria-pressed', String(marked))
+    this.pick.title = marked
+      ? 'Clear this launch target'
+      : available
+        ? 'Select for your next launch. Inspect a clear angle to add an entry marker.'
+        : 'Only exposed enemy systems can be marked'
+    this.pick.querySelector('span')!.textContent = marked
+      ? 'Clear mark'
+      : available
+        ? 'Mark target'
+        : !live.alive
+          ? 'Offline'
+          : 'Armored'
+  }
   private update() {
     const m = this.model,
       p = m.point
     const r = this.root,
       c = m.ship
+    const live = this.livePoint
+    this.paintLabel(live)
     const total = c.live(p.system)
     const i = c.points.filter((q) => q.system === p.system).indexOf(p) + 1
     for (const btn of r.querySelectorAll<HTMLButtonElement>('.r-systems button')) {
@@ -232,7 +280,7 @@ export class Recon {
               ? 'Reactor'
               : 'Optional'
     r.querySelector('.r-notes')!.innerHTML =
-      `<div class="micro"><b>${priority}</b> &nbsp; / &nbsp; ${hullValue(p.maxHp)} HP ${p.seals ? ' &nbsp; / &nbsp; ' + p.initialSeals + ' seals' : ''}</div><p>${tip(p)}</p>`
+      `<div class="micro"><b>${live.alive ? priority : 'Offline'}</b> &nbsp; / &nbsp; ${hullValue(Math.max(0, this.selectedHP))} HP ${live.seals && live.alive ? ' &nbsp; / &nbsp; ' + live.seals + (live.seals === 1 ? ' seal' : ' seals') : ''}</div><p>${tip(live)}</p>`
     r.querySelector('[data-action="inspect"] span')!.textContent =
       m.zoom > 1.05 ? 'Full ship' : 'Inspect mount'
     const pair =
@@ -271,12 +319,48 @@ export class Recon {
     const step = Math.max(28, w / 14)
     for (let k = (w * 0.5) % step; k < w; k += step) d.strokeRect(Math.floor(k) + 0.5, 0, 0, h)
     for (let k = (h * 0.5) % step; k < h; k += step) d.strokeRect(0, Math.floor(k) + 0.5, w, 0)
+    const live = this.livePoint
+    if (
+      (live.alive ? Math.ceil(live.hp) : -1) !== this.selectedHP ||
+      this.overlay !== (!!live.team && m.zoom > 1.05) ||
+      (!!live.team && live.vulnerable && this.pick?.disabled)
+    )
+      this.update()
+    if (this.overlay) {
+      this.lane.probe(live, m.outward, this.g.kind, this.g.battle?.caps ?? this.fleet)
+      approachDisplay(d, w, h, m, live, this.lane)
+    }
     for (const pin of m.pins) {
       const isCurrent = pin.point === m.point
       const focus = pin.point.system === m.point.system
       const x = pin.x,
         y = pin.y
       const radius = isCurrent ? 16 * size : focus ? 8 * size : 4.3 * size
+      const gone = !!this.g.battle && !live.cap.points.find((q) => q.id === pin.point.id)?.alive
+      if (gone) {
+        d.strokeStyle = '#bec8d8ac'
+        d.lineWidth = 2.1
+        d.beginPath()
+        const gap = radius * 0.76
+        d.moveTo(x - gap, y - gap)
+        d.lineTo(x + gap, y + gap)
+        d.moveTo(x - gap, y + gap)
+        d.lineTo(x + gap, y - gap)
+        d.stroke()
+        continue
+      }
+      if (this.g.designation.marked(pin.point)) {
+        const length = radius + 10 * size
+        d.strokeStyle = '#71ffdc'
+        d.lineWidth = 2.2
+        d.beginPath()
+        d.moveTo(x, y - length)
+        d.lineTo(x - length, y)
+        d.lineTo(x, y + length)
+        d.lineTo(x + length, y)
+        d.closePath()
+        d.stroke()
+      }
       d.strokeStyle = isCurrent ? '#fff7d7' : focus ? '#ffab4b' : '#c2ddff9e'
       d.fillStyle = focus ? '#ff85275c' : '#040f24a6'
       d.lineWidth = focus ? 1.8 : 1

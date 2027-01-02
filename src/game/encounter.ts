@@ -41,7 +41,7 @@ export class Encounter {
 
   get siegeTime() {
     const g = this.g
-    return g.level === 1 && g.caps[2].active && !g.caps[2].warded ? g.caps[2].broadside : Infinity
+    return g.level === 1 && g.caps[2].active && !g.caps[2].holding ? g.caps[2].broadside : Infinity
   }
   get linked() {
     const g = this.g

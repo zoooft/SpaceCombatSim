@@ -15,7 +15,7 @@ test('flank cues clear the moving hull and expose the selected system from above
     const ship = b.player
     for (const cap of b.caps) {
       if (!cap.team || (level === 1 && cap.kind === 'dreadnought')) continue
-      cap.warded = false
+      cap.holding = false
       cap.shield = 0
       cap.coreOpen = true
       for (const target of cap.points) {

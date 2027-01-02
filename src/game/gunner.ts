@@ -82,7 +82,7 @@ export class Gunner {
       : this.course === 'waypoint'
         ? 'Waypoint'
         : this.mark?.type === 'system'
-          ? this.mark.cap.name + ' · ' + this.mark.name
+          ? this.mark.cap.name + ' · ' + this.mark.designation
           : this.mark?.type === 'craft'
             ? this.mark.elite
               ? 'Talon'
@@ -121,7 +121,7 @@ export class Gunner {
     g.events.cue('station')
     if (next === 'pilot') {
       this.reset()
-      g.events.notice('Pilot controls restored')
+      g.events.notice('Pilot controls restored', 'normal', () => this.seat === 'pilot' && p.alive)
       return true
     }
     this.seat = this.last = next
@@ -145,7 +145,11 @@ export class Gunner {
         if (!g.objective || !this.order(g.objective, true)) this.order('guard', true)
       }
     }
-    g.events.notice(seatName[next] + '  ·  Copilot has the helm', 'reward')
+    g.events.notice(
+      seatName[next] + '  ·  Copilot has the helm',
+      'reward',
+      () => this.seat === next && this.active,
+    )
     return true
   }
   /** Manual targeting never changes course by itself. Map marks and a
@@ -163,17 +167,23 @@ export class Gunner {
     this.ack(quiet)
     return true
   }
-  waypoint(x: number, z: number, y = this.b.player.p.y) {
+  /** Preview and confirmation share one world-space solution. Reading a
+   * candidate cannot turn the ship, spend an order or cancel a diversion. */
+  plotWaypoint(out: Vector3, x: number, z: number, y = this.b.player.p.y) {
     if (!this.active || !Number.isFinite(x * x + z * z + y * y)) return false
-    this.mark = null
-    this.course = 'waypoint'
-    this.destination.set(x, y, z)
-    if (this.destination.lengthSq() > (PERIMETER - 850) ** 2) this.destination.setLength(PERIMETER - 850)
+    out.set(x, y, z)
+    if (out.lengthSq() > (PERIMETER - 850) ** 2) out.setLength(PERIMETER - 850)
     // An empty XZ chart coordinate means an orbit at the present altitude.
     // If it lands in a hull, lift the orbit clear of the local superstructure.
     for (const c of this.b.caps) {
-      if (c.active && c.surface(this.destination) < 290) this.destination.y = c.p.y + c.shieldSize.y + 143
+      if (c.active && c.surface(out) < 290) out.y = c.p.y + c.shieldSize.y + 143
     }
+    return true
+  }
+  waypoint(x: number, z: number, y = this.b.player.p.y) {
+    if (!this.plotWaypoint(this.destination, x, z, y)) return false
+    this.mark = null
+    this.course = 'waypoint'
     this.ack(false)
     return true
   }
@@ -191,7 +201,12 @@ export class Gunner {
       this.b.events.call('heading')
     }
     this.b.events.cue('acquired')
-    this.b.events.notice('Copilot to ' + this.destinationName, 'reward')
+    const order = this.commanded
+    this.b.events.notice(
+      'Copilot to ' + this.destinationName,
+      'reward',
+      () => this.active && this.commanded === order,
+    )
   }
 
   private frame() {

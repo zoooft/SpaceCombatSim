@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import type { BattleView } from '../art/battleview'
 import type { Battle } from '../game/battle'
 import { flightTime } from '../game/aim'
-import { gunLife, lockRange, penetration } from '../game/arsenal'
+import { gunLife, gunRange, lockRange, penetration } from '../game/arsenal'
 import { SightLayout } from './sightLayout'
 import { talonName } from '../game/airCover'
 import { hullValue, rangeText } from './telemetry'
@@ -38,6 +38,7 @@ const badge = new Path2D('M-16 -2H-8L0 4L8 -2H16M-10 -6H-5L0 -2L5 -6H10')
 const spike = new Path2D('M-11 -7L-1 0L-11 7M-18 -5L-11 0L-18 5')
 const mountCue = new Path2D('M-43 -11V-3H-22 M43 -11V-3H22 M-24 11L-16 18H-8 M24 11L16 18H8 M0 -28V-17')
 const marker = new Path2D('M-5-3 0 1 5-3')
+const escortShield = new Path2D('M0 -11L9 -8 8 1Q6 7 0 10Q-6 7 -8 1L-9 -8Z M0 -6V4 M-4 -1H4')
 const friendly = new Path2D('M-4 2 0-1l4 3')
 const flank = new Path2D('M-13-5 0-13 13-5M-13 5 0 13 13 5M-5-1 0-4 5-1')
 const bracket = new Path2D('M-1-.55V-1h.45 M.55-1H1v.45 M1 .55V1H.55M-.55 1H-1V.55')
@@ -115,8 +116,8 @@ export class Targeting {
     this.inGunRange = false
     if (!input.rear) {
       if (p.kind === 'bomber') bombCue(d, b, this.sx, this.sy, t, input.guide === 'controller')
-      if (b.gunner.active) turretSight(d, b, this.sx, this.sy, input.guide === 'controller')
       if (target?.alive) this.track(d, b, target, t)
+      if (b.gunner.active) turretSight(d, b, this.sx, this.sy, input.guide === 'controller', this.layout)
       if (b.flight.approach.active) this.flankMarker(d, b, t)
       this.contacts(d, b, t)
       if (!d.touch && input.steering && input.guide === 'keyboard') this.virtualStick(d, input)
@@ -127,7 +128,9 @@ export class Targeting {
     }
   }
   private flankMarker(d: Scope, b: Battle, time: number) {
-    const exiting = b.flight.approach.exiting
+    const exiting = b.flight.approach.exiting,
+      entry = b.flight.approach.entry
+    const role = exiting ? 'EXIT' : entry ? 'ENTRY' : 'FLANK'
     const point = b.flight.approach.point
     const dist = Math.round(b.player.p.distanceTo(point))
     const on = d.project(point)
@@ -135,7 +138,7 @@ export class Targeting {
       y = d.y
     if (!on || x < 65 || x > d.w - 65 || y < 92 || y > d.h - 98) {
       // Retain the target bearing as the only edge arrow when looking away.
-      if (this.targetVisible || exiting) this.arrow(d, cool, exiting ? 'EXIT FIELD' : 'FLANK', dist)
+      if (this.targetVisible || exiting) this.arrow(d, cool, exiting ? 'EXIT FIELD' : role, dist)
       return
     }
     if (this.targetVisible && Math.hypot(this.targetX - x, this.targetY - y) < 62) return
@@ -143,13 +146,13 @@ export class Targeting {
     const labelY = y + (above ? -31 : 32)
     const r = 1 + 0.08 * Math.sin(5.4 * time)
     if (Math.hypot(this.sx - x, this.sy - y) > 35) path(d, flank, x, y, r, cool, 2, 2.5)
-    this.flankLabel(d, x, labelY, dist, exiting)
+    this.flankLabel(d, x, labelY, dist, role)
   }
-  private flankLabel(d: Scope, x: number, y: number, dist: number, exiting: boolean) {
+  private flankLabel(d: Scope, x: number, y: number, dist: number, role: string) {
     if (Math.abs(this.sx - x) < 80 && Math.abs(this.sy - y) < 48) return
     if (!this.layout.claim(x, y, 62, 12)) return
     d.slant(x - 61, y - 11, 122, 22, shade)
-    d.text((exiting ? 'EXIT  /  ' : 'FLANK  /  ') + rangeText(dist), x, y, sm, cool, 'center')
+    d.text(role + '  /  ' + rangeText(dist), x, y, sm, cool, 'center')
   }
   private virtualStick(d: Scope, input: PilotInput) {
     const x = d.cx + input.stickOffsetX / d.scale,
@@ -165,13 +168,14 @@ export class Targeting {
   private contacts(d: Scope, b: Battle, t: number) {
     const p = b.player
     const c = d.c
+    const escort = b.cover.escort
     for (const e of b.units) {
       if (!e.alive || e === p || e === p.target) continue
       const dist = p.p.distanceToSquared(e.p)
       const urgent = b.flight.closeAttack(e)
       const priority = e.team === 1 && e.ace && b.flight.hunting
       if (!d.project(e.p) || d.z < 4 || !this.layout.room(d.x, d.y, 10, 10, true)) {
-        if (urgent || priority) this.pursuit(d, e, urgent, t)
+        if (urgent || priority || e === escort) this.pursuit(d, e, urgent, t)
         continue
       }
       const r = clamp((e.radius * 1.21 * d.pixels) / d.z, 3, 57)
@@ -182,6 +186,15 @@ export class Targeting {
       const hostile = !!e.team,
         focus = urgent || e.target === p,
         important = e.ace || e.kind === 'gunship'
+      if (e === escort) {
+        if (this.layout.claim(x, y - 11, 14, 14)) {
+          c.globalAlpha = 1
+          path(d, escortShield, x, y - 11, 0.92, mint, 1.91, 2.9)
+          if (this.layout.claim(x, y - 36, 52, 9))
+            d.text('COVER  ' + rangeText(Math.sqrt(dist)), x, y - 36, xs, mint, 'center', true, 99)
+          continue
+        }
+      }
       if (!hostile && !important && dist > 810 * 810) continue
       if (!this.layout.room(x, y, priority ? 16 : 6, priority ? 14 : 6)) continue
       c.globalAlpha =
@@ -253,23 +266,24 @@ export class Targeting {
     if (k <= limit) return
     const x = d.cx + k * lean,
       y = d.cy + k * lift
-    const hue = urgent ? red : amber
+    const cover = !e.team
+    const hue = cover ? mint : urgent ? red : amber
     const c = d.c
     c.save()
     c.translate(x, y)
     c.rotate(angle)
-    c.globalAlpha = urgent ? 0.84 + 0.16 * Math.sin(time * 8) : e.elite ? 0.95 : 0.7
+    c.globalAlpha = urgent ? 0.84 + 0.16 * Math.sin(time * 8) : cover || e.elite ? 0.95 : 0.7
     path(d, spike, 0, 0, urgent ? 1.16 : 0.84, hue, urgent ? 2.6 : 1.89, 2.8)
     c.restore()
     if (
-      (urgent || e.elite) &&
+      (urgent || e.elite || cover) &&
       !d.touch &&
       !d.small &&
       Math.abs(lift) < 0.88 &&
-      this.layout.claim(x - lean * 40, y - lift * 36, urgent ? 15 : 10, 8)
+      this.layout.claim(x - lean * 40, y - lift * 36, cover ? 21 : urgent ? 15 : 10, 8)
     ) {
       d.text(
-        urgent ? 'TAIL' : e.slot === 7 ? 'T1' : e.slot === 10 ? 'T2' : 'T3',
+        cover ? 'COVER' : urgent ? 'TAIL' : e.slot === 7 ? 'T1' : e.slot === 10 ? 'T2' : 'T3',
         x - lean * 40,
         y - lift * 36,
         xs,
@@ -299,14 +313,15 @@ export class Targeting {
     const dist = Math.round(this.aimDistance)
     const flipped = module && t.hacked > 0
     const color = flipped ? mint : module ? hot : elite ? amber : red
-    this.blocked = b.flight.obscured
+    const fieldAttack = b.flight.fieldAttack
+    this.blocked = b.flight.obscured && !fieldAttack
     const cueColor = this.blocked ? steel : color
     if (!inBounds) {
       if (!b.flight.approach.exiting || !b.flight.approach.active) this.arrow(d, color, this.label, dist)
       return
     }
     this.targetVisible = true
-    const lock = p.lock,
+    const lock = b.flight.obscured ? 0 : p.lock,
       complete = lock >= 1 && !this.blocked
     const projected = (d.pixels * t.radius) / Math.max(1, d.z)
     const size = clamp(projected * 1.19 + 7, module ? 23 : 18, Math.min(d.h * 0.14, 102))
@@ -327,7 +342,7 @@ export class Targeting {
     const close = Math.abs(x - this.sx) < 200 && Math.abs(y - this.sy) < 100
     // Keep the label on the side opposite a fast-moving lead solution.
     const solution = flightTime(b.flight.sightOrigin, t.p, t.v, p.spec.shot)
-    this.inGunRange = solution <= gunLife(p.kind)
+    this.inGunRange = fieldAttack ? b.flight.fieldRange < gunRange(p.kind) : solution <= gunLife(p.kind)
     point.copy(t.p).addScaledVector(t.v, Number.isFinite(solution) ? solution : 0)
     const hasLead = d.project(point)
     const leadX = d.x,
@@ -390,21 +405,25 @@ export class Targeting {
     const guideRange = dist <= lockRange(p.kind)
     const frozen = module && t.sealed
     const field = module && t.cap.shield > 0 && !t.cap.inside(b.flight.sightOrigin)
-    const state = this.blocked
-      ? 'BLOCKED'
-      : frozen
-        ? 'SEALED'
-        : complete
-          ? field
-            ? 'FIELD LOCK'
-            : 'LOCKED'
-          : lock > 0.05
-            ? 'TRACKING'
-            : this.inGunRange
-              ? 'GUN RANGE'
-              : guideRange
-                ? 'CAN LOCK'
-                : 'CLOSE IN'
+    const state = fieldAttack
+      ? this.inGunRange
+        ? 'FIRE GUNS'
+        : 'CLOSE IN'
+      : this.blocked
+        ? 'BLOCKED'
+        : frozen
+          ? 'SEALED'
+          : complete
+            ? field
+              ? 'FIELD LOCK'
+              : 'LOCKED'
+            : lock > 0.05
+              ? 'TRACKING'
+              : this.inGunRange
+                ? 'GUN RANGE'
+                : guideRange
+                  ? 'CAN LOCK'
+                  : 'CLOSE IN'
     const colorState = field
       ? hot
       : this.blocked
@@ -479,7 +498,7 @@ export class Targeting {
     if (module) {
       const external = t.cap.shield > 0 && !t.cap.inside(b.flight.sightOrigin)
       const text = external
-        ? b.finishField && Number.isFinite(b.flight.fieldRange)
+        ? fieldAttack
           ? 'HIT FIELD  ' + rangeText(b.flight.fieldRange)
           : 'FLY INSIDE TO BYPASS'
         : b.flight.approach.exiting
@@ -503,7 +522,7 @@ export class Targeting {
       )
       if (!t.seals) d.text(fieldNote(t, b), right - 10, labelY + 33, xs, external ? hot : mint, 'right')
     }
-    if (hasLead && !this.blocked && p.focusAngle > 0.36 && this.inGunRange) {
+    if (hasLead && !fieldAttack && !this.blocked && p.focusAngle > 0.36 && this.inGunRange) {
       const lx = (this.guideX = leadX),
         ly = (this.guideY = leadY)
       this.layout.reserve(lx - 19, ly - 19, lx + 19, ly + 19)

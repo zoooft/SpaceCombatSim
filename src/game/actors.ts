@@ -74,7 +74,8 @@ export interface Signals {
   cue(type: SoundCue, p?: Vector3): void
   /** False if a higher-priority transmission already owns the channel. */
   call(line: Callout): boolean | void
-  notice(text: string, tone?: 'danger' | 'reward' | 'normal'): void
+  /** A situational message expires as soon as its underlying condition changes. */
+  notice(text: string, tone?: 'danger' | 'reward' | 'normal', valid?: () => boolean): void
   confirm(dmg: number, kill: boolean, layer: HitLayer): void
   hurt(intensity: number, from: Vector3, shield: boolean): void
   persist(): void

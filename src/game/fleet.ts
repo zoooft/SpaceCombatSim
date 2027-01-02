@@ -36,9 +36,14 @@ export class Fleet {
     for (const burn of c.burns) if (burn.hot) burn.hot = Math.max(0, burn.hot - 2.8 * dt)
     if (c.coreOpen) c.gate = clamp(c.gate + dt * 0.52)
     if (c.restart(dt)) {
+      if (c.team) g.refreshObjective()
       g.events.fx('shock', c.p, c.bound * 0.8, c.team)
       if (c.team && c.p.distanceToSquared(g.player.p) < (c.bound + 1100) ** 2) g.events.call('restored')
-      g.events.notice(c.name + ' shields online', c.team ? 'danger' : 'reward')
+      g.events.notice(
+        c.name + ' shields online',
+        c.team ? 'danger' : 'reward',
+        () => c.active && c.shield > 0,
+      )
     }
     this.maneuver(c, dt)
     if (!c.station && !c.live('engine')) {
@@ -76,7 +81,7 @@ export class Fleet {
       const hand = c.index === 2 ? -1 : 1
       const speed = flagship ? 5.1 : home ? 6.5 : 10.7
       c.v.set(hand * speed * Math.cos(a), 0.86 * Math.cos(1.37 * a), hand * speed * 0.61 * Math.sin(a))
-      if (c.kind === 'corvette' && !c.warded) {
+      if (c.kind === 'corvette' && !c.holding) {
         const atlas = this.g.atlas
         const x = c.p.x - atlas.p.x,
           z = c.p.z - atlas.p.z
@@ -147,7 +152,7 @@ export class Fleet {
     const g = this.g
     const cap = p.cap
     const target = cap.team ? g.atlas : g.enemy
-    if (!target.active || cap.warded) return
+    if (!target.active || cap.holding) return
     if (p.hacked > 0) {
       if (p.timer > 0) return
       p.timer = 3.72

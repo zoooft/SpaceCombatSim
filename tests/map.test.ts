@@ -36,16 +36,21 @@ test('plot selection rejects spoiled targets and never transfers a lock to a rep
   assert.ok(!plot.visible && !plot.count && plot.points.every((a) => a.mark === null))
 })
 
-test('tactical marks respect physical armor, staged reinforcements and battle phase', () => {
+test('tactical marks allow early picket strikes but respect sealed reactors and the battle phase', () => {
   const b = new Battle(1),
     plot = new MapCursor()
   plot.begin(900, 700)
   plot.move(0.45, 0.5, false)
   const guard = b.caps[2].find('shield')!,
     core = b.caps[1].find('core')!
-  plot.pin(guard, 405, 350, 12)
+  plot.pin(b.caps[2].find('core')!, 405, 350, 12)
   plot.pin(core, 405, 350, 12)
   assert.ok(!plot.choose(b, true))
+  plot.pin(guard, 405, 350, 12)
+  assert.ok(plot.choose(b, false))
+  assert.equal(b.player.target, guard)
+  assert.equal(b.objective?.cap, b.caps[1])
+  plot.begin(900, 700)
   const m = b.caps[1].find('shield')!
   plot.pin(m, 404, 348, 12)
   assert.ok(plot.choose(b, false))

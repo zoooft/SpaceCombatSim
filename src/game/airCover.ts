@@ -28,13 +28,53 @@ export class AirCover {
   get request() {
     return this.marker?.sealed && this.marker.vulnerable && this.b.time < this.expires ? this.marker : null
   }
+  /** Show the nearest *actual* bomber committed to a sealed objective.
+   * A pilot can change targets to fight its pursuers without losing sight
+   * of that approach. No credit for a parked, diverted or destroyed wing. */
+  get escort() {
+    const b = this.b
+    if (b.level !== 4 && b.level !== 1) return null
+    const t = b.player.target
+    const mark = this.request ?? (t?.type === 'system' && t.sealed ? t : null)
+    if (!mark?.vulnerable || !mark.cap.active) return null
+    let leader: Craft | null = null,
+      best = Infinity
+    for (const u of b.roster.teams[0]) {
+      if (!u.alive || u.player || u.kind !== 'bomber' || u.target !== mark) continue
+      const dist = u.p.distanceToSquared(mark.p)
+      if (dist < best) {
+        leader = u
+        best = dist
+      }
+    }
+    return leader
+  }
+  get pursuer() {
+    const leader = this.escort
+    if (!leader) return null
+    let attacker: Craft | null = null,
+      best = 1300 ** 2
+    for (const u of this.b.roster.teams[1]) {
+      if (!u.alive || u.target !== leader || u.targetGen !== leader.gen) continue
+      const d = u.p.distanceToSquared(leader.p)
+      if (d < best) {
+        attacker = u
+        best = d
+      }
+    }
+    return attacker
+  }
   /** A pilot who has stripped a sealed face can call in the siege wing.
    * This is a route for two actual bombers, not another source of damage. */
   requestRun(t: Hardpoint) {
     if (!t.sealed || !t.vulnerable || t === this.request) return
     this.marker = t
     this.expires = this.b.time + 68
-    this.b.events.notice('Seal marked  ·  Cover incoming bombers')
+    this.b.events.notice(
+      'Seal marked  ·  Cover incoming bombers',
+      'normal',
+      () => this.request === t && !this.b.finishField,
+    )
   }
   /** A broken turret creates the same opportunity as clearing an escort.
    * Count only the pilot's actual finish, never a called-in salvo. */
@@ -235,7 +275,10 @@ export class AirCover {
     // Once the flagship shield is down, bombers can use shorter attack
     // runs on the naked deck. Killing threats keeps these salvos coming.
     this.refit = heavy && g.level === 4 ? 19 : g.level === 1 && t.cap.kind === 'corvette' ? 21 : 17
-    g.events.notice((capital ? 'Atlas' : relay ? 'Long-range' : 'Bomber') + ' salvo  ·  ' + t.name, 'reward')
+    g.events.notice(
+      (capital ? 'Atlas' : relay ? 'Long-range' : 'Bomber') + ' salvo  ·  ' + t.designation,
+      'reward',
+    )
     if (this.volleys % 2) g.events.call(capital && this.dominance ? 'volley' : 'salvo')
     g.events.cue('salvo')
     // Fleet salvos obey the same barrier as every other shot. A designated

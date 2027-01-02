@@ -36,7 +36,7 @@ test('manual roll, brake, boost, cinematic shield collapse, withdrawal and corve
   const b = new Battle(1)
   const [atlas, dread, corvette] = b.caps
   assert.equal(b.player.target?.type, 'system')
-  assert.ok(atlas.active && corvette.warded && dread.active)
+  assert.ok(atlas.active && corvette.holding && dread.active)
   b.inputs.boost = true
   b.inputs.roll = 1
   advance(b, 0.35)
@@ -53,7 +53,7 @@ test('manual roll, brake, boost, cinematic shield collapse, withdrawal and corve
   assert.equal(dread.jumped, false)
   advance(b, JUMP_TIME + 0.15)
   assert.equal(b.phase, 'combat')
-  assert.ok(!dread.active && dread.jumped && !dread.visible && !corvette.warded)
+  assert.ok(!dread.active && dread.jumped && !dread.visible && !corvette.holding)
   assert.equal(b.enemy, corvette)
   assert.ok(corvette.broadside > 10 && corvette.broadside <= 10.5)
   for (const t of corvette.points) if (t.required) breakMount(b, t)

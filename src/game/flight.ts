@@ -64,6 +64,14 @@ export class Flight {
   private tone = 0
   private locked = false
   constructor(private game: Battle) {}
+  /** A distant or obscured emitter can still be a good bearing for gun
+   * fire against the much nearer shield. Never turn this into a lock on
+   * the hidden hardware. */
+  get fieldAttack() {
+    const g = this.game,
+      t = g.player.target
+    return Number.isFinite(this.fieldRange) && t?.type === 'system' && t.cap === g.caps[1] && g.finishField
+  }
   get sightOrigin() {
     const g = this.game
     return g.gunner.active ? g.gunner.eye : g.player.p
@@ -185,6 +193,7 @@ export class Flight {
     let choice: Target | null = null,
       firstTarget: Target | null = null
     // Repeated presses walk an ordered list, not just a nearest-pair toggle.
+    const pursuer = mode === 'priority' ? g.cover.pursuer : null
     const rate = (t: Target) => {
       const dist = p.p.distanceTo(t.p)
       const dot = dotTarget(this.sightOrigin, this.sightDir, t.p)
@@ -195,13 +204,15 @@ export class Flight {
         const raid = t.kind === 'bomber' && t.target?.type === 'system' && t.target.cap === g.atlas
         const rank = t.elite
           ? 0
-          : t.ace && this.hunting
+          : t === pursuer
             ? 1
-            : raid
+            : t.ace && this.hunting
               ? 2
-              : t.ace || t.kind === 'gunship'
+              : raid
                 ? 3
-                : 4
+                : t.ace || t.kind === 'gunship'
+                  ? 4
+                  : 5
         return rank * 24000 + dist * (1.04 - dot * 0.12)
       }
       if (mode === 'threat')
@@ -239,7 +250,7 @@ export class Flight {
     if (mode !== 'objective') for (const u of g.roster.teams[1]) if (u.alive) consider(u)
     if (mode !== 'threat' && mode !== 'priority')
       for (const cap of g.caps) {
-        if (!cap.team || !cap.active || cap.warded) continue
+        if (!cap.team || !cap.active) continue
         for (const point of cap.points) if (point.vulnerable) consider(point)
       }
     this.target(choice || firstTarget || g.objective)
@@ -467,7 +478,7 @@ export class Flight {
     if (this.field && (!this.field.active || !this.field.shield)) this.field = null
     let zone: Capital | null = null
     for (const c of b.caps) {
-      if (c.team && c.active && c.shield > 0 && !c.warded && c.inside(p.p)) {
+      if (c.team && c.active && c.shield > 0 && c.inside(p.p)) {
         zone = c
         break
       }
@@ -478,11 +489,18 @@ export class Flight {
     b.events.cue('membrane')
     if (!zone || b.time < this.fieldNoticeAt) return
     this.fieldNoticeAt = b.time + 11
-    b.events.notice('Inside ' + zone.name + ' field  ·  Direct hits', 'reward')
+    this.crossed(zone)
     if (b.time >= this.fieldCallAt) {
       this.fieldCallAt = b.time + 157
       b.events.call('inside')
     }
+  }
+  private crossed(shield: Capital) {
+    this.game.events.notice(
+      'Inside ' + shield.name + ' field  ·  Direct hits',
+      'reward',
+      () => this.game.player.alive && shield.active && shield.shield > 0 && shield.inside(this.sightOrigin),
+    )
   }
   move(u: Craft, dt: number) {
     this.game.collisions.move(u, dt)

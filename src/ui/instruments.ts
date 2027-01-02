@@ -153,8 +153,22 @@ export function objectives(d: Scope, b: Battle, pad = false) {
     const method = pad ? 'VIEW   MAP     L3   ' : 'TAB   MAP     C   '
     const orders = method + (order === 'auto' ? 'WING ORDERS' : orderNames[order].toUpperCase())
     const refill = b.level >= 2 && b.roster.rebuild[0] > 0
-    const info = refill ? 'GUNSHIP REBUILD   ' + Math.ceil(b.roster.rebuild[0]) + 's' : orders
-    d.text(info, mid, ty + 37, sm, refill ? hot : order === 'auto' ? steel : mint, 'center', true, width)
+    const run = cover.escort
+    const status =
+      run?.target && !b.finishField && (!refill || Math.floor(b.time / 3) % 2 === 0)
+        ? 'BOMBER   /   ' + rangeText(run.p.distanceTo(run.target.p)) + ' TO SEAL'
+        : ''
+    const info = status || (refill ? 'GUNSHIP REBUILD   ' + Math.ceil(b.roster.rebuild[0]) + 's' : orders)
+    d.text(
+      info,
+      mid,
+      ty + 37,
+      sm,
+      status ? mint : refill ? hot : order === 'auto' ? steel : mint,
+      'center',
+      true,
+      width,
+    )
     if (!compact || cover.charge || cover.strength) {
       const y1 = ty + 61
       const ready = cover.ready
@@ -223,6 +237,7 @@ function radar(d: Scope, b: Battle, x: number, y: number, r: number) {
   }
   // Active pursuers are drawn last. The ring remains legible when a
   // whole bomber formation and a pilot's escort occupy the same bearing.
+  const escort = b.cover.escort
   for (let urgent = 0; urgent < 2; urgent++)
     for (const u of b.units) {
       if (!u.alive || u.player) continue
@@ -234,7 +249,7 @@ function radar(d: Scope, b: Battle, x: number, y: number, r: number) {
       const dist = dx * dx + dy * dy + dz * dz
       const locked = u === p.target
       const ace = b.flight.hunting && u.ace && !!u.team
-      if (dist > 1500 ** 2 && !locked && !ace) continue
+      if (dist > 1500 ** 2 && !locked && !ace && u !== escort) continue
       relative[0] = dx * right.x + dy * right.y + dz * right.z
       relative[1] = -(dx * dir.x + dy * dir.y + dz * dir.z)
       const mag = Math.sqrt(relative[0] ** 2 + relative[1] ** 2)
@@ -253,6 +268,9 @@ function radar(d: Scope, b: Battle, x: number, y: number, r: number) {
           d.line(px - 3, py + 10 * sign, px, py + 14 * sign, white, 1.6)
           d.line(px + 3, py + 10 * sign, px, py + 14 * sign, white, 1.6)
         }
+      } else if (u === escort) {
+        d.diamond(px, py, 7.4, dark, 4)
+        d.diamond(px, py, 7.4, mint, 1.75)
       } else if (u.elite || ace) d.arc(px, py, 6.7, amber, 1.46)
       if (locked) d.arc(px, py, 5, white, 1.34)
       if (support && !u.team && u.ratio < 0.38) {

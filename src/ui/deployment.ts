@@ -1,5 +1,8 @@
+import type { LaunchTarget } from '../game/planning'
 import type { Battle } from '../game/battle'
 import { classes, distinctions, missions, ships, type Level, type ShipClass, type Side } from '../game/data'
+import { actionName, ordnance as touchWeapon } from './touch'
+import { gunRange } from '../game/arsenal'
 import { available, type Profile } from '../game/profile'
 import { icon, silhouette } from './icons'
 import { mast, tool, legend, barTitle, chunks, number, ribbon } from './structure'
@@ -18,14 +21,76 @@ function shipName(kind: ShipClass, newFrame: boolean) {
     ${newFrame && kind === 'gunship' ? '<span class="commissioned micro">New airframe</span>' : ''}
   </div>`
 }
+const instructions: Record<ShipClass, string[]> = {
+  interceptor: [
+    'Aim ahead at the green pip. Repeaters shred light craft but barely dent flagship armor.',
+    'Track an ace for a four-shot ion burst that drains shields and disrupts pursuit.',
+    'Refill boost, vent your guns and reset flares. Overdrive lasts five seconds.',
+  ],
+  strike: [
+    'Follow the green pip in a turning fight. These guns can also strip corvette mounts.',
+    'Keep the target inside the reticle until the ring closes. Fire from inside a field to bypass it.',
+    'Fire four missiles together. Lock first for guidance. The salvo draws from its own reserve.',
+  ],
+  bomber: [
+    'Lead moving targets. Sweep the flak guns before turning in for a bomb run.',
+    'Hold aim inside 1.06 km for 1.5s to lock. For a free drop, put the arc on the mount.',
+    'Release eleven bomblets below the keel. Bank to spread them across a row of defenses.',
+  ],
+  gunship: [
+    'Cut down fighters with the forward guns. Take a turret for independent aim and autopilot.',
+    'Lock onto a mount and fire rocket pairs. Cross the shield before the salvo to hit armor.',
+    'Repair nearby allies and Atlas. Overcharge refills ordnance and boosts guns for eight seconds.',
+  ],
+}
+
 function payload(kind: ShipClass) {
   const spec = ships[kind]
-  return `<div class="loadout-title micro">Equipped</div>
+  const button = (i: number, iconKey: string, tag: string, title: string) =>
+    `<li><button data-action="equipment" data-id="${i}" aria-pressed="false" aria-label="Inspect ${title}">
+    ${icon(iconKey)}<span><span class="micro">${tag}</span><strong>${title}</strong></span></button></li>`
+  return `<div class="loadout-title micro">Inspect equipment <span>Q / E</span></div>
   <ul class="weapons">
-    <li>${icon('primary')}<div><span class="micro">Primary</span><strong>${spec.primary}</strong></div></li>
-    <li>${icon('secondary')}<div><span class="micro">Secondary · ×${spec.payload}</span><strong>${spec.secondary}</strong></div></li>
-    <li>${icon(kind === 'gunship' ? 'plus' : 'node')}<div><span class="micro">Ability &nbsp; ${kind === 'gunship' ? 'F / R' : 'F'}</span><strong>${kind === 'gunship' ? 'Repair / Overcharge' : spec.ability}</strong></div></li>
+    ${button(1, 'primary', 'Primary', spec.primary)}
+    ${button(2, 'secondary', 'Secondary · ×' + spec.payload, spec.secondary)}
+    ${button(3, kind === 'gunship' ? 'plus' : 'node', kind === 'gunship' ? 'Ability &nbsp; F / R' : 'Ability &nbsp; F', kind === 'gunship' ? 'Repair / Overcharge' : spec.ability)}
   </ul>`
+}
+
+export function inspectEquipment(kind: ShipClass, selected: number, newFrame: boolean, touch: boolean) {
+  const plate = document.getElementById('nameplate')
+  if (!plate) return
+  for (const item of document.querySelectorAll<HTMLButtonElement>('.weapons button'))
+    item.setAttribute('aria-pressed', String(Number(item.dataset.id) === selected))
+  const page = plate.closest('.flight-deck')!
+  page.classList.toggle('examining', !!selected)
+  if (!selected) {
+    plate.innerHTML = shipName(kind, newFrame)
+    return
+  }
+  const spec = ships[kind]
+  const gun = selected === 1,
+    ordnance = selected === 2
+  const action = touch
+    ? gun
+      ? 'Fire'
+      : ordnance
+        ? touchWeapon[kind]
+        : kind === 'gunship'
+          ? 'Repair / Charge'
+          : actionName[kind]
+    : gun
+      ? 'LMB  /  RT'
+      : ordnance
+        ? 'RMB  /  LT'
+        : kind === 'gunship'
+          ? 'F + R  /  X + B'
+          : 'F  /  X'
+  const label = gun ? spec.primary : ordnance ? spec.secondary : spec.ability
+  const metric = gun ? gunRange(kind) + ' m' : ordnance ? spec.lockTime.toFixed(2) + 's lock' : spec.frame
+  plate.innerHTML = `<div class="callsign"><div class="micro">${action} &nbsp; · &nbsp; ${metric}</div>
+    <h2>${label}</h2>
+    <div class="description">${instructions[kind][selected - 1]}</div></div>`
 }
 function stats(kind: ShipClass) {
   const spec = ships[kind]
@@ -72,7 +137,7 @@ function flightList(level: Level, kind: ShipClass, newFrame: boolean, b?: Battle
     .join('')
 }
 
-export function deployment(profile: Profile, level: Level, kind: ShipClass, b?: Battle) {
+export function deployment(profile: Profile, level: Level, kind: ShipClass, b?: Battle, mark = '') {
   const stage = missions[level],
     points = available(profile.progress)
   const earned = profile.progress.ribbons.includes(level)
@@ -91,13 +156,15 @@ export function deployment(profile: Profile, level: Level, kind: ShipClass, b?: 
     <div class="brief">
       <div class="overline micro${b?.destroyed ? ' loss-label' : ''}">${b?.destroyed && b.recorder.finisher ? 'Lost to &nbsp; / &nbsp; ' + b.recorder.finisher : 'Mission ' + number(level) + ' &nbsp; / &nbsp; ' + stage.place}</div>
       <h1>${stage.name}</h1>
-      <p id="orders">${b ? b.primary + ' · ' + b.detail : stage.orders}</p>
+      <p id="orders" ${mark ? 'hidden' : ''}>${b ? b.primary + ' · ' + b.detail : stage.orders}</p>
+      ${mark ? `<button class="launch-mark" data-action="clearTarget" title="Clear launch target" aria-label="Clear launch target ${mark}">${icon('target')}<span>Launch target<strong>${mark}</strong></span><b>×</b></button>` : ''}
     </div>
     <div class="roster">
       ${barTitle('Select craft')}
       <nav id="airframes" aria-label="Ship class">${flightList(level, kind, newFrame, b)}</nav>
     </div>
-    <div id="nameplate">${shipName(kind, newFrame)}</div>
+    <div class="equipment-pin" aria-hidden="true"></div>
+    <div id="nameplate" aria-live="polite">${shipName(kind, newFrame)}</div>
     <div class="inspect micro">${icon('inspect')} Drag to rotate</div>
     <div id="specs">${stats(kind)}</div>
     <div class="deployment-belt">
@@ -126,6 +193,7 @@ export function deployment(profile: Profile, level: Level, kind: ShipClass, b?: 
 export function reselect(level: Level, kind: ShipClass, b?: Battle, newFrame = false) {
   const list = document.getElementById('airframes')
   if (!list) return
+  list.closest('.flight-deck')?.classList.remove('examining')
   list.innerHTML = flightList(level, kind, newFrame, b)
   document.getElementById('systems')!.innerHTML = payload(kind)
   document.getElementById('specs')!.innerHTML = stats(kind)
@@ -136,7 +204,13 @@ function replace(id: string, value: string) {
   if (el.textContent !== value) el.textContent = value
 }
 
-export function deploymentTick(kind: ShipClass, b: Battle) {
+export function deploymentTick(kind: ShipClass, b: Battle, mark: LaunchTarget) {
+  if (mark.label && !mark.resolve(b)) {
+    mark.clear()
+    document.querySelector('.launch-mark')?.remove()
+    const orders = document.getElementById('orders')
+    if (orders) orders.hidden = false
+  }
   const button = document.querySelector<HTMLButtonElement>('[data-action=launch]')
   if (!button) return
   const delay = Math.ceil(b.player.respawn)
@@ -165,7 +239,7 @@ export function deploymentTick(kind: ShipClass, b: Battle) {
     const content =
       id === 'gunship' && wait ? 'Rebuild · ' + wait + 's' : b.roster.count(0, id) + ' in flight'
     if (id === 'gunship' && !wait && count.closest('button')!.disabled) {
-      reselect(b.level, kind, b)
+      document.getElementById('airframes')!.innerHTML = flightList(b.level, kind, false, b)
       return
     }
     if (count.textContent !== content) count.textContent = content

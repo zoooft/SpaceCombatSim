@@ -21,7 +21,7 @@ const radio = body(16),
 const area = '#030b18cc'
 const message = '#c9def2'
 type Tone = 'danger' | 'normal' | 'reward'
-type Flash = { msg: string; tone: Tone; life: number; text: string; width: number }
+type Flash = { msg: string; tone: Tone; life: number; text: string; width: number; valid?: () => boolean }
 const direction = new Vector3()
 
 /** One transparent, full-resolution vector layer. Frame-independent timers
@@ -61,18 +61,23 @@ export class HUD extends Scope {
       this.lastHelp =
         0
     this.lastLine = this.help = ''
-    for (const f of this.notices) f.life = 0
+    for (const f of this.notices) {
+      f.life = 0
+      f.valid = undefined
+    }
   }
-  notice(msg: string, tone: Tone = 'normal') {
+  notice(msg: string, tone: Tone = 'normal', valid?: () => boolean) {
     for (const slot of this.notices)
       if (slot.life > 0 && slot.msg === msg) {
         slot.life = 2.48
+        slot.valid = valid
         return
       }
     const last = this.notices.pop()!
     this.notices.unshift(last)
     last.life = tone === 'reward' ? 3.39 : 2.69
     last.msg = msg
+    last.valid = valid
     last.text = msg.toUpperCase()
     this.c.font = toast
     last.width = this.c.measureText(last.text).width
@@ -100,7 +105,11 @@ export class HUD extends Scope {
     this.kill = Math.max(0, this.kill - dt * 3.13)
     this.injury = Math.max(0, this.injury - dt * 2.51)
     this.critical = clamp(this.critical + dt * (b.player.ratio < 0.27 ? 1.62 : -1.54))
-    for (const f of this.notices) if (f.life > 0) f.life -= dt
+    for (const f of this.notices) {
+      if (f.life <= 0) continue
+      f.life = f.valid && !f.valid() ? 0 : f.life - dt
+      if (f.life <= 0) f.valid = undefined
+    }
   }
   draw(view: BattleView, input: PilotInput, audio: Mixer) {
     const b = view.battle,

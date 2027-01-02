@@ -4,6 +4,7 @@ import {
   DoubleSide,
   Float32BufferAttribute,
   Group,
+  LinearMipmapNearestFilter,
   Matrix4,
   Mesh,
   Points,
@@ -48,6 +49,7 @@ const bodies = [
  * Additional sub-pixel stars stay pin sharp at all fields of view. */
 export class Space {
   readonly root = new Group()
+  software = false
   private texture?: Texture
   private request = 0
   private current: Level | 0 = 0
@@ -132,6 +134,9 @@ export class Space {
     }
     this.current = level
     this.texture?.dispose()
+    // A single bilinear mip sample is enough on CPU rasterizers. Retain
+    // all mip levels so zooming still samples the appropriate detail.
+    if (this.software) tex.minFilter = LinearMipmapNearestFilter
     this.texture = tex
     this.sky.material.uniforms.stars.value = tex
     const rng = random(7 + level)

@@ -147,7 +147,7 @@ export class Roster {
     let total = 0,
       active = 0
     for (const p of this.bays[team]) {
-      if (p.cap.active && !p.cap.warded) {
+      if (p.cap.active) {
         total++
         if (p.alive) active++
       }
@@ -164,7 +164,7 @@ export class Roster {
     const start = this.rotation[team]++
     for (let i = 0; i < bays.length; i++) {
       const p = bays[(i + start) % bays.length]
-      if (p.alive && !p.cap.warded) return p
+      if (p.alive) return p
     }
     return undefined
   }
@@ -281,7 +281,7 @@ export class Roster {
     return false
   }
   hasBay(team: Side) {
-    for (const b of this.bays[team]) if (b.alive && !b.cap.warded) return true
+    for (const b of this.bays[team]) if (b.alive) return true
     return false
   }
   /** Called from tests and diagnostic mode, including every respawn boundary. */

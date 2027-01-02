@@ -15,7 +15,7 @@ test('all hardware lives under its own field and every hull has independent vent
   for (const level of levels) {
     for (const c of sector(level)) {
       for (const h of c.points) assert.ok(c.inside(h.p), c.name + ' ' + h.name)
-      assert.ok(c.points.some((p) => p.ventral && p.vulnerable === !c.warded))
+      assert.ok(c.points.some((p) => p.ventral && p.vulnerable))
       assert.ok(c.station || c.live('engine') >= 2)
       assert.equal(c.capacity, c.maxShield)
     }
@@ -185,4 +185,46 @@ test('capital drift, angular lead and speed follow the number of working engines
     assert.ok(c.hull < hull && !c.p.equals(before))
     assert.ok(c.points.every((p) => p.v.equals(c.v)))
   }
+})
+
+test('the picket can be disabled before the jump and keeps its damage when the reactor unlocks', () => {
+  const b = new Battle(1),
+    [, d, c] = b.caps,
+    p = b.player
+  const generator = c.find('shield')!,
+    core = c.find('core')!,
+    battery = c.find('battery')!
+  assert.equal(b.enemy, d)
+  assert.equal(c.broadside, Infinity)
+  assert.ok(c.holding && !core.vulnerable && generator.vulnerable && battery.vulnerable)
+  const start = generator.p.clone().add(new Vector3(0, 661, 0))
+  assert.ok(!c.inside(start))
+  const q = b.ordnance.allocate(p, 0, 'laser', start, new Vector3(0, -1, 0), 835, 278, 1, generator)!
+  const expected = fieldHit(q)
+  steps(55, () => b.combat.tick(STEP))
+  assert.equal(c.shield, c.maxShield - expected)
+  assert.equal(generator.hp, generator.maxHp)
+  const inside = generator.p.clone().add(new Vector3(0, 96, 0))
+  assert.ok(c.inside(inside))
+  b.ordnance.allocate(p, 0, 'laser', inside, new Vector3(0, -1, 0), 835, 278, 1, generator)
+  steps(14, () => b.combat.tick(STEP))
+  assert.equal(c.shield, c.maxShield - expected)
+  assert.ok(generator.hp < generator.maxHp && c.hull < c.maxHull)
+  for (const point of c.points) if (point.required) breakMount(b, point)
+  assert.ok(c.holding && c.active && !core.vulnerable && !c.coreOpen)
+  assert.equal(b.objective?.cap, d)
+  b.damageCapital(c, core, 1e9, p, 'bomb', core.p)
+  assert.ok(c.active && c.hull > 0 && core.hp === core.maxHp)
+  const hull = c.hull
+  b.damageShield(d, d.shield, p, 'laser', d.p)
+  assert.equal(b.phase, 'warp')
+  steps(Math.ceil(JUMP_TIME / STEP) + 1, () => b.tick())
+  assert.ok(!c.holding && !d.active && c.active && core.vulnerable && c.coreOpen)
+  assert.equal(c.live('engine'), 0)
+  assert.ok(c.hull <= hull && c.hull > 0)
+  assert.equal(c.broadside, Infinity)
+  assert.equal(c.shield, 0)
+  assert.equal(b.player.target, core)
+  breakMount(b, core)
+  assert.equal(b.phase, 'finale')
 })

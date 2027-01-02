@@ -13,9 +13,10 @@ import {
 import { logbook, confirmBackup } from '../ui/logbook'
 import { outcome, selection } from '../ui/campaign'
 import { title } from '../ui/title'
-import { deployment, deploymentTick, reselect } from '../ui/deployment'
+import type { Fitting } from '../art/service'
+import { deployment, deploymentTick, reselect, inspectEquipment } from '../ui/deployment'
 import { icon } from '../ui/icons'
-import { flightReport, trace } from '../ui/flightReport'
+import { flightReport, trace, selectDamageChart } from '../ui/flightReport'
 import { briefing, drawBlueprint } from '../ui/briefing'
 import { Recon } from '../ui/recon'
 import { nextTalent, talents } from '../ui/talents'
@@ -58,6 +59,21 @@ export class Deck {
   private menuParent: Page = 'home'
   private craftParent: Page = 'home'
   private intel = 1
+  fitting: Fitting = 0
+  private pin?: HTMLElement
+  equipment(index: Fitting) {
+    const g = this.g
+    if (this.page !== 'hangar') return
+    this.fitting = index
+    this.pin = index ? (this.element.querySelector<HTMLElement>('.equipment-pin') ?? undefined) : undefined
+    inspectEquipment(g.kind, index, !g.battle && g.profile.commissionsGunship(g.level), g.input.touch)
+    g.refreshBackground()
+  }
+  pointAt(x: number, y: number) {
+    if (!this.pin) return
+    this.pin.style.transform =
+      'translate3d(' + ((x + 1) * 50).toFixed(2) + 'vw,' + ((1 - y) * 50).toFixed(2) + 'vh,0)'
+  }
   recon?: Recon
   private perk: Talent = 'cascade'
   private guide: GuidePage = 'keyboard'
@@ -87,6 +103,8 @@ export class Deck {
     })
   }
   open(page: Page) {
+    this.pin = undefined
+    this.fitting = 0
     if (page !== 'recon') this.recon = undefined
     this.page = page
     this.element.dataset.page = page
@@ -118,7 +136,7 @@ export class Deck {
         html = confirmBackup(this.pending!.record, p.progress)
         break
       case 'hangar':
-        html = deployment(p, app.level, app.kind, b)
+        html = deployment(p, app.level, app.kind, b, app.designation.label)
         break
       case 'briefing':
         html = briefing(p, app.level, app.kind, this.intel, b)
@@ -164,9 +182,11 @@ export class Deck {
       drawBlueprint(app.level, this.intel)
       this.element.querySelector('.intel-scroll')!.scrollTop = scroll
     }
-    if (this.page === 'hangar' && b) deploymentTick(app.kind, b)
+    if (this.page === 'hangar' && b) deploymentTick(app.kind, b, app.designation)
   }
   updateShip() {
+    this.pin = undefined
+    this.fitting = 0
     const g = this.g
     if (this.page === 'briefing') this.draw()
     if (this.page === 'hangar')
@@ -205,6 +225,10 @@ export class Deck {
         this.open('hangar')
         return
       case 'hangar':
+        if (this.fitting) {
+          this.equipment(0)
+          return
+        }
         if (g.battle) {
           g.pause()
           return
@@ -405,6 +429,9 @@ export class Deck {
         this.applySettings()
         this.draw()
         break
+      case 'chart':
+        if (this.page === 'recorder') selectDamageChart(this.element, id!)
+        break
       case 'recorder':
         if (g.battle && !g.battle.live) this.open('recorder')
         break
@@ -420,6 +447,11 @@ export class Deck {
         this.open('recon')
         break
       }
+      case 'clearTarget':
+        g.designation.clear()
+        this.draw()
+        break
+      case 'designate':
       case 'mount':
       case 'orient':
       case 'magnify':
@@ -431,7 +463,11 @@ export class Deck {
         this.intel = Number(id)
         this.draw()
         break
+      case 'equipment':
+        this.equipment(Number(id) === this.fitting ? 0 : (Number(id) as Fitting))
+        break
       case 'craft':
+        if (this.fitting && id === g.kind) this.equipment(0)
         void g.choose(id as ShipClass)
         break
       case 'launch':
@@ -573,7 +609,9 @@ export class Deck {
       const m = this.recon
       e?.preventDefault()
       const dir = code === 'ArrowLeft' || code === 'ArrowUp' || code === 'KeyQ' ? -1 : 1
-      if (code === 'KeyI' || code === 'KeyV' || code === 'KeyY') this.back()
+      if (code === 'KeyF' || (code === 'KeyI' && g.input.guide === 'controller'))
+        this.chooseAction('designate')
+      else if (code === 'KeyI' || code === 'KeyV' || code === 'KeyY') this.back()
       else if (code === 'ArrowLeft' || code === 'ArrowRight')
         this.chooseAction('reconShip', String((m.index + dir + m.total) % m.total))
       else if (code === 'ArrowUp' || code === 'ArrowDown') m.select(dir)
@@ -594,8 +632,17 @@ export class Deck {
       this.chooseAction(this.page === 'recorder' ? 'back' : 'recorder')
       return
     }
+    if (this.page === 'recorder' && (code === 'KeyQ' || code === 'KeyE')) {
+      this.chooseAction('chart', code === 'KeyQ' ? 'fleet' : 'weapons')
+      return
+    }
     if (code === 'KeyI' && (this.page === 'hangar' || this.page === 'briefing')) {
       this.chooseAction(this.page === 'briefing' ? 'back' : 'briefing')
+      return
+    }
+    if (this.page === 'hangar' && (code === 'KeyQ' || code === 'KeyE')) {
+      this.equipment(((this.fitting + (code === 'KeyQ' ? 3 : 1)) % 4) as Fitting)
+      g.audio.ui()
       return
     }
     if (code === 'KeyY' && this.page === 'hangar') {

@@ -60,7 +60,7 @@ export function instruments(g: Game) {
         gunshipWait: r.rebuild[side],
         attackers: r.teams[side].filter((u) => u.alive && u.target === b!.player).length,
         bayDelay: r.delay(side),
-        bays: r.bays[side].filter((q) => q.alive && !q.cap.warded).length,
+        bays: r.bays[side].filter((q) => q.alive).length,
         launches: r.launches[side],
       }
     }
@@ -103,6 +103,9 @@ export function instruments(g: Game) {
               telemetry: {
                 incoming: Array.from(b.recorder.hits),
                 systems: Array.from(b.recorder.siege),
+                weapons: Array.from(b.recorder.weapons),
+                releases: b.recorder.releases,
+                guided: b.recorder.guided,
                 energy: Array.from(b.recorder.energy),
                 plating: Array.from(b.recorder.plating),
                 outflown: b.recorder.outflown,
@@ -148,6 +151,8 @@ export function instruments(g: Game) {
                 losses: b.cover.losses,
                 running: b.cover.coverRun,
                 marked: b.cover.request?.id ?? null,
+                escort: b.cover.escort?.id ?? null,
+                pursuer: b.cover.pursuer?.id ?? null,
                 dominance: b.cover.dominance,
                 reinforcements: b.roster.hasBay(1),
               },
@@ -255,7 +260,7 @@ export function instruments(g: Game) {
                 maxShield: c.maxShield,
                 coreOpen: c.coreOpen,
                 jumped: c.jumped,
-                warded: c.warded,
+                holding: c.holding,
                 systems: c.points.map((q) => ({
                   kind: q.system,
                   id: q.id,

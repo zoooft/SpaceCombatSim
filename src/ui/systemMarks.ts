@@ -52,7 +52,6 @@ export function impact(p: Hardpoint) {
 
 export function fieldNote(p: Hardpoint, b: Battle) {
   const c = p.cap
-  if (c.warded) return 'RESERVE'
   if (c.shield > 0) return c.inside(b.flight.sightOrigin) ? 'IN FIELD' : 'OUTSIDE'
   return c.recharge > 0 ? 'RESET ' + Math.ceil(c.recharge) + 's' : 'OFFLINE'
 }
@@ -73,7 +72,7 @@ export class SystemMarks {
     // choice of screen space. Quiet hardware uses what remains.
     for (let pass = 0; pass < 2; pass++)
       for (const cap of b.caps) {
-        if (!cap.team || !cap.active || cap.warded) continue
+        if (!cap.team || !cap.active) continue
         for (const h of cap.points) {
           if (h === p.target) continue
           const recent = !h.alive && b.time - h.destroyedAt < 3.4

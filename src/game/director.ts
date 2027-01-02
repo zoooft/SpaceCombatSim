@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { RIGHT, UP, type Craft, type Target } from './actors'
-import { dotTarget, lead, steer, visible } from './aim'
+import { dotTarget, flakLine, flakRange, lead, steer, visible } from './aim'
 import type { Battle } from './battle'
 import type { Capital, Hardpoint } from './capital'
 import { clamp, PERIMETER, smooth } from './data'
@@ -478,15 +478,9 @@ export class Director {
       p.timer = 0.71
       return
     }
-    if (p.cap.warded || !p.alive) return
+    if (!p.alive) return
     const speed = 682
-    const range = p.cap.station
-      ? 1210
-      : p.cap.kind === 'dreadnought'
-        ? 1420
-        : p.cap.kind === 'corvette'
-          ? 980
-          : 1120
+    const range = flakRange(p.cap)
     if (p.burst === 0) {
       if (p.timer > 0) return
       let best = range ** 2
@@ -504,7 +498,7 @@ export class Director {
             ? 0.65
             : 1
         const priority = d * weight
-        if (priority >= best || !this.firingLine(p, u)) continue
+        if (priority >= best || !flakLine(p, u, g.caps)) continue
         best = priority
         t = u
       }
@@ -531,7 +525,7 @@ export class Director {
       !t.alive ||
       t.gen !== p.flakGen ||
       t.p.distanceToSquared(p.p) > (range + 80) ** 2 ||
-      (p.timer <= 0 && !this.firingLine(p, t))
+      (p.timer <= 0 && !flakLine(p, t, g.caps))
     ) {
       p.burst = p.trackingPilot = p.charge = 0
       p.timer = 0.15
@@ -587,13 +581,5 @@ export class Director {
         if (gun.trackingPilot > 0 && gun.trackingGen === this.g.player.gen && gun.alive) n++
     }
     return n
-  }
-
-  private firingLine(p: Hardpoint, u: Craft) {
-    const height = (u.p.y - p.p.y) * (p.ventral ? -1 : 1)
-    if (height < -p.radius * 1.25) return false
-    origin.copy(p.p)
-    origin.y += (p.ventral ? -0.45 : 0.45) * p.radius
-    return visible(origin, u, this.g.caps)
   }
 }

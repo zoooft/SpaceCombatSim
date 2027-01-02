@@ -54,7 +54,7 @@ async function compose(level: Level, overrides = {}) {
   for (const cap of b.caps) cap.shield = 0
   if (level === 1) {
     b.caps[2].p.set(-261, 659, -1940).applyMatrix4(cam.matrixWorld)
-    b.caps[2].warded = false
+    b.caps[2].holding = false
     b.caps[2].yaw = 1.07
     b.caps[2].recompute()
   }

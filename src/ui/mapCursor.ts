@@ -1,3 +1,4 @@
+import { Vector3 } from 'three'
 import type { Target } from '../game/actors'
 import type { Battle } from '../game/battle'
 import { clamp } from '../game/data'
@@ -17,6 +18,15 @@ export interface PlotContact {
 // virtual pointer. Touch and the absolute flight stick supply screen UVs.
 // Revalidate on press because a fighter can be replaced between frames.
 export class MapCursor {
+  private readonly course = {
+    point: new Vector3(),
+    x: 0,
+    y: 0,
+    fromX: 0,
+    fromY: 0,
+    radius: 0,
+    clipped: false,
+  }
   private u = 0.5
   private v = 0.5
   private ox = 0
@@ -133,6 +143,20 @@ export class MapCursor {
         ? t
         : null
   }
+  preview(b: Battle) {
+    if (!this.onChart || !b.gunner.active || this.hover()) return null
+    const x = (this.x - this.ox) / this.worldScale,
+      z = (this.y - this.oy) / this.worldScale
+    const c = this.course
+    if (!b.gunner.plotWaypoint(c.point, x, z)) return null
+    c.x = this.ox + c.point.x * this.worldScale
+    c.y = this.oy + c.point.z * this.worldScale
+    c.fromX = this.ox + b.player.p.x * this.worldScale
+    c.fromY = this.oy + b.player.p.z * this.worldScale
+    c.radius = b.gunner.orbit * this.worldScale
+    c.clipped = (c.point.x - x) ** 2 + (c.point.z - z) ** 2 > 4
+    return c
+  }
   choose(b: Battle, focus: boolean) {
     if (!b.controlsEnabled) return false
     const item = this.hover()
@@ -153,7 +177,7 @@ export class MapCursor {
       else if (!b.gunner.active)
         b.events.notice(
           'Target set  ·  ' +
-            (t.type === 'system' ? t.cap.name + ' / ' + t.name : t.elite ? 'Talon' : t.spec.name),
+            (t.type === 'system' ? t.cap.name + ' / ' + t.designation : t.elite ? 'Talon' : t.spec.name),
         )
     }
     return true

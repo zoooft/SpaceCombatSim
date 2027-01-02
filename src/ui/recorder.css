@@ -221,3 +221,37 @@
     display: none;
   }
 }
+
+.record-index {
+  display: flex;
+  align-items: center;
+  gap: 0.72em;
+}
+.record-index .bar-title {
+  flex: 1;
+  white-space: nowrap;
+}
+.record-index button {
+  color: var(--steel);
+  white-space: nowrap;
+  padding: 0.53em 0.22em;
+  margin: -0.53em 0;
+  font-size: clamp(9px, 1.18 * var(--u), 17px);
+  letter-spacing: 0.06em;
+}
+.record-index button:hover {
+  color: var(--paper);
+}
+.record-index button[aria-pressed='true'] {
+  color: var(--cyan);
+  box-shadow: inset 0 -2px var(--cyan);
+}
+@media (max-width: 860px) {
+  .record-index {
+    gap: 0.43em;
+  }
+  .record-index .bar-title,
+  .record-index button {
+    font-size: clamp(8px, 1.61vw, 12px);
+  }
+}

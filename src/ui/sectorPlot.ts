@@ -87,6 +87,14 @@ export function sectorPlot(d: Scope, b: Battle, x: number, y: number, w: number,
     minZ = Math.min(minZ, u.p.z - 196)
     maxZ = Math.max(maxZ, u.p.z + 196)
   }
+  if (b.gunner.active) {
+    const g = b.gunner
+    const m = g.orbit + 75
+    minX = Math.min(minX, g.destination.x - m)
+    maxX = Math.max(maxX, g.destination.x + m)
+    minZ = Math.min(minZ, g.destination.z - m)
+    maxZ = Math.max(maxZ, g.destination.z + m)
+  }
   const k = Math.min((w - 82) / (maxX - minX), (h - 85) / (maxZ - minZ))
   const ox = cx - (minX + maxX) * 0.5 * k,
     oy = cy - (minZ + maxZ) * 0.5 * k
@@ -141,7 +149,7 @@ export function sectorPlot(d: Scope, b: Battle, x: number, y: number, w: number,
       true,
     )
     const labelX = tx + (left ? -1 : 1) * (8 + 3.82 * cap.name.length)
-    if (cap.team && !cap.warded) {
+    if (cap.team) {
       const main = b.pickObjective(p.p, cap)
       if (main) plot.pin(main, labelX, ty - 10, cap.name.length * 4.6 + 7, 12, true)
       for (const pt of cap.points) {
@@ -163,6 +171,25 @@ export function sectorPlot(d: Scope, b: Battle, x: number, y: number, w: number,
   }
   const px = ox + k * p.p.x,
     py = oy + k * p.p.z
+  const lane = b.flight.approach
+  if (lane.entry && p.target?.type === 'system') {
+    const ex = ox + k * lane.point.x,
+      ey = oy + k * lane.point.z
+    c.setLineDash(dash)
+    d.line(px, py, ex, ey, '#6dcfffb8', 1.75)
+    c.setLineDash(empty)
+    d.line(ex, ey, ox + p.target.p.x * k, oy + p.target.p.z * k, cool, 1.7)
+    d.diamond(ex, ey, 8, cool, 1.95)
+    d.text(
+      'ENTRY',
+      clamp(ex, x + 33, x + w - 33),
+      clamp(ey + 20, y + 12, y + h - 12),
+      sm,
+      cool,
+      'center',
+      true,
+    )
+  }
   if (p.kind === 'gunship') d.arc(px, py, b.combat.radius * k, '#88ffe762', 1.3)
   if (b.gunner.active) {
     const helm = b.gunner
@@ -185,6 +212,35 @@ export function sectorPlot(d: Scope, b: Battle, x: number, y: number, w: number,
     const a = b.caps[1].bay,
       q = b.caps[2].bay
     d.line(ox + k * a.x, oy + k * a.z, ox + k * q.x, oy + k * q.z, '#ff769ddd', 2.54)
+  }
+  const escort = b.cover.escort
+  if (escort?.target) {
+    const ex = ox + escort.p.x * k,
+      ey = oy + escort.p.z * k
+    const fx = ox + escort.target.p.x * k,
+      fy = oy + escort.target.p.z * k
+    c.setLineDash(dash)
+    c.lineDashOffset = -(b.time * 32) % 10
+    d.line(ex, ey, fx, fy, '#63ffcccf', 2.06)
+    c.lineDashOffset = 0
+    c.setLineDash(empty)
+    d.diamond(ex, ey, 11.7, mint, 1.88)
+    d.text(
+      'COVER',
+      clamp(ex, x + 35, x + w - 35),
+      clamp(ey - 24, y + 16, y + h - 15),
+      sm,
+      mint,
+      'center',
+      true,
+    )
+    const foe = b.cover.pursuer
+    if (foe) {
+      const ax = ox + foe.p.x * k,
+        ay = oy + foe.p.z * k
+      d.line(ex, ey, ax, ay, '#ff704ac9', 1.96)
+      d.arc(ax, ay, 9.8, red, 1.76)
+    }
   }
   if (b.ai.order !== 'auto') {
     // Commanded wing paths are distinct from the pilot's orange track.

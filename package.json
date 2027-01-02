@@ -13,6 +13,7 @@
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "node scripts/verify.mjs",
     "test:assault": "node scripts/assault.mjs",
+    "test:planning": "node scripts/planning.mjs",
     "test:flightdeck": "node scripts/flightdeck.mjs",
     "test:input": "node scripts/controls.mjs",
     "benchmark": "node scripts/benchmark.mjs",

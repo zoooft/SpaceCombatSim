@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 import { ATLAS_Z, clamp } from './data'
 import { hullPlans, type Rib } from './hullPlans'
 import { Loft } from './loft'
+import { indexHull, type HullNode } from './hullIndex'
 import type { Level, Side } from './data'
 
 /** External fire must first exhaust the directional field. Each intact emitter
@@ -39,6 +40,7 @@ export class Hardpoint {
   readonly local = new Vector3()
   readonly team: Side
   readonly name: string
+  readonly designation: string
   readonly label: string
   hp: number
   timer = 0
@@ -94,14 +96,16 @@ export class Hardpoint {
     const indexed =
       system === 'defense' ||
       (system === 'battery' && cap.kind !== 'corvette' && cap.kind !== 'atlas') ||
-      (system === 'shield' && cap.kind !== 'corvette')
-    this.label = this.name.toUpperCase() + (indexed ? ' ' + this.number : '')
+      (system === 'shield' && cap.kind !== 'corvette') ||
+      (system === 'hangar' && cap.station)
+    this.designation = this.name + (indexed ? ' ' + this.number : '')
+    this.label = this.designation.toUpperCase()
   }
   get alive() {
     return this.hp > 0 && this.cap.active
   }
   get vulnerable() {
-    if (!this.alive || this.cap.warded) return false
+    if (!this.alive) return false
     // The shell absorbs incoming shots at its surface. Once inside, hardware
     // is independent of the live field, including the generators themselves.
     return this.system !== 'core' || this.cap.coreOpen
@@ -162,6 +166,7 @@ export class Section {
 export class Capital {
   readonly points: Hardpoint[] = []
   readonly sections: Section[] = []
+  private readonly spans: HullNode[]
   readonly p = new Vector3()
   readonly v = new Vector3()
   readonly origin = new Vector3()
@@ -209,7 +214,9 @@ export class Capital {
   yaw: number
   active = true
   visible = true
-  warded = false
+  // The blockade picket holds its patrol and reactor doors until the
+  // flagship jumps. Its field, plating, flak and engines are always live.
+  holding = false
   coreOpen = false
   jumped = false
   jump = 0
@@ -256,6 +263,7 @@ export class Capital {
     if (kind === 'corvette') this.corvette()
     if (kind === 'dreadnought') this.dreadnought()
     if (kind === 'citadel') this.citadel()
+    this.spans = indexHull(this.sections)
     this.maxHull = this.hull =
       kind === 'atlas'
         ? level === 1
@@ -332,7 +340,7 @@ export class Capital {
     this.add('hangar', 0, 93, -379, 43, 7160)
     this.add('bridge', 0, 176, 183, 45, 2650)
     this.add('engine', 0, 14, 494, 40, 1120)
-    for (const s of [-1, 1]) this.add('engine', s * 105, 9, 496, 34, 840)
+    for (const s of [-1, 1]) this.add('engine', s * 107, 9, 496, 54, 840)
     this.add('defense', 0, -81, -120, 27, 1270)
     this.add('core', 0, 87, 9, 44, 25700)
   }
@@ -347,7 +355,7 @@ export class Capital {
     if (this.level !== 1) this.add('hangar', -134, 6, 191, 38, 1560)
     this.add('engine', 0, -3, 301, 39, this.level === 1 ? 2360 : 1310, this.level === 1)
     for (const s of [-1, 1])
-      this.add('engine', s * 94, -3, 303, 29, this.level === 1 ? 1590 : 930, this.level === 1)
+      this.add('engine', s * 95, 0, 303, 51, this.level === 1 ? 1590 : 930, this.level === 1)
     this.add('core', 0, 137, 95, 42, this.level === 1 ? 8200 : 6010)
   }
   private carrier() {
@@ -498,6 +506,7 @@ export class Capital {
     return this.shield > 0
   }
   get broadside() {
+    if (this.holding) return Infinity
     if (!this.station && this.kind !== 'corvette' && !this.live('bridge')) return Infinity
     let remaining = Infinity
     for (const p of this.points)
@@ -560,54 +569,73 @@ export class Capital {
       vy = d.y,
       vz = this.s * d.x + this.c * d.z
     let first = 2
-    for (let i = 0; i < this.sections.length; i++) {
-      const box = this.sections[i]
-      const u = px - box.center.x,
-        b = py - box.center.y,
-        w = pz - box.center.z
-      const hy = box.half.y + pad
-      if (Math.abs(b) > hy + Math.abs(vy)) continue
-      const a = u * box.c - w * box.s,
-        c = u * box.s + w * box.c
-      const dx = vx * box.c - vz * box.s,
-        dz = vx * box.s + vz * box.c
-      const hx = box.half.x + pad,
-        hz = box.half.z + pad
-      if (Math.abs(a) > hx + Math.abs(dx) || Math.abs(c) > hz + Math.abs(dz)) continue
-      if (box.loft) {
-        const time = box.loft.cast(px, py, pz, vx, vy, vz, pad, first, this.c, this.s, normal)
-        if (time < first) first = time
+    // Bound the whole sweep, including the padding on rotated ring blocks.
+    // Loft planes retain their own narrow phase and current hit limit.
+    const inflate = pad * Math.SQRT2,
+      reachX = Math.abs(vx) + inflate,
+      reachY = Math.abs(vy) + pad,
+      reachZ = Math.abs(vz) + inflate
+    const spans = this.spans
+    for (let cursor = 0; cursor < spans.length;) {
+      const span = spans[cursor]
+      if (
+        Math.abs(py - span.y) > span.hy + reachY ||
+        Math.abs(px - span.x) > span.hx + reachX ||
+        Math.abs(pz - span.z) > span.hz + reachZ
+      ) {
+        cursor = span.skip
         continue
       }
-      const ix = 1 / (dx || 1e-12),
-        iy = 1 / (vy || 1e-12),
-        iz = 1 / (dz || 1e-12)
-      const ax = (-hx - a) * ix,
-        bx = (hx - a) * ix
-      const ay = (-hy - b) * iy,
-        by = (hy - b) * iy
-      const az = (-hz - c) * iz,
-        bz = (hz - c) * iz
-      const nx = Math.min(ax, bx),
-        ny = Math.min(ay, by),
-        nz = Math.min(az, bz)
-      const near = Math.max(nx, ny, nz)
-      if (near >= first || near > 1) continue
-      const far = Math.min(Math.max(ax, bx), Math.max(ay, by), Math.max(az, bz))
-      if (far < Math.max(0, near)) continue
-      first = Math.max(0, near)
-      if (!normal) continue
-      const ux = hx - Math.abs(a),
-        uy = hy - Math.abs(b),
-        uz = hz - Math.abs(c)
-      const hitX = near < 0 ? ux <= uy && ux <= uz : near === nx
-      const hitY = !hitX && (near < 0 ? uy <= uz : near === ny)
-      const X = hitX ? Math.sign(a) || 1 : 0,
-        Y = hitY ? Math.sign(b) || 1 : 0,
-        Z = hitX || hitY ? 0 : Math.sign(c) || 1
-      const C = this.c * box.c - this.s * box.s,
-        S = this.s * box.c + this.c * box.s
-      normal.set(C * X + S * Z, Y, -S * X + C * Z)
+      cursor++
+      for (let i = span.start; i < span.end; i++) {
+        const box = this.sections[i]
+        const u = px - box.center.x,
+          b = py - box.center.y,
+          w = pz - box.center.z
+        const hy = box.half.y + pad
+        if (Math.abs(b) > hy + Math.abs(vy)) continue
+        const a = u * box.c - w * box.s,
+          c = u * box.s + w * box.c
+        const dx = vx * box.c - vz * box.s,
+          dz = vx * box.s + vz * box.c
+        const hx = box.half.x + pad,
+          hz = box.half.z + pad
+        if (Math.abs(a) > hx + Math.abs(dx) || Math.abs(c) > hz + Math.abs(dz)) continue
+        if (box.loft) {
+          const time = box.loft.cast(px, py, pz, vx, vy, vz, pad, first, this.c, this.s, normal)
+          if (time < first) first = time
+          continue
+        }
+        const ix = 1 / (dx || 1e-12),
+          iy = 1 / (vy || 1e-12),
+          iz = 1 / (dz || 1e-12)
+        const ax = (-hx - a) * ix,
+          bx = (hx - a) * ix
+        const ay = (-hy - b) * iy,
+          by = (hy - b) * iy
+        const az = (-hz - c) * iz,
+          bz = (hz - c) * iz
+        const nx = Math.min(ax, bx),
+          ny = Math.min(ay, by),
+          nz = Math.min(az, bz)
+        const near = Math.max(nx, ny, nz)
+        if (near >= first || near > 1) continue
+        const far = Math.min(Math.max(ax, bx), Math.max(ay, by), Math.max(az, bz))
+        if (far < Math.max(0, near)) continue
+        first = Math.max(0, near)
+        if (!normal) continue
+        const ux = hx - Math.abs(a),
+          uy = hy - Math.abs(b),
+          uz = hz - Math.abs(c)
+        const hitX = near < 0 ? ux <= uy && ux <= uz : near === nx
+        const hitY = !hitX && (near < 0 ? uy <= uz : near === ny)
+        const X = hitX ? Math.sign(a) || 1 : 0,
+          Y = hitY ? Math.sign(b) || 1 : 0,
+          Z = hitX || hitY ? 0 : Math.sign(c) || 1
+        const C = this.c * box.c - this.s * box.s,
+          S = this.s * box.c + this.c * box.s
+        normal.set(C * X + S * Z, Y, -S * X + C * Z)
+      }
     }
     return first
   }
@@ -644,7 +672,7 @@ export function sector(level: Level) {
     case 1:
       fleet.push(new Capital(1, 'dreadnought', 'Harbinger', -348, -265, -3100, 2.25, level))
       fleet.push(new Capital(2, 'corvette', 'Sable', 3950, 526, 440, 1.14, level))
-      fleet[2].warded = true
+      fleet[2].holding = true
       break
     case 2:
       fleet.push(new Capital(1, 'carrier', 'Scylla', -2160, 91, -1790, -2.36, level))
