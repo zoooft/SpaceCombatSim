@@ -40,9 +40,23 @@ await run(
     }
 
     await quality(process.env.QUALITY || 'high')
+    // Firefox can recenter the desktop pointer between synthetic mouse
+    // steps. Use the game's absolute cursor for reproducible panel clicks
+    // there. Chromium exercises the captured relative pointer by default.
+    const steering = process.env.STEERING || (process.env.FIREFOX === '1' ? 'stick' : 'relative')
+    assert.ok(['stick', 'relative'].includes(steering))
+    if (steering === 'stick') {
+      await press('settings')
+      await page.locator('[data-key="controls"]').click()
+      await press('back')
+      await wait('home')
+    }
     const save = (await snap()).save
     await page.keyboard.press('F9')
     await start(2, 'bomber')
+    const actual = (await snap()).steering
+    if (steering === 'stick' || process.env.STEERING) assert.equal(actual, steering)
+    console.log('Assault steering', actual)
     const target = await page.evaluate(() => {
       const b = game.battle,
         c = b.caps[1],
