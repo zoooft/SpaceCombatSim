@@ -248,6 +248,67 @@ test('flak tracks a close pilot in the correct hemisphere and falls silent after
   }
 })
 
+test('clearing each flak mount reduces damage on the same moving Bomber pass', (t) => {
+  // Fly the line between the two mounts. Isolate one moving carrier and its
+  // weapons so no dogfight, escort or support pulse can mask the difference.
+  function sortie(ventral: boolean, removed: number, seed: number) {
+    const b = new Battle(2, 'bomber', undefined, undefined, undefined, seed)
+    const c = b.caps[1],
+      pilot = b.player
+    const pair = c.points.filter((m) => m.system === 'defense' && m.ventral === ventral)
+    assert.equal(pair.length, 2)
+    const middle = pair[0].p.clone().lerp(pair[1].p, 0.5)
+    middle.y += ventral ? -185 : 185
+    const direction = pair[1].p.clone().sub(pair[0].p).normalize()
+    pilot.p.copy(middle).addScaledVector(direction, -9 * pilot.spec.speed)
+    const origin = pilot.p.clone()
+    pilot.aimAt(middle.x, middle.y, middle.z)
+    pilot.v.copy(direction).multiplyScalar(pilot.spec.speed)
+    pilot.throttle = 1
+    pilot.invuln = 0
+    b.time = 50
+    for (let n = 0; n < removed; n++) breakMount(b, pair[n])
+
+    let inside = 0,
+      tracked = 0
+    for (let frame = 0; frame < Math.round(18 / STEP); frame++) {
+      b.tickCount++
+      b.time += STEP
+      b.fleet.update(c, STEP)
+      pilot.snapshot()
+      b.flight.tick(STEP)
+      b.combat.tick(STEP)
+      if (c.shield > 0 && c.inside(pilot.p)) inside += STEP
+      tracked = Math.max(tracked, b.ai.flakOnPilot)
+    }
+    assert.ok(inside > 10 && pilot.alive)
+    assert.ok(Math.abs(pilot.p.distanceTo(origin) - pilot.spec.speed * 18) < 0.1)
+    assert.equal(tracked, 2 - removed)
+    const damage = pilot.maxHp + pilot.maxShield - pilot.hp - pilot.shield
+    assert.ok(Math.abs(damage - b.recorder.hits[2]) < 0.001)
+    return { shots: b.ai.flakShots, damage }
+  }
+
+  for (const ventral of [false, true]) {
+    const damage = [0, 0, 0]
+    const seeds = [999, 18173, 49807, 1369]
+    for (const seed of seeds) {
+      const passes = [0, 1, 2].map((removed) => sortie(ventral, removed, seed))
+      const [both, one, none] = passes
+      assert.ok(both.shots > one.shots && one.shots > 0)
+      assert.ok(both.damage > one.damage && one.damage > 0)
+      assert.deepEqual(none, { shots: 0, damage: 0 })
+      for (let i = 0; i < passes.length; i++) damage[i] += passes[i].damage
+    }
+    const side = ventral ? 'Ventral' : 'Dorsal'
+    t.diagnostic(
+      side +
+        ' pass, mean damage with two, one and zero guns = ' +
+        damage.map((x) => (x / seeds.length).toFixed(1)).join(', '),
+    )
+  }
+})
+
 test('reciprocal fire preserves both gun identities and reports only actual field or hardware loss', () => {
   const b = new Battle(4, 'strike'),
     enemy = b.enemy,
