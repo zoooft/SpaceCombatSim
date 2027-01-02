@@ -179,6 +179,10 @@ test('a live attack pass preserves armor differences after collision and perk pr
   const light = attack('interceptor', 1, 'guns')
   const heavy = attack('gunship', 1, 'guns')
   assert.ok(light < 0.0003 && heavy > 10 * light && heavy < 0.004)
+  // A single committed rocket should beat one second of the anti-fighter guns
+  // at the same range. Neither shot can break a seal.
+  const rocket = attack('gunship', 1, 'guided')
+  assert.ok(rocket > heavy * 10 && rocket > 0.022 && rocket < 0.035)
   const fighter = attack('strike', 2, 'guns')
   assert.ok(fighter > 0.015 && fighter < 0.04)
   assert.ok(fighter > 4 * attack('strike', 1, 'guns'))

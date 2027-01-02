@@ -174,11 +174,16 @@ export class MapCursor {
       b.inputs.select = ''
       b.flight.target(t)
       if (focus) b.ai.orderWing('focus')
-      else if (!b.gunner.active)
+      else if (!b.gunner.active) {
+        const generation = item.gen
         b.events.notice(
           'Target set  ·  ' +
             (t.type === 'system' ? t.cap.name + ' / ' + t.designation : t.elite ? 'Talon' : t.spec.name),
+          'normal',
+          () =>
+            b.player.target === t && (t.type === 'system' ? t.vulnerable : t.alive && t.gen === generation),
         )
+      }
     }
     return true
   }

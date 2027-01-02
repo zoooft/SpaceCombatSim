@@ -203,6 +203,19 @@ export class Capital {
   readonly generators: number
   readonly engines: number
   recharge = 0
+  /** A ship can fire and take a hit in the same tick. Keep both sides of
+   * that exchange independent, even when a second enemy hull is active. */
+  readonly gunnery = {
+    fired: -60,
+    gun: null as Hardpoint | null,
+    stopped: -60,
+    canceled: null as Hardpoint | null,
+    received: -60,
+    from: null as Hardpoint | null,
+    field: false,
+    mount: null as Hardpoint | null,
+    damage: 0,
+  }
   /** Local path time advances more slowly as engines are lost. */
   cruise = 0
   readonly team: Side
@@ -505,13 +518,16 @@ export class Capital {
     this.shieldFlash = 1
     return this.shield > 0
   }
-  get broadside() {
-    if (this.holding) return Infinity
-    if (!this.station && this.kind !== 'corvette' && !this.live('bridge')) return Infinity
-    let remaining = Infinity
+  get nextBattery() {
+    if (this.holding || !this.active) return null
+    if (!this.station && this.kind !== 'corvette' && !this.live('bridge')) return null
+    let next: Hardpoint | null = null
     for (const p of this.points)
-      if (p.system === 'battery' && p.hp > 0 && p.hacked <= 0) remaining = Math.min(remaining, p.timer)
-    return remaining
+      if (p.system === 'battery' && p.hp > 0 && p.hacked <= 0 && (!next || p.timer < next.timer)) next = p
+    return next
+  }
+  get broadside() {
+    return this.nextBattery?.timer ?? Infinity
   }
   recompute() {
     this.c = Math.cos(this.yaw)

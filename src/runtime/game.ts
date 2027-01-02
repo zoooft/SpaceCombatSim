@@ -194,12 +194,22 @@ export class Game implements Signals, InputHost {
       this.cameraPreference = !this.cameraPreference
       this.view.chase.nose = this.cameraPreference
       this.view.chase.reset()
-      this.notice(this.cameraPreference ? 'Nose camera' : 'Chase camera')
+      const nose = this.cameraPreference
+      this.notice(
+        nose ? 'Nose camera' : 'Chase camera',
+        'normal',
+        () => this.cameraPreference === nose && !this.battle?.gunner.active,
+      )
     }
     if (code === 'KeyL') {
       this.settings.autoLevel = !this.settings.autoLevel
       this.persist()
-      this.notice('Auto-level  ·  ' + (this.settings.autoLevel ? 'On' : 'Off'))
+      const level = this.settings.autoLevel
+      this.notice(
+        'Auto-level  ·  ' + (level ? 'On' : 'Off'),
+        'normal',
+        () => this.settings.autoLevel === level,
+      )
     }
     if (code === 'F8') {
       this.settings.stats = !this.settings.stats
@@ -207,7 +217,8 @@ export class Game implements Signals, InputHost {
     }
     if (code === 'KeyM') {
       this.menu.mute()
-      this.notice(this.settings.muted ? 'Sound muted' : 'Sound on')
+      const muted = this.settings.muted
+      this.notice(muted ? 'Sound muted' : 'Sound on', 'normal', () => this.settings.muted === muted)
     }
     if (code === 'F11') this.menu.fullscreen()
   }

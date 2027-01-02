@@ -247,3 +247,56 @@ test('flak tracks a close pilot in the correct hemisphere and falls silent after
     assert.ok(live > 10 && cleared < live)
   }
 })
+
+test('reciprocal fire preserves both gun identities and reports only actual field or hardware loss', () => {
+  const b = new Battle(4, 'strike'),
+    enemy = b.enemy,
+    atlas = b.atlas
+  const allied = atlas.find('battery')!,
+    hostile = enemy.find('battery')!
+  const node = enemy.find('shield')!,
+    deck = atlas.find('hangar')!
+  b.time = 52
+  enemy.shield = 3.75
+  const before = node.hp
+  b.fleet.strike(allied, enemy, node, 250, 14)
+  b.fleet.strike(hostile, atlas, deck, 115, 12)
+  assert.equal(enemy.gunnery.damage, 3.75)
+  assert.equal(enemy.gunnery.field, true)
+  assert.equal(enemy.gunnery.mount, null)
+  assert.equal(enemy.gunnery.from, allied)
+  assert.equal(enemy.gunnery.gun, hostile)
+  assert.equal(enemy.gunnery.received, enemy.gunnery.fired)
+  assert.equal(node.hp, before, 'last fractional shield must still protect the node')
+  assert.equal(atlas.gunnery.from, hostile)
+  assert.equal(atlas.gunnery.gun, allied)
+  assert.equal(atlas.gunnery.field, true)
+  b.time += STEP
+  b.fleet.strike(allied, enemy, node, 250, 14)
+  assert.equal(enemy.gunnery.field, false)
+  assert.equal(enemy.gunnery.mount, node)
+  assert.ok(node.hp < before)
+  assert.equal(enemy.gunnery.damage, before - node.hp)
+  assert.equal(atlas.gunnery.received, b.time - STEP)
+})
+test('cutting the firing gun or its bridge immediately invalidates the radio warning and countdown', () => {
+  for (const interrupted of ['battery', 'bridge'] as const) {
+    const b = new Battle(4, 'strike'),
+      enemy = b.enemy
+    b.time = 18
+    const gun = enemy.find('battery')!
+    gun.timer = 1.5
+    b.fleet.update(enemy, STEP)
+    assert.equal(b.fleet.warning, gun)
+    assert.equal(enemy.nextBattery, gun)
+    const other = enemy.points.find((p) => p.system === 'battery' && p !== gun)!
+    breakMount(b, enemy.find(interrupted)!)
+    assert.equal(b.fleet.warning, null)
+    assert.equal(gun.charge, 0)
+    assert.equal(enemy.gunnery.stopped, b.time)
+    assert.equal(enemy.gunnery.canceled, gun)
+    assert.equal(enemy.nextBattery, interrupted === 'battery' ? other : null)
+    for (let i = 0; i < 122; i++) b.fleet.update(enemy, STEP)
+    assert.equal(b.fleet.shots[1], 0)
+  }
+})

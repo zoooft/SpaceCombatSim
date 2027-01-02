@@ -50,7 +50,7 @@ export class Director {
     // Reassign four existing ships. Personal wingmen, reserves and active
     // evasive manoeuvres do not get cancelled when the order changes.
     for (const u of g.roster.teams[0]) if (this.commanded(u)) u.decision = 0
-    g.events.notice(confirmations[order])
+    g.events.notice(confirmations[order], 'normal', () => this.order === order)
     g.events.cue('lock')
   }
   private focusTarget() {

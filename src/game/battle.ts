@@ -481,7 +481,8 @@ export class Battle {
       }
       this.recorder.hit(mode, totalBefore - u.hp - u.shield, shield && u.shield === 0)
       this.events.hurt(clamp(incoming / Math.max(85, u.maxShield * 0.67) + 0.1), from, shield)
-      if (shield && !u.shield && !physical) this.events.notice('Shields down  ·  Break away', 'danger')
+      if (shield && !u.shield && !physical)
+        this.events.notice('Shields down  ·  Break away', 'danger', () => u.alive && !u.shield)
       this.events.cue(physical ? (incoming >= 60 ? 'crash' : 'scrape') : shield ? 'shield' : 'hurt')
       if (u.hp <= 0 && this.has('revive') && !u.reviveUsed) {
         u.reviveUsed = true
@@ -649,7 +650,11 @@ export class Battle {
         this.events.fx('chain', source.p, 3.4, 0, point.p)
         this.events.cue('seal', point.p)
         if (point.seals === 0) {
-          this.events.notice('Fleet breach  ·  ' + point.designation + ' open', 'reward')
+          this.events.notice(
+            'Fleet breach  ·  ' + point.designation + ' open',
+            'reward',
+            () => !!point?.alive && !point.sealed,
+          )
           if (point.hp > damage) this.events.call(point.system === 'core' ? 'pierce' : 'opened')
         }
       }
@@ -671,10 +676,15 @@ export class Battle {
       player && c.team && this.has('hack') && mode !== 'laser' && mode !== 'turret' && mode !== 'lance'
     if (sabotage && (point.system === 'defense' || point.system === 'battery')) {
       if (point.hp <= point.maxHp * 0.75 && point.hacked <= 0) {
+        this.fleet.interrupt(point)
         point.hacked = 12
         point.timer = 0.36
         point.charge = 0
-        this.events.notice('False orders  ·  Turret captured', 'reward')
+        this.events.notice(
+          'False orders  ·  Turret captured',
+          'reward',
+          () => !!point?.alive && point.hacked > 0,
+        )
         this.events.call('captured')
         this.events.fx('fleet', point.p, 110, 0)
       }
@@ -695,6 +705,7 @@ export class Battle {
     this.bleed(c, dealt * (point.system === 'shield' ? 0.24 : c === this.atlas ? 0.81 : 0.74))
     if (point.hp > 0 || !c.active) return
     const credit = player || this.time - point.lastPlayerHit < 4
+    this.fleet.interrupt(point)
     point.destroyedAt = this.time
     point.charge = point.trackingPilot = point.muzzleFlash = point.burst = point.salvo = 0
     this.clearedSystems++

@@ -310,7 +310,7 @@ export class Flight {
       g.combat.shakeMissiles()
       g.ai.breakLocks()
       this.warning = this.incoming = 0
-      g.events.notice('Brace  ·  Damage reduced 72%', 'reward')
+      g.events.notice('Brace  ·  Damage reduced 72%', 'reward', () => p.alive && p.brace > 0)
       return
     }
     p.evadeTime = 0.82

@@ -67,6 +67,18 @@ export class Fleet {
     }
   }
 
+  interrupt(p: Hardpoint) {
+    const c = p.cap
+    if (p.system === 'bridge' && !c.station && c.kind !== 'corvette') {
+      for (const gun of c.points) if (gun.system === 'battery') this.interrupt(gun)
+      return
+    }
+    if (p.system !== 'battery' || !p.charge || p.timer <= 0) return
+    c.gunnery.stopped = this.g.time
+    c.gunnery.canceled = p
+    p.charge = 0
+  }
+
   private maneuver(c: Capital, dt: number) {
     c.yaw += c.spin * dt
     if (!c.station) {
@@ -135,6 +147,10 @@ export class Fleet {
       this.lastPower = power
       this.lastField = field
     }
+    // The contact can exhaust a partial shield or hit the last unsealed
+    // armor on a mount. Report only the energy or HP actually lost there.
+    const mount = !field && point?.vulnerable ? point : null
+    const before = field ? target.shield : mount ? mount.hp : target.hull
     const mode = source.type === 'system' ? 'turret' : 'bomb'
     if (field) {
       g.damageShield(target, power, source, mode, contact)
@@ -144,6 +160,15 @@ export class Fleet {
       if (target.active && power > absorbed) g.bleed(target, power - absorbed)
     } else {
       g.damageCapital(target, point, power, source, mode, contact)
+    }
+    if (source.type === 'system') {
+      const fired = source.cap.gunnery,
+        received = target.gunnery
+      fired.fired = received.received = g.time
+      fired.gun = received.from = source
+      received.field = field
+      received.mount = mount
+      received.damage = Math.max(0, before - (field ? target.shield : mount ? mount.hp : target.hull))
     }
     return !field
   }

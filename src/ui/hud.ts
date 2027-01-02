@@ -405,7 +405,9 @@ export class HUD extends Scope {
     const x = radar ? Math.max(this.cx, this.edge + 454 + width * 0.5) : this.cx
     const wrap = this.lineWidth + 29 > allowed && this.narrow
     this.slant(x - width * 0.5, y - 28, width, wrap ? 81 : 59, area, 12)
-    this.text(audio.speaker, x, y - 12, sm, cool, 'center')
+    const gun = audio.batteryCall ? b.fleet.warning : null
+    const speaker = gun ? 'ATLAS   /   ' + gun.label + '   ·   ' + gun.timer.toFixed(1) + 's' : audio.speaker
+    this.text(speaker, x, y - 12, sm, gun ? hot : cool, 'center', false, width - 23)
     if (wrap) {
       const pivot = this.lastLine.indexOf(' ', Math.floor(this.lastLine.length * 0.43))
       this.text(this.lastLine.slice(0, pivot), x, y + 10, radio, white, 'center', false, width - 19)

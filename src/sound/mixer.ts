@@ -121,6 +121,9 @@ export class Mixer {
   private corePending?: 'exposed' | 'core'
   private intercom = 0
   private elapsed = 0
+  get batteryCall() {
+    return this.lastLine === 'beam' && this.seconds > 0
+  }
   get speaker() {
     return this.lastLine && channel(this.lastLine) !== 'control'
       ? 'ROOK   /   WING LEAD'

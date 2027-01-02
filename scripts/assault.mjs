@@ -314,6 +314,7 @@ await run(
     const charge = await advance('charge')
     const battery = charge.capitals[1].systems.find((p) => p.kind === 'battery' && p.charge > 0)
     assert.ok(battery && battery.cooldown > 2.6)
+    assert.equal(charge.capitals[1].battery, battery.id)
     console.log('Charging', battery.label, charge.time, charge.line)
     await frame('broadside-charge')
     const beam = await advance('beam', 240)
@@ -322,6 +323,13 @@ await run(
     assert.ok(beam.fleet.field && beam.fleet.damage > 0)
     assert.ok(Math.abs(beam.time - charge.time - battery.cooldown) < 0.02)
     assert.ok(beam.capitals[0].shield <= charge.capitals[0].shield - beam.fleet.damage)
+    const receipt = beam.capitals[0].gunnery
+    assert.equal(receipt.received, beam.fleet.lastBeam)
+    assert.equal(receipt.from, battery.id)
+    assert.equal(beam.capitals[1].gunnery.gun, battery.id)
+    assert.equal(receipt.damage, beam.fleet.damage)
+    assert.equal(receipt.field, true)
+    assert.equal(receipt.mount, null)
     await frame('broadside-fire')
     const warn = await advance('warning', 600)
     console.log('Radio', warn.line, warn.fleet.warning, warn.time)
@@ -520,6 +528,70 @@ await run(
     await page.keyboard.up('Space')
     await leave()
 
+    // Stage a weakened second battery during a charge. The pilot picks
+    // the highlighted row on the map and interrupts it with actual gunfire.
+    await start(4, 'strike')
+    const chargingId = await page.evaluate(() => {
+      const b = game.battle,
+        c = b.enemy,
+        p = b.player
+      const gun = c.points.find((a) => a.system === 'battery' && a.number === 2)
+      b.time = 12
+      b.damageCapital(c, gun, gun.hp - 12, p, 'laser', gun.p)
+      p.p.copy(gun.p)
+      p.p.y += 491
+      p.p.z += 245
+      p.aimAt(gun.p.x, gun.p.y, gun.p.z)
+      p.v.copy(p.dir).multiplyScalar(44)
+      p.snapshot()
+      gun.timer = 3.5
+      game.view.chase.reset()
+      return gun.id
+    })
+    await step(3)
+    mx = 720
+    my = 405
+    await page.mouse.move(mx, my)
+    await page.keyboard.down('Tab')
+    await step()
+    await frame('battery-route')
+    const cursor = await page.evaluate((id) => {
+      const plot = game.input.plot,
+        scale = game.hud.scale
+      const rows = plot.points.slice(0, plot.count).filter((a) => a.panel && a.mark?.id === id)
+      if (!rows.length) return null
+      const row = rows[0]
+      return {
+        count: rows.length,
+        x: scale * (row.x - (game.input.locked ? plot.x : 0)),
+        y: scale * (row.y - (game.input.locked ? plot.y : 0)),
+        locked: game.input.locked,
+      }
+    }, chargingId)
+    assert.ok(cursor && cursor.count >= 2, JSON.stringify(cursor))
+    await page.mouse.move((cursor.locked ? mx : 0) + cursor.x, (cursor.locked ? my : 0) + cursor.y, {
+      steps: 5,
+    })
+    await frame('battery-pick')
+    await page.mouse.down()
+    const ordered = await step()
+    await page.mouse.up()
+    assert.equal(ordered.player.guidance?.id, chargingId)
+    await page.keyboard.up('Tab')
+    const result = await key('KeyJ', 62)
+    const ship = result.capitals[1]
+    assert.equal(ship.gunnery.canceled, chargingId)
+    assert.equal(ship.systems.find((a) => a.id === chargingId).charge, 0)
+    assert.equal(result.fleet.warning, null)
+    assert.equal(result.fleet.fired[1], 0)
+    assert.equal(
+      await page.evaluate(() => game.hud.notices.some((n) => n.life > 0 && n.msg.startsWith('Target set'))),
+      false,
+    )
+    await frame('battery-stopped')
+    await step(168)
+    assert.equal((await snap()).battle.fleet.fired[1], 0)
+    await leave()
     await page.keyboard.press('F9')
     assert.deepEqual((await snap()).save, save)
     console.log('Verified assault instruments, fleet state and browser controls.')

@@ -39,6 +39,15 @@ const captions: Record<System, string> = {
   bridge: 'BRIDGE',
   core: 'REACTOR',
 }
+const affected: Record<System, string> = {
+  shield: 'GEN',
+  battery: 'GUN',
+  defense: 'FLAK',
+  hangar: 'BAY',
+  engine: 'DRIVE',
+  bridge: 'BRIDGE',
+  core: 'CORE',
+}
 const big = font(26),
   small = font(18),
   entry = font(16),
@@ -64,10 +73,41 @@ export function capitalStatus(d: Scope, b: Battle, c: Capital, x: number, y: num
   d.rect(x + w - 2.4, y, 2.4, h, color)
   d.line(x + 14, y, x + w - 4, y, '#638cb04f', 1.12)
   d.line(x + art + 2, y + 8, x + art + 2, y + h - 8, '#6286a845')
-  mapHull(d, c, x + art * 0.5 + 3, y + 0.49 * h, art - 9, h - 12, b.player.target?.id ?? -1, true)
-  const shot = c.broadside
-  const charging = shot <= CHARGE && !c.holding && c.active
-  if (charging) d.rect(x + art + 2, y, w * 0.62 * clamp(1 - shot / CHARGE), 2.4, color)
+  const log = c.gunnery
+  const alert = b.fleet.warning
+  const gun = alert?.cap === c ? alert : c.nextBattery
+  const shot = gun?.timer ?? Infinity
+  const stopped = log.stopped >= log.fired && b.time - log.stopped < 1.45 ? log.canceled : null
+  const recent = b.time - log.fired < 0.92 ? log.gun : null
+  const charging = shot <= CHARGE && !stopped && (!recent || shot < 1.35 || gun === alert)
+  const indicator = stopped || (charging ? gun : recent)
+  const label = indicator?.system === 'bridge' ? 'LANCE' : indicator ? 'GUN ' + indicator.number : ''
+  const status = stopped
+    ? label + ' STOPPED'
+    : charging
+      ? label + '  ' + Math.max(0, shot).toFixed(1) + 's'
+      : recent
+        ? label + ' FIRED'
+        : ''
+  const readout = stopped ? (c.team ? mint : hot) : charging || recent ? color : tint
+  const flash = b.time - log.received
+  const center = x + art * 0.5 + 3
+  if (flash < 1.36 && log.from) {
+    const module = log.mount
+    const hit = log.field
+      ? 'FIELD'
+      : module
+        ? affected[module.system] + (module.designation !== module.name ? ' ' + module.number : '')
+        : 'HULL'
+    const result =
+      log.damage > 0 ? '−' + Math.max(1, Math.round(log.damage)) : module?.sealed ? 'SEALED' : 'BLOCKED'
+    const hue = c.team ? mint : hot
+    d.text(hit, center, y + h * 0.32, compact ? xs : sm, hue, 'center', false, art - 12)
+    d.text(result, center, y + h * 0.63, compact ? entry : small, white, 'center', false, art - 12)
+    d.rect(x + 12, y + h - 7, (art - 17) * clamp(1 - flash / 1.36), 1.7, hue)
+  } else
+    mapHull(d, c, center, y + 0.49 * h, art - 9, h - 12, indicator?.id ?? b.player.target?.id ?? -1, true)
+  if (charging) d.rect(x + art + 2, y, (w - art - 4) * clamp(1 - shot / CHARGE), 2.4, color)
   const header = y + (compact ? 11 : 13)
   d.text(
     c.name.toUpperCase(),
@@ -77,15 +117,17 @@ export function capitalStatus(d: Scope, b: Battle, c: Capital, x: number, y: num
     color,
     'left',
     false,
-    span * (charging ? 0.46 : 0.61),
+    span * (status ? 0.45 : 0.61),
   )
   d.text(
-    charging ? 'FIRE ' + Math.max(0, shot).toFixed(1) + 's' : percent(c.integrity),
+    status || percent(c.integrity),
     bar + span,
     header,
     compact ? xs : sm,
-    charging ? color : tint,
+    readout,
     'right',
+    false,
+    span * (status ? 0.52 : 0.36),
   )
   const baseY = y + (compact ? 27 : 32)
   const offset = compact ? 31 : 34
@@ -153,6 +195,9 @@ function column(
   const left = x + inset,
     right = x + w - inset
   const tag = compact ? xs : scopeText
+  const alert = b.fleet.warning
+  const next = alert?.cap === c ? alert : c.nextBattery
+  const charging = next && next.timer <= CHARGE ? next : null
   d.slant(x, y, w, h, fill, 15, !!c.team)
   d.line(x + (c.team ? 15 : 0), y, x + w - (c.team ? 0 : 15), y, base, 2.26)
   d.text(c.name.toUpperCase(), left, y + 23, compact ? small : big, base)
@@ -203,14 +248,18 @@ function column(
       // Clicking a multi-mount row again walks the surviving emplacements.
       let first = null,
         after = null,
+        urgent = system === 'battery' ? charging : null,
         seen = false
       for (const part of c.points) {
         if (!part.vulnerable || part.system !== system) continue
         if (!first) first = part
+        if (part.trackingPilot > 0 && part.trackingGen === b.player.gen && !urgent) urgent = part
         if (seen && !after) after = part
         if (b.player.target === part) seen = true
       }
-      if (first) plot.pin(after ?? first, x + w * 0.5, row, w * 0.493, gap * 0.5, true)
+      // The first selection follows a broadcast warning. Once a mount in
+      // the row is selected, subsequent clicks visit every survivor.
+      if (first) plot.pin((seen ? after : urgent) ?? first, x + w * 0.5, row, w * 0.493, gap * 0.5, true)
     }
     if (selected) d.rect(x + 1, row - gap * 0.441, w - 2, gap * 0.904, '#f58c2723')
     if (
@@ -230,6 +279,7 @@ function column(
       for (const p of c.points) {
         if (p.system !== system) continue
         const u = start + i++ * (width + 3)
+        if (p === charging) d.rect(u - 1, row - 5.5, width + 2, 11, white)
         d.rect(u, row - 3.47, width, 6.94, '#233c56')
         if (p.alive)
           d.rect(
@@ -262,16 +312,20 @@ function column(
     row += gap
   }
   if (y + h - row > 11) {
-    const t = c.broadside
-    const hazard = c.active && !c.holding && t < 4
+    const t = next?.timer ?? Infinity
+    const hazard = !!charging
+    if (charging && c.team && y + h - row > 15) {
+      d.rect(x + 6, y + h - 29, w - 12, 24, '#ff805522')
+      plot.pin(charging, x + w * 0.5, y + h - 17, w * 0.49, 12, true)
+    }
     const text = c.holding
       ? 'CORE SEALED UNTIL JUMP'
       : !Number.isFinite(t)
         ? 'BATTERIES SILENT'
-        : hazard
-          ? 'FIRING IN ' + Math.max(t, 0).toFixed(1) + 's'
+        : hazard && next
+          ? next.label + '   /   FIRE IN ' + Math.max(t, 0).toFixed(1) + 's'
           : 'BROADSIDE IN ' + Math.ceil(t) + 's'
-    d.text(text, left, y + h - 17, sm, hazard ? red : steel, 'left', false, w - inset * 2)
+    d.text(text, left, y + h - 17, sm, hazard ? base : steel, 'left', false, w - inset * 2)
   }
 }
 
